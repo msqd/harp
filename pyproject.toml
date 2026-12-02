@@ -91,7 +91,6 @@ dev = [
     "colorama>=0.4,<0.5",
     "cookiecutter>=2.6,<2.7",
     "freezegun>=1.5.5,<2",
-    "furo>=2023.9.10,<2026.0.0",
     "hatchling==1.27.0",
     "harp-proxy[argon2,mysql,postgresql,sentry]",
     "honcho>=2.0,<2.1",
@@ -121,6 +120,7 @@ dev = [
     "testcontainers[postgres]>=4.7,<4.14",
     "towncrier>=26.9.0",
     "watchfiles>=1.1,<1.3",
+    "makersquad-sphinx-theme==3.8.0",
 ]
 
 [tool.uv]
@@ -128,7 +128,7 @@ default-groups = ["dev"]
 # Keep in sync with the cooldown in .github/dependabot.yml
 exclude-newer = "3 days"
 # GHSA-cx6f-vjhg-g3cc: 21.14.9 to 21.14.12 are vulnerable, 21.14.13 is the fix. Drop once it is 3 days old.
-exclude-newer-package = { virtualenv = false }
+exclude-newer-package = { virtualenv = false, makersquad-sphinx-theme = false }
 # First uv that reads a relative exclude-newer is 0.9.17 (bisected with `uv lock --check`).
 # Older uv cannot even parse this table, so this line documents the floor more than it enforces it.
 required-version = ">=0.9.17"

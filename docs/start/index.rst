@@ -1,7 +1,7 @@
 Getting Started
 ===============
 
-This guide contains everything you need to download, install, and run HARP Proxy.
+This guide contains everything you need to download, install, and run HARP.
 
 .. toctree::
     :maxdepth: 2
@@ -12,7 +12,7 @@ This guide contains everything you need to download, install, and run HARP Proxy
 System Requirements
 :::::::::::::::::::
 
-HARP Proxy has minimal system requirements:
+HARP has minimal system requirements:
 
 - **Python**: 3.13+ (automatically managed by UV)
 - **Ports**: 4080 for the dashboard by default; proxy endpoints listen on the ports you configure (no endpoint exists by default)
@@ -25,7 +25,7 @@ For production deployments, use PostgreSQL for persistent storage. SQLite is for
 Installation
 ::::::::::::
 
-Several options exist to install HARP Proxy on your development machine.
+Several options exist to install HARP on your development machine.
 
 The **recommended** method is :doc:`using UV <uv>`, a fast Python package manager that makes installation and execution simple.
 

@@ -1,0 +1,1 @@
+Documentation: the docs use the Makersquad charte's Sphinx theme, with a header of guides, reference, contributing and misc menus; API reference pages carry short titles, short sidebar labels and compact inheritance diagrams.

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.abspath(".."))
 from docs._extensions.pending_changelog import render_pending_changelog  # noqa: E402
 from docs._extensions.version_title import docs_version, git_tags, project_version  # noqa: E402
 
-project = "HARP Proxy"
+project = "HARP"
 
 first_year, current_year = 2023, datetime.now().year
 author = "Romain Dorgueil"
@@ -47,24 +47,42 @@ extensions = [
     "sphinx_sitemap",
     "sphinx_tags",
     "sphinxcontrib.jquery",
+    "docs._extensions.autodoc_generics",
+    "docs._extensions.issue_links",
     "docs._extensions.jsonschema",
     "docs._extensions.services",
 ]
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "_quicktoc.rst"]
 
 root_doc = "index"
 
 html_title = project + " " + version
-html_theme = "furo"
+html_theme = "makersquad"
 html_static_path = ["_static"]
 html_theme_options = {
-    "light_logo": "logo.svg",
-    "dark_logo": "logo-dark.svg",
-    "source_repository": "https://github.com/msqd/harp/",
-    "source_branch": _docs_version.source_branch,
-    "source_directory": "docs/",
+    "charte_site": "harp",
+    "charte_name": "HARP",
+    "charte_start_year": 2023,
+    "charte_blurb": "HARP, the HTTP API Runtime Proxy.",
+    "charte_social": [
+        {"label": "GitHub", "href": "https://github.com/msqd/harp", "external": True},
+        {
+            "label": "Website",
+            "href": "https://www.harp-project.net/?utm_source=docs&utm_medium=footer",
+            "external": True,
+        },
+    ],
+    "logo": {"image_light": "logo.svg", "image_dark": "logo-dark.svg", "text": None, "alt_text": "HARP"},
+    "use_edit_page_button": True,
+    "analytics": {"google_analytics_id": "G-N70DVZ38R7"},
+}
+html_context = {
+    "github_user": "msqd",
+    "github_repo": "harp",
+    "github_version": _docs_version.source_branch,
+    "doc_path": "docs",
 }
 html_favicon = "favicon.ico"
 html_js_files = ["js/links-target-blank.js"]
@@ -74,16 +92,6 @@ html_baseurl = os.getenv("READTHEDOCS_CANONICAL_URL", "/")
 # the canonical url already carries the language and version
 sitemap_url_scheme = "{link}"
 
-html_sidebars = {
-    "**": [
-        "sidebar/analytics.html",
-        "sidebar/scroll-start.html",
-        "sidebar/brand.html",
-        "sidebar/search.html",
-        "sidebar/navigation.html",
-        "sidebar/scroll-end.html",
-    ]
-}
 
 todo_include_todos = True
 html_show_sphinx = False
@@ -108,6 +116,14 @@ inheritance_graph_attrs = {
     "size": '"8.0, 12.0"',
     "fontsize": 14,
     "ratio": "compress",
+}
+# Sphinx writes edges base -> derived; UML wants the empty triangle at the parent.
+inheritance_edge_attrs = {
+    "dir": "back",
+    "arrowtail": "empty",
+    "arrowhead": "none",
+    "color": "dimgray",
+    "style": '"setlinewidth(0.5)"',
 }
 
 intersphinx_mapping = {

@@ -58,14 +58,35 @@ Types Reference
 Models
 ------
 
+.. autosummary::
+
+    models.ServiceDefinition
+    models.BaseServiceDefinitionCollection
+    models.ConditionalServiceDefinitionCollection
+    models.ServiceDefinitionCollection
+
 Providers
 ---------
+
+.. autosummary::
+
+    providers.ServiceProvider
 
 References
 ----------
 
+.. autosummary::
+
+    references.BaseReference
+    references.LazyServiceReference
+    references.LazySettingReference
+
 Resolvers
 ---------
+
+.. autosummary::
+
+    resolvers.ServiceResolver
 
 Notes
 :::::

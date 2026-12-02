@@ -31,6 +31,14 @@ class PartialSettings(dict):
         return super().get(item)
 
 
+def _type_name(value: Any) -> str:
+    """Qualified name of the value type, unless builtin: bare names of harp types are ambiguous cross-references."""
+    value_type = type(value)
+    if value_type.__module__ == "builtins":
+        return value_type.__name__
+    return f"{value_type.__module__}.{value_type.__qualname__}"
+
+
 class PyService(PyClasslike):
     pass
 
@@ -59,13 +67,15 @@ class ServiceCollectionDocumenter(Documenter):
         return orjson.loads(self.options.get("settings", "{}"))
 
     def get_object_members(self, want_all: bool) -> tuple[bool, list[ObjectMember]]:
-        coll_id = str(id(self.object))
-        if coll_id not in _REGISTRY:
-            _REGISTRY[coll_id] = self.object
-        members = []
-        for service in self.object:
-            members.append(ObjectMember(coll_id + "/" + service.name, service))
-        return True, members
+        _REGISTRY[self.name] = self.object
+        return False, [ObjectMember(service.name, service) for service in self.object]
+
+    def document_members(self, all_members: bool = False) -> None:
+        super().document_members(all_members=True)
+
+    def add_content(self, more_content: Any) -> None:
+        # the collection class docstring is not the documentation of this collection
+        pass
 
     def resolve_name(self, modname: str | None, parents: Any, path: str, base: str) -> tuple[str | None, list[str]]:
         return (path or "") + base, []
@@ -137,6 +147,8 @@ class ServiceDocumenter(Documenter):
     def add_directive_header(self, sig: str) -> None:
         # Add the directive header for the service
         self.add_line(f".. py:service:: {sig}", "<autodoc>")
+        # conditional collections may define the same service in several branches
+        self.add_line("   :no-index:", "<autodoc>")
 
     def add_empty_line(self):
         self.add_line("   ", "<autodoc>")
@@ -144,7 +156,7 @@ class ServiceDocumenter(Documenter):
     def add_content(self, more_content: Any, no_docstring: bool = False) -> None:
         self.add_empty_line()
 
-        if self.object.base != (self.object.type or self.object.base):
+        if self.object.base and self.object.type:
             self.add_line(f"Base: :class:`{self.object.base}`", "<autodoc>")
             self.add_empty_line()
 
@@ -154,23 +166,14 @@ class ServiceDocumenter(Documenter):
 
         for _name, _value in ((self.object.defaults or {}) | (self.object.arguments or {})).items():
             self.add_line(f".. attribute:: {_name}", "<autodoc>")
-            self.add_line(f"   :type: {type(_value).__name__}", "<autodoc>")
+            self.add_line("   :no-index:", "<autodoc>")
+            self.add_line(f"   :type: {_type_name(_value)}", "<autodoc>")
             self.add_line(f"   :value: {repr(_value)}", "<autodoc>")
 
     def import_object(self, raiseerror: bool = False) -> bool:
-        pkgname, _, serviceid = self.name.partition("::")
-        collid, _, servicename = serviceid.partition("/")
-        if collid in _REGISTRY:
-            for service in _REGISTRY[collid]:
-                if service.name == servicename:
-                    self.object = service
-                    return True
-
-        filename = adapt_path(self.options.get("file"), self.env.docname, self.env.srcdir)
-        collection = ServiceDefinitionCollection.model_validate_yaml(filename)
-        collection.bind_settings(PartialSettings({}))
-        for service in collection:
-            if service.name == self.name:
+        collection_name, _, service_name = self.name.partition("::")
+        for service in _REGISTRY.get(collection_name, ()):
+            if service.name == service_name:
                 self.object = service
                 return True
         return False

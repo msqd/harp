@@ -84,7 +84,7 @@ Read the Docs slug        Built from                  Warning shown
 ``X.Y``                   the ``X.Y`` branch          not the stable version
 ========================  ==========================  =============================================
 
-Each version titles itself ``HARP Proxy X.Y (role)``, the role computed at build time from the version
+Each version titles itself ``HARP X.Y (role)``, the role computed at build time from the version
 built and the release tags (never from the Read the Docs name):
 
 - ``next``: unreleased, ahead of the highest release tag (``latest``, ``0.12 (next)``).
