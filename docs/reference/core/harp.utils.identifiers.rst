@@ -1,5 +1,9 @@
-harp.utils.identifiers
-======================
+.identifiers
+============
+
+.. rst-class:: module-path
+
+``harp.utils.identifiers``
 
 .. automodule:: harp.utils.identifiers
     :members:
@@ -7,3 +11,4 @@ harp.utils.identifiers
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.identifiers
+        :parts: 1

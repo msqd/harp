@@ -1,5 +1,9 @@
-harp_apps.dashboard.controllers.transactions
-============================================
+.transactions
+=============
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.controllers.transactions``
 
 .. automodule:: harp_apps.dashboard.controllers.transactions
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.controllers.transactions
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.controllers.transactions
+        :parts: 1

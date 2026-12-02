@@ -1,5 +1,9 @@
-harp.http.errors
-================
+.errors
+=======
+
+.. rst-class:: module-path
+
+``harp.http.errors``
 
 .. automodule:: harp.http.errors
     :members:
@@ -7,3 +11,4 @@ harp.http.errors
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.errors
+        :parts: 1

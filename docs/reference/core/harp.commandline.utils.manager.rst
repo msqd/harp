@@ -1,5 +1,9 @@
-harp.commandline.utils.manager
-==============================
+.manager
+========
+
+.. rst-class:: module-path
+
+``harp.commandline.utils.manager``
 
 .. automodule:: harp.commandline.utils.manager
     :members:
@@ -7,3 +11,4 @@ harp.commandline.utils.manager
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.utils.manager
+        :parts: 1

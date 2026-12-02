@@ -1,5 +1,9 @@
-harp_apps.rules.commandline.run
-===============================
+.run
+====
+
+.. rst-class:: module-path
+
+``harp_apps.rules.commandline.run``
 
 .. automodule:: harp_apps.rules.commandline.run
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.commandline.run
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.commandline.run
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.utils.processes
-====================
+.processes
+==========
+
+.. rst-class:: module-path
+
+``harp.utils.processes``
 
 .. automodule:: harp.utils.processes
     :members:
@@ -7,3 +11,4 @@ harp.utils.processes
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.processes
+        :parts: 1

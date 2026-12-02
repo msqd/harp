@@ -1,5 +1,9 @@
-harp.commandline.cookiecutters
-==============================
+.cookiecutters
+==============
+
+.. rst-class:: module-path
+
+``harp.commandline.cookiecutters``
 
 .. automodule:: harp.commandline.cookiecutters
     :members:
@@ -7,6 +11,7 @@ harp.commandline.cookiecutters
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.cookiecutters
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.commandline.cookiecutters.project
+    .project <harp.commandline.cookiecutters.project>

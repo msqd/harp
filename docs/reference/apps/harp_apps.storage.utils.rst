@@ -1,5 +1,9 @@
-harp_apps.storage.utils
-=======================
+.utils
+======
+
+.. rst-class:: module-path
+
+``harp_apps.storage.utils``
 
 .. automodule:: harp_apps.storage.utils
     :members:
@@ -7,6 +11,7 @@ harp_apps.storage.utils
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.utils
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.utils.dates
-    harp_apps.storage.utils.migrations
-    harp_apps.storage.utils.sql
+    .dates <harp_apps.storage.utils.dates>
+    .migrations <harp_apps.storage.utils.migrations>
+    .sql <harp_apps.storage.utils.sql>

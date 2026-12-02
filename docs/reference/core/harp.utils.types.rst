@@ -1,5 +1,9 @@
-harp.utils.types
-================
+.types
+======
+
+.. rst-class:: module-path
+
+``harp.utils.types``
 
 .. automodule:: harp.utils.types
     :members:
@@ -7,3 +11,4 @@ harp.utils.types
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.types
+        :parts: 1

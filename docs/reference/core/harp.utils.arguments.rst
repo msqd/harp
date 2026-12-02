@@ -1,5 +1,9 @@
-harp.utils.arguments
-====================
+.arguments
+==========
+
+.. rst-class:: module-path
+
+``harp.utils.arguments``
 
 .. automodule:: harp.utils.arguments
     :members:
@@ -7,3 +11,4 @@ harp.utils.arguments
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.arguments
+        :parts: 1

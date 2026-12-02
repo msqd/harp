@@ -1,5 +1,9 @@
-harp.http.responses
-===================
+.responses
+==========
+
+.. rst-class:: module-path
+
+``harp.http.responses``
 
 .. automodule:: harp.http.responses
     :members:
@@ -7,3 +11,4 @@ harp.http.responses
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.responses
+        :parts: 1

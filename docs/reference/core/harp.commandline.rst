@@ -1,5 +1,9 @@
-Command Line (harp.commandline)
-===============================
+.commandline
+============
+
+.. rst-class:: module-path
+
+``harp.commandline`` – Command Line
 
 .. automodule:: harp.commandline
     :members:
@@ -7,6 +11,7 @@ Command Line (harp.commandline)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline
+        :parts: 1
 
 Submodules
 ----------
@@ -14,8 +19,8 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.commandline.cookiecutters
-    harp.commandline.install
-    harp.commandline.migrations
-    harp.commandline.options
-    harp.commandline.utils
+    .cookiecutters <harp.commandline.cookiecutters>
+    .install <harp.commandline.install>
+    .migrations <harp.commandline.migrations>
+    .options <harp.commandline.options>
+    .utils <harp.commandline.utils>

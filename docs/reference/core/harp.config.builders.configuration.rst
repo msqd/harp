@@ -1,5 +1,9 @@
-harp.config.builders.configuration
-==================================
+.configuration
+==============
+
+.. rst-class:: module-path
+
+``harp.config.builders.configuration``
 
 .. automodule:: harp.config.builders.configuration
     :members:
@@ -7,3 +11,4 @@ harp.config.builders.configuration
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.builders.configuration
+        :parts: 1

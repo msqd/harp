@@ -1,5 +1,9 @@
-Rules Engine (harp_apps.rules)
-==============================
+.rules
+======
+
+.. rst-class:: module-path
+
+``harp_apps.rules`` – Rules Engine
 
 .. automodule:: harp_apps.rules
     :members:
@@ -7,6 +11,7 @@ Rules Engine (harp_apps.rules)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules
+        :parts: 1
 
 Submodules
 ----------
@@ -14,10 +19,10 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.rules.commandline
-    harp_apps.rules.constants
-    harp_apps.rules.examples
-    harp_apps.rules.metrics
-    harp_apps.rules.models
-    harp_apps.rules.settings
-    harp_apps.rules.subscribers
+    .commandline <harp_apps.rules.commandline>
+    .constants <harp_apps.rules.constants>
+    .examples <harp_apps.rules.examples>
+    .metrics <harp_apps.rules.metrics>
+    .models <harp_apps.rules.models>
+    .settings <harp_apps.rules.settings>
+    .subscribers <harp_apps.rules.subscribers>

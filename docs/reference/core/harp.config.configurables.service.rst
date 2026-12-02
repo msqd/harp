@@ -1,5 +1,9 @@
-harp.config.configurables.service
-=================================
+.service
+========
+
+.. rst-class:: module-path
+
+``harp.config.configurables.service``
 
 .. automodule:: harp.config.configurables.service
     :members:
@@ -7,3 +11,4 @@ harp.config.configurables.service
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.configurables.service
+        :parts: 1

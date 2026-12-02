@@ -1,5 +1,9 @@
-harp_apps.storage.engines.sql_engine
-====================================
+.sql_engine
+===========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.engines.sql_engine``
 
 .. automodule:: harp_apps.storage.engines.sql_engine
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.engines.sql_engine
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.engines.sql_engine
+        :parts: 1

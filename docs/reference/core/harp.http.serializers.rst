@@ -1,5 +1,9 @@
-harp.http.serializers
-=====================
+.serializers
+============
+
+.. rst-class:: module-path
+
+``harp.http.serializers``
 
 .. automodule:: harp.http.serializers
     :members:
@@ -7,3 +11,4 @@ harp.http.serializers
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.serializers
+        :parts: 1

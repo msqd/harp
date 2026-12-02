@@ -1,5 +1,9 @@
-Controllers (harp.controllers)
-==============================
+.controllers
+============
+
+.. rst-class:: module-path
+
+``harp.controllers`` – Controllers
 
 .. automodule:: harp.controllers
     :members:
@@ -7,6 +11,7 @@ Controllers (harp.controllers)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.controllers
+        :parts: 1
 
 Submodules
 ----------
@@ -14,7 +19,7 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.controllers.default
-    harp.controllers.resolvers
-    harp.controllers.routing
-    harp.controllers.typing
+    .default <harp.controllers.default>
+    .resolvers <harp.controllers.resolvers>
+    .routing <harp.controllers.routing>
+    .typing <harp.controllers.typing>

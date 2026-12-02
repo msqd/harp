@@ -1,5 +1,9 @@
-harp_apps.proxy.streams
-=======================
+.streams
+========
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.streams``
 
 .. automodule:: harp_apps.proxy.streams
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.streams
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.streams
+        :parts: 1

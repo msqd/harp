@@ -1,5 +1,9 @@
-harp.config.examples
-====================
+.examples
+=========
+
+.. rst-class:: module-path
+
+``harp.config.examples``
 
 .. automodule:: harp.config.examples
     :members:
@@ -7,3 +11,4 @@ harp.config.examples
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.examples
+        :parts: 1

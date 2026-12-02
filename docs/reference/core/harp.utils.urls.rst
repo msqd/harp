@@ -1,5 +1,9 @@
-harp.utils.urls
-===============
+.urls
+=====
+
+.. rst-class:: module-path
+
+``harp.utils.urls``
 
 .. automodule:: harp.utils.urls
     :members:
@@ -7,3 +11,4 @@ harp.utils.urls
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.urls
+        :parts: 1

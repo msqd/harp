@@ -1,5 +1,9 @@
-harp_apps.metrics.constants
-===========================
+.constants
+==========
+
+.. rst-class:: module-path
+
+``harp_apps.metrics.constants``
 
 .. automodule:: harp_apps.metrics.constants
     :members:
@@ -7,3 +11,4 @@ harp_apps.metrics.constants
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.metrics.constants
+        :parts: 1

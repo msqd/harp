@@ -1,5 +1,9 @@
-harp_apps.http_cache.settings
-=============================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.http_cache.settings``
 
 .. automodule:: harp_apps.http_cache.settings
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_cache.settings
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_cache.settings
+        :parts: 1

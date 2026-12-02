@@ -1,5 +1,9 @@
-harp.asgi.bridge.requests
-=========================
+.requests
+=========
+
+.. rst-class:: module-path
+
+``harp.asgi.bridge.requests``
 
 .. automodule:: harp.asgi.bridge.requests
     :members:
@@ -7,3 +11,4 @@ harp.asgi.bridge.requests
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.bridge.requests
+        :parts: 1

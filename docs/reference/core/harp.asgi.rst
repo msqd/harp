@@ -1,5 +1,9 @@
-ASGI (harp.asgi)
-================
+.asgi
+=====
+
+.. rst-class:: module-path
+
+``harp.asgi`` – ASGI
 
 .. automodule:: harp.asgi
     :members:
@@ -7,6 +11,7 @@ ASGI (harp.asgi)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.asgi.bridge
-    harp.asgi.events
-    harp.asgi.kernel
+    .bridge <harp.asgi.bridge>
+    .events <harp.asgi.events>
+    .kernel <harp.asgi.kernel>

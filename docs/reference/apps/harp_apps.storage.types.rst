@@ -1,5 +1,9 @@
-harp_apps.storage.types
-=======================
+.types
+======
+
+.. rst-class:: module-path
+
+``harp_apps.storage.types``
 
 .. automodule:: harp_apps.storage.types
     :members:
@@ -7,6 +11,7 @@ harp_apps.storage.types
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.types
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.types.blob_storage
-    harp_apps.storage.types.helpers
-    harp_apps.storage.types.storage
+    .blob_storage <harp_apps.storage.types.blob_storage>
+    .helpers <harp_apps.storage.types.helpers>
+    .storage <harp_apps.storage.types.storage>

@@ -1,5 +1,9 @@
-Proxy (harp_apps.proxy)
-=======================
+.proxy
+======
+
+.. rst-class:: module-path
+
+``harp_apps.proxy`` – Proxy
 
 .. automodule:: harp_apps.proxy
     :members:
@@ -7,6 +11,7 @@ Proxy (harp_apps.proxy)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy
+        :parts: 1
 
 Submodules
 ----------
@@ -14,11 +19,11 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.proxy.adapters
-    harp_apps.proxy.constants
-    harp_apps.proxy.controllers
-    harp_apps.proxy.events
-    harp_apps.proxy.examples
-    harp_apps.proxy.helpers
-    harp_apps.proxy.settings
-    harp_apps.proxy.streams
+    .adapters <harp_apps.proxy.adapters>
+    .constants <harp_apps.proxy.constants>
+    .controllers <harp_apps.proxy.controllers>
+    .events <harp_apps.proxy.events>
+    .examples <harp_apps.proxy.examples>
+    .helpers <harp_apps.proxy.helpers>
+    .settings <harp_apps.proxy.settings>
+    .streams <harp_apps.proxy.streams>

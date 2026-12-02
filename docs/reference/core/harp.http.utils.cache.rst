@@ -1,5 +1,9 @@
-harp.http.utils.cache
-=====================
+.cache
+======
+
+.. rst-class:: module-path
+
+``harp.http.utils.cache``
 
 .. automodule:: harp.http.utils.cache
     :members:
@@ -7,3 +11,4 @@ harp.http.utils.cache
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.utils.cache
+        :parts: 1

@@ -1,5 +1,9 @@
-harp_apps.rules.commandline.lint
-================================
+.lint
+=====
+
+.. rst-class:: module-path
+
+``harp_apps.rules.commandline.lint``
 
 .. automodule:: harp_apps.rules.commandline.lint
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.commandline.lint
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.commandline.lint
+        :parts: 1

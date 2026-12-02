@@ -1,5 +1,9 @@
-harp.models.transactions
-========================
+.transactions
+=============
+
+.. rst-class:: module-path
+
+``harp.models.transactions``
 
 .. automodule:: harp.models.transactions
     :members:
@@ -7,3 +11,4 @@ harp.models.transactions
     :show-inheritance:
 
     .. inheritance-diagram:: harp.models.transactions
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.utils.config
-=================
+.config
+=======
+
+.. rst-class:: module-path
+
+``harp.utils.config``
 
 .. automodule:: harp.utils.config
     :members:
@@ -7,6 +11,7 @@ harp.utils.config
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.config
+        :parts: 1
 
 Submodules
 ----------
@@ -14,5 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.utils.config.toml
-    harp.utils.config.yaml
+    .toml <harp.utils.config.toml>
+    .yaml <harp.utils.config.yaml>

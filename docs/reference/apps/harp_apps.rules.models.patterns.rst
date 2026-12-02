@@ -1,5 +1,9 @@
-harp_apps.rules.models.patterns
-===============================
+.patterns
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.rules.models.patterns``
 
 .. automodule:: harp_apps.rules.models.patterns
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.models.patterns
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.models.patterns
+        :parts: 1
