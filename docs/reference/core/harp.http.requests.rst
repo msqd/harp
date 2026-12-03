@@ -1,5 +1,9 @@
-harp.http.requests
-==================
+.requests
+=========
+
+.. rst-class:: module-path
+
+``harp.http.requests``
 
 .. automodule:: harp.http.requests
     :members:
@@ -7,3 +11,4 @@ harp.http.requests
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.requests
+        :parts: 1

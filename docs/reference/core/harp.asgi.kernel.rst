@@ -1,5 +1,9 @@
-harp.asgi.kernel
-================
+.kernel
+=======
+
+.. rst-class:: module-path
+
+``harp.asgi.kernel``
 
 .. automodule:: harp.asgi.kernel
     :members:
@@ -7,3 +11,4 @@ harp.asgi.kernel
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.kernel
+        :parts: 1

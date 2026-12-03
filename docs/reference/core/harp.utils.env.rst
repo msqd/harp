@@ -1,5 +1,9 @@
-harp.utils.env
-==============
+.env
+====
+
+.. rst-class:: module-path
+
+``harp.utils.env``
 
 .. automodule:: harp.utils.env
     :members:
@@ -7,3 +11,4 @@ harp.utils.env
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.env
+        :parts: 1

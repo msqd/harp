@@ -1,5 +1,9 @@
-harp.config.configurables
-=========================
+.configurables
+==============
+
+.. rst-class:: module-path
+
+``harp.config.configurables``
 
 .. automodule:: harp.config.configurables
     :members:
@@ -7,6 +11,7 @@ harp.config.configurables
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.configurables
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.config.configurables.base
-    harp.config.configurables.service
-    harp.config.configurables.stateful
+    .base <harp.config.configurables.base>
+    .service <harp.config.configurables.service>
+    .stateful <harp.config.configurables.stateful>

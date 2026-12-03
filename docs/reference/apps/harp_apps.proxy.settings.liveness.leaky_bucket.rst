@@ -1,5 +1,9 @@
-harp_apps.proxy.settings.liveness.leaky_bucket
-==============================================
+.leaky_bucket
+=============
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.settings.liveness.leaky_bucket``
 
 .. automodule:: harp_apps.proxy.settings.liveness.leaky_bucket
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.settings.liveness.leaky_bucket
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.settings.liveness.leaky_bucket
+        :parts: 1

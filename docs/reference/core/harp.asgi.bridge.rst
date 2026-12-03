@@ -1,5 +1,9 @@
-harp.asgi.bridge
-================
+.bridge
+=======
+
+.. rst-class:: module-path
+
+``harp.asgi.bridge``
 
 .. automodule:: harp.asgi.bridge
     :members:
@@ -7,6 +11,7 @@ harp.asgi.bridge
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.bridge
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.asgi.bridge.requests
-    harp.asgi.bridge.responses
-    harp.asgi.bridge.streams
+    .requests <harp.asgi.bridge.requests>
+    .responses <harp.asgi.bridge.responses>
+    .streams <harp.asgi.bridge.streams>

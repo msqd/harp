@@ -1,5 +1,9 @@
-Apps (harp_apps)
-================
+harp_apps
+=========
+
+.. rst-class:: module-path
+
+Apps
 
 .. automodule:: harp_apps
     :members:
@@ -7,6 +11,7 @@ Apps (harp_apps)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps
+        :parts: 1
 
 Submodules
 ----------
@@ -14,14 +19,14 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.acme
-    harp_apps.contrib
-    harp_apps.dashboard
-    harp_apps.http_cache
-    harp_apps.http_client
-    harp_apps.janitor
-    harp_apps.metrics
-    harp_apps.notifications
-    harp_apps.proxy
-    harp_apps.rules
-    harp_apps.storage
+    .acme <harp_apps.acme>
+    .contrib <harp_apps.contrib>
+    .dashboard <harp_apps.dashboard>
+    .http_cache <harp_apps.http_cache>
+    .http_client <harp_apps.http_client>
+    .janitor <harp_apps.janitor>
+    .metrics <harp_apps.metrics>
+    .notifications <harp_apps.notifications>
+    .proxy <harp_apps.proxy>
+    .rules <harp_apps.rules>
+    .storage <harp_apps.storage>

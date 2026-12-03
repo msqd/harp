@@ -1,5 +1,9 @@
-harp.config.configurables.base
-==============================
+.base
+=====
+
+.. rst-class:: module-path
+
+``harp.config.configurables.base``
 
 .. automodule:: harp.config.configurables.base
     :members:
@@ -7,3 +11,4 @@ harp.config.configurables.base
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.configurables.base
+        :parts: 1

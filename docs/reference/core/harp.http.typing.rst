@@ -1,5 +1,9 @@
-harp.http.typing
-================
+.typing
+=======
+
+.. rst-class:: module-path
+
+``harp.http.typing``
 
 .. automodule:: harp.http.typing
     :members:
@@ -7,6 +11,7 @@ harp.http.typing
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.typing
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.http.typing.bridges
-    harp.http.typing.messages
-    harp.http.typing.serializers
+    .bridges <harp.http.typing.bridges>
+    .messages <harp.http.typing.messages>
+    .serializers <harp.http.typing.serializers>

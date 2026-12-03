@@ -1,5 +1,9 @@
-harp_apps.proxy.controllers
-===========================
+.controllers
+============
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.controllers``
 
 .. automodule:: harp_apps.proxy.controllers
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.controllers
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.controllers
+        :parts: 1

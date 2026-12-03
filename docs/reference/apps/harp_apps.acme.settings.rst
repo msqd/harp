@@ -1,5 +1,9 @@
-harp_apps.acme.settings
-=======================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.acme.settings``
 
 .. automodule:: harp_apps.acme.settings
     :members:
@@ -7,3 +11,4 @@ harp_apps.acme.settings
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.acme.settings
+        :parts: 1

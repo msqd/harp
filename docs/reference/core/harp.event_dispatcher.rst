@@ -1,5 +1,9 @@
-Event Dispatcher (harp.event_dispatcher)
-========================================
+.event_dispatcher
+=================
+
+.. rst-class:: module-path
+
+``harp.event_dispatcher`` – Event Dispatcher
 
 .. automodule:: harp.event_dispatcher
     :members:
@@ -7,3 +11,4 @@ Event Dispatcher (harp.event_dispatcher)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.event_dispatcher
+        :parts: 1

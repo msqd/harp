@@ -1,5 +1,9 @@
-harp_apps.dashboard.filters.transaction_tpdex
-=============================================
+.transaction_tpdex
+==================
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.filters.transaction_tpdex``
 
 .. automodule:: harp_apps.dashboard.filters.transaction_tpdex
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.filters.transaction_tpdex
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.filters.transaction_tpdex
+        :parts: 1

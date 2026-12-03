@@ -1,5 +1,9 @@
-harp.config.applications
-========================
+.applications
+=============
+
+.. rst-class:: module-path
+
+``harp.config.applications``
 
 .. automodule:: harp.config.applications
     :members:
@@ -7,3 +11,4 @@ harp.config.applications
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.applications
+        :parts: 1

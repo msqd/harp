@@ -1,7 +1,7 @@
 Dependency Injection
 ====================
 
-HARP Proxy is a highly modular system that uses an :ref:`Inversion of Control (IoC) <ioc>` container to simplify
+HARP is a highly modular system that uses an :ref:`Inversion of Control (IoC) <ioc>` container to simplify
 extending or modifying the system. This container implements automatic :ref:`Dependency Injection (DI) <di>`, based on
 configuration files and type annotations. Along with the :doc:`Event Dispatcher <events>`, it provides all the tools you
 need to write loosely coupled :doc:`Applications <applications>` (our term for extensions/plugins).
@@ -75,7 +75,7 @@ creation being externalized, it is now possible to configure the database withou
 parent/owner class.
 
 This is a quite simple concept, shown on a quite simple example. In real-world applications like
-`HARP Proxy <https://harp-project.net>`_, dependency injection is widely used to make the code more modular, testable,
+`HARP <https://harp-project.net>`_, dependency injection is widely used to make the code more modular, testable,
 and maintainable, and you should think about it when writing your code.
 
 Dependency Injection is a concept that does not require any tools or libraries to be implemented, it's just a good

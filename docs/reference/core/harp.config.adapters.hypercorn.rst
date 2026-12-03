@@ -1,5 +1,9 @@
-harp.config.adapters.hypercorn
-==============================
+.hypercorn
+==========
+
+.. rst-class:: module-path
+
+``harp.config.adapters.hypercorn``
 
 .. automodule:: harp.config.adapters.hypercorn
     :members:
@@ -7,3 +11,4 @@ harp.config.adapters.hypercorn
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.adapters.hypercorn
+        :parts: 1

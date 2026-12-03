@@ -1,5 +1,9 @@
-harp.config.adapters
-====================
+.adapters
+=========
+
+.. rst-class:: module-path
+
+``harp.config.adapters``
 
 .. automodule:: harp.config.adapters
     :members:
@@ -7,6 +11,7 @@ harp.config.adapters
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.adapters
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.config.adapters.hypercorn
+    .hypercorn <harp.config.adapters.hypercorn>

@@ -1,5 +1,9 @@
-harp_apps.dashboard.filters.utils
-=================================
+.utils
+======
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.filters.utils``
 
 .. automodule:: harp_apps.dashboard.filters.utils
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.filters.utils
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.filters.utils
+        :parts: 1

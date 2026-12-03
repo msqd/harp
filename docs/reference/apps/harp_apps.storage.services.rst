@@ -1,5 +1,9 @@
-harp_apps.storage.services
-==========================
+.services
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.services``
 
 .. automodule:: harp_apps.storage.services
     :members:
@@ -7,6 +11,7 @@ harp_apps.storage.services
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.services
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.services.blob_storages
-    harp_apps.storage.services.redis
-    harp_apps.storage.services.sql
+    .blob_storages <harp_apps.storage.services.blob_storages>
+    .redis <harp_apps.storage.services.redis>
+    .sql <harp_apps.storage.services.sql>

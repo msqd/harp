@@ -1,5 +1,9 @@
-harp.http.utils
-===============
+.utils
+======
+
+.. rst-class:: module-path
+
+``harp.http.utils``
 
 .. automodule:: harp.http.utils
     :members:
@@ -7,6 +11,7 @@ harp.http.utils
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.utils
+        :parts: 1
 
 Submodules
 ----------
@@ -14,8 +19,8 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.http.utils.cache
-    harp.http.utils.cookies
-    harp.http.utils.hop_by_hop
-    harp.http.utils.methods
-    harp.http.utils.paths
+    .cache <harp.http.utils.cache>
+    .cookies <harp.http.utils.cookies>
+    .hop_by_hop <harp.http.utils.hop_by_hop>
+    .methods <harp.http.utils.methods>
+    .paths <harp.http.utils.paths>

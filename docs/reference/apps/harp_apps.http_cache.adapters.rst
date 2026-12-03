@@ -1,5 +1,9 @@
-harp_apps.http_cache.adapters
-=============================
+.adapters
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.http_cache.adapters``
 
 .. automodule:: harp_apps.http_cache.adapters
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_cache.adapters
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_cache.adapters
+        :parts: 1

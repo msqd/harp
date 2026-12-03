@@ -1,5 +1,9 @@
-harp_apps.notifications.senders
-===============================
+.senders
+========
+
+.. rst-class:: module-path
+
+``harp_apps.notifications.senders``
 
 .. automodule:: harp_apps.notifications.senders
     :members:
@@ -7,6 +11,7 @@ harp_apps.notifications.senders
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.notifications.senders
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.notifications.senders.base
-    harp_apps.notifications.senders.google_chat
-    harp_apps.notifications.senders.slack
+    .base <harp_apps.notifications.senders.base>
+    .google_chat <harp_apps.notifications.senders.google_chat>
+    .slack <harp_apps.notifications.senders.slack>

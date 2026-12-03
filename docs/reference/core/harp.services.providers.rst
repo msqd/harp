@@ -1,5 +1,9 @@
-harp.services.providers
-=======================
+.providers
+==========
+
+.. rst-class:: module-path
+
+``harp.services.providers``
 
 .. automodule:: harp.services.providers
     :members:
@@ -7,3 +11,4 @@ harp.services.providers
     :show-inheritance:
 
     .. inheritance-diagram:: harp.services.providers
+        :parts: 1

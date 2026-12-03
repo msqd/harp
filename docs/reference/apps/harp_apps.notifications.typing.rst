@@ -1,5 +1,9 @@
-harp_apps.notifications.typing
-==============================
+.typing
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.notifications.typing``
 
 .. automodule:: harp_apps.notifications.typing
     :members:
@@ -7,3 +11,4 @@ harp_apps.notifications.typing
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.notifications.typing
+        :parts: 1

@@ -1,5 +1,9 @@
-harp_apps.dashboard.controllers.system
-======================================
+.system
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.controllers.system``
 
 .. automodule:: harp_apps.dashboard.controllers.system
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.controllers.system
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.controllers.system
+        :parts: 1

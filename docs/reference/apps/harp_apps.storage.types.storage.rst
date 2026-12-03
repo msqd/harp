@@ -1,5 +1,9 @@
-harp_apps.storage.types.storage
-===============================
+.storage
+========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.types.storage``
 
 .. automodule:: harp_apps.storage.types.storage
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.types.storage
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.types.storage
+        :parts: 1

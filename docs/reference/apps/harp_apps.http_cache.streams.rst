@@ -1,5 +1,9 @@
-harp_apps.http_cache.streams
-============================
+.streams
+========
+
+.. rst-class:: module-path
+
+``harp_apps.http_cache.streams``
 
 .. automodule:: harp_apps.http_cache.streams
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_cache.streams
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_cache.streams
+        :parts: 1

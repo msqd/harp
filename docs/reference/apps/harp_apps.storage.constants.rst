@@ -1,5 +1,9 @@
-harp_apps.storage.constants
-===========================
+.constants
+==========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.constants``
 
 .. automodule:: harp_apps.storage.constants
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.constants
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.constants
+        :parts: 1

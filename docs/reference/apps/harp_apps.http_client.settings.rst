@@ -1,5 +1,9 @@
-harp_apps.http_client.settings
-==============================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.http_client.settings``
 
 .. automodule:: harp_apps.http_client.settings
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_client.settings
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_client.settings
+        :parts: 1

@@ -1,7 +1,7 @@
 Contributor Guide
 =================
 
-This guide will help you either contribute to HARP Proxy or extend it by writing your own applications. Most core
+This guide will help you either contribute to HARP or extend it by writing your own applications. Most core
 features of HARP are implemented as such, making your own applications as powerful as the core ones.
 
 You can also contribute to HARP without writing code: send feedback, proofread documentation, join `discussions
@@ -19,5 +19,5 @@ Don't hesitate to `reach out <https://harp-project.net/contact>`_ to us!
 
     +---------------------------------------+-------------------------------------------------------------------------+
     | .. figure:: contributor-guide.jpg     | .. include:: _toc.rst                                                   |
-    |    :alt: HARP Proxy Contributor Guide |                                                                         |
+    |    :alt: HARP Contributor Guide       |                                                                         |
     +---------------------------------------+-------------------------------------------------------------------------+

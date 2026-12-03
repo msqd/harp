@@ -1,5 +1,9 @@
-Notifications (harp_apps.notifications)
-=======================================
+.notifications
+==============
+
+.. rst-class:: module-path
+
+``harp_apps.notifications`` – Notifications
 
 .. automodule:: harp_apps.notifications
     :members:
@@ -7,6 +11,7 @@ Notifications (harp_apps.notifications)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.notifications
+        :parts: 1
 
 Submodules
 ----------
@@ -14,7 +19,7 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.notifications.senders
-    harp_apps.notifications.settings
-    harp_apps.notifications.subscriber
-    harp_apps.notifications.typing
+    .senders <harp_apps.notifications.senders>
+    .settings <harp_apps.notifications.settings>
+    .subscriber <harp_apps.notifications.subscriber>
+    .typing <harp_apps.notifications.typing>

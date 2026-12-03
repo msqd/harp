@@ -1,5 +1,9 @@
-harp.services
-=============
+.services
+=========
+
+.. rst-class:: module-path
+
+``harp.services``
 
 .. automodule:: harp.services
     :members:
@@ -7,6 +11,7 @@ harp.services
     :show-inheritance:
 
     .. inheritance-diagram:: harp.services
+        :parts: 1
 
 Submodules
 ----------
@@ -14,8 +19,8 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.services.containers
-    harp.services.models
-    harp.services.providers
-    harp.services.references
-    harp.services.resolvers
+    .containers <harp.services.containers>
+    .models <harp.services.models>
+    .providers <harp.services.providers>
+    .references <harp.services.references>
+    .resolvers <harp.services.resolvers>

@@ -1,5 +1,9 @@
-Typing (harp.typedefs)
-======================
+.typedefs
+=========
+
+.. rst-class:: module-path
+
+``harp.typedefs`` – Typing
 
 .. automodule:: harp.typedefs
     :members:
@@ -7,6 +11,7 @@ Typing (harp.typedefs)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.typedefs
+        :parts: 1
 
 Submodules
 ----------
@@ -14,5 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.typedefs.global_settings
-    harp.typedefs.signs
+    .global_settings <harp.typedefs.global_settings>
+    .signs <harp.typedefs.signs>

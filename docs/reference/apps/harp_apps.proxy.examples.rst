@@ -1,5 +1,9 @@
-harp_apps.proxy.examples
-========================
+.examples
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.examples``
 
 .. automodule:: harp_apps.proxy.examples
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.examples
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.examples
+        :parts: 1

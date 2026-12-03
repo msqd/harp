@@ -1,5 +1,9 @@
-HTTP Cache (harp_apps.http_cache)
-=================================
+.http_cache
+===========
+
+.. rst-class:: module-path
+
+``harp_apps.http_cache`` – HTTP Cache
 
 .. automodule:: harp_apps.http_cache
     :members:
@@ -7,6 +11,7 @@ HTTP Cache (harp_apps.http_cache)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_cache
+        :parts: 1
 
 Submodules
 ----------
@@ -14,11 +19,11 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.http_cache.adapters
-    harp_apps.http_cache.coalescing
-    harp_apps.http_cache.models
-    harp_apps.http_cache.settings
-    harp_apps.http_cache.storages
-    harp_apps.http_cache.streams
-    harp_apps.http_cache.transports
-    harp_apps.http_cache.utils
+    .adapters <harp_apps.http_cache.adapters>
+    .coalescing <harp_apps.http_cache.coalescing>
+    .models <harp_apps.http_cache.models>
+    .settings <harp_apps.http_cache.settings>
+    .storages <harp_apps.http_cache.storages>
+    .streams <harp_apps.http_cache.streams>
+    .transports <harp_apps.http_cache.transports>
+    .utils <harp_apps.http_cache.utils>

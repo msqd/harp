@@ -1,5 +1,9 @@
-harp_apps.http_cache.models
-===========================
+.models
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.http_cache.models``
 
 .. automodule:: harp_apps.http_cache.models
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_cache.models
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_cache.models
+        :parts: 1
