@@ -76,7 +76,6 @@ html_theme_options = {
     ],
     "logo": {"image_light": "logo.svg", "image_dark": "logo-dark.svg", "text": None, "alt_text": "HARP"},
     "use_edit_page_button": True,
-    "analytics": {"google_analytics_id": "G-N70DVZ38R7"},
 }
 html_context = {
     "github_user": "msqd",
@@ -85,7 +84,11 @@ html_context = {
     "doc_path": "docs",
 }
 html_favicon = "favicon.ico"
-html_js_files = ["js/links-target-blank.js"]
+html_js_files = [
+    "js/links-target-blank.js",
+    ("https://www.googletagmanager.com/gtag/js?id=G-N70DVZ38R7", {"async": "async"}),
+    "js/analytics.js",
+]
 html_css_files = ["css/harp.css"]
 
 html_baseurl = os.getenv("READTHEDOCS_CANONICAL_URL", "/")
