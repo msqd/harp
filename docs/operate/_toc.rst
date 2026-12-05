@@ -12,3 +12,4 @@
     security
     prometheus
     runtime
+    update-check

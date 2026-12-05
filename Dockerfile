@@ -36,6 +36,9 @@ RUN useradd -m -u 1000 harp && \
 
 USER harp
 
+# Tells the update check which install hint to give.
+ENV HARP_DISTRIBUTION=docker
+
 EXPOSE 4000-4999
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
