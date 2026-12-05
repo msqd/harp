@@ -12,10 +12,11 @@ FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf107
 
 WORKDIR /app
 
-# zlib1g and libzstd1 are fixed in Debian (deb13u1; CVE-2026-76844, CVE-2026-85091, CVE-2026-124851) but not yet in the python:3.13-slim base.
-# Drop this step once the pinned base ships zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1 and libzstd1 >= 1.5.7+dfsg-1+deb13u1 (Trivy scan passes without it).
+# zlib1g, libzstd1 and OpenSSL are fixed in Debian (CVE-2026-76844, CVE-2026-85091, CVE-2026-124851; OpenSSL CVE-2026-107494, CVE-2026-124709)
+# but not yet in the python:3.13-slim base. Drop this step once the pinned base ships zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1,
+# libzstd1 >= 1.5.7+dfsg-1+deb13u1 and libssl3t64 >= 3.5.10-1~deb13u1 (Trivy scan passes without it).
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends --only-upgrade zlib1g libzstd1 \
+    && apt-get install --yes --no-install-recommends --only-upgrade zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # The runtime image installs nothing: no package manager left behind.
