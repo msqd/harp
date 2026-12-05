@@ -17,9 +17,9 @@ Storage
     ``harp-proxy db:migrate up head``).
   - HARP is stopped during the copy, so nothing writes to either database.
   - The PostgreSQL schema exists: start the new HARP once on the empty PostgreSQL database, then stop it.
-  - ``INTO`` points only at the database you just created and HARP initialised, never at one in service: ``truncate`` below empties
-    every HARP table of the target. It is needed, because the first start already wrote the ``anonymous`` user,
-    the dashboard users and the janitor metrics.
+  - ``INTO`` points only at the database you just created and HARP initialised, never at one in service:
+    ``truncate`` below empties every HARP table of the target. It is needed, because the first start already wrote
+    the ``anonymous`` user, the dashboard users and the janitor metrics.
   - The role pgloader connects with is the one that owns HARP's tables (the one in ``storage.url``). No superuser
     is needed: in data-only mode pgloader drops the target's foreign keys, truncates every loaded table in one
     statement, copies the rows, then recreates the keys.
@@ -45,19 +45,20 @@ Storage
   autoincrement keys (``messages``, ``metrics``, ``users``, ``trans_user_flags``, ``tags`` and ``tag_values``) past
   the copied rows, so new rows do not collide. Both time zones are pinned to UTC, so timestamps are copied
   unshifted. The doubled quotes in the MySQL value are deliberate: pgloader strips the outer pair and sends
-  ``set time_zone = "+00:00";``, which assumes ``sql_mode`` without ``ANSI_QUOTES``. ``alembic_version`` is excluded because the new HARP already recorded its own revision.
+  ``set time_zone = "+00:00";``. ``alembic_version`` is excluded because the new HARP already recorded its own
+  revision.
 
   pgloader loads a MySQL database into a PostgreSQL schema named after it: the ``ALTER SCHEMA`` line sends it to
   ``public``, where HARP looks. The name in ``ALTER SCHEMA '<name>'`` must equal the MySQL database name in
   ``FROM`` (the last ``harp`` of ``mysql://harp@mysql-host/harp``); the user names and hosts are independent.
 
   Keep passwords out of the command line, the process list and the load file: the urls above carry none, and
-  pgloader reads them from ``MYSQL_PWD`` and ``PGPASSWORD``. Prompt for them, then run it:
+  pgloader reads them from ``MYSQL_PWD`` and ``PGPASSWORD``. In bash, prompt for them, then run it:
 
   .. code-block:: shell-session
 
-      $ read -rsp 'MySQL password: ' MYSQL_PWD; echo
-      $ read -rsp 'PostgreSQL password: ' PGPASSWORD; echo
+      $ IFS= read -rsp 'MySQL password: ' MYSQL_PWD; echo
+      $ IFS= read -rsp 'PostgreSQL password: ' PGPASSWORD; echo
       $ export MYSQL_PWD PGPASSWORD
       $ pgloader harp.load
       $ unset MYSQL_PWD PGPASSWORD

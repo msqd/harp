@@ -19,7 +19,7 @@ Under 0.13's default test matrix, HARP's MySQL tests are not red. They are **abs
 
 .. code-block:: shell-session
 
-    $ uv run pytest harp_apps/storage -k mysql  # on 0.13 -q --collect-only
+    $ uv run pytest harp_apps/storage -k mysql -q --collect-only  # on 0.13
     1/101 tests collected (100 deselected)
 
 The one test that collects compiles SQL and never opens a connection. ``make qa`` does not fail on
