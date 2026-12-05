@@ -1,4 +1,5 @@
 import math
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import NoResultFound
 
@@ -20,6 +21,18 @@ from ..filters import (
 )
 from ..filters.base import TooManyFacetValues
 from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
+
+
+def _datetime_from_query(request: HttpRequest, name: str):
+    """Parse an optional ISO 8601 query parameter as UTC, raising ``ValueError`` naming it when malformed or out of range."""
+    value = request.query.get(name)
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(UTC) if parsed.tzinfo else parsed
+    except (ValueError, OverflowError):
+        raise ValueError(f"Invalid {name!r} datetime: expected ISO 8601, got {value!r}") from None
 
 
 @RouterPrefix("/api/transactions")
@@ -66,7 +79,8 @@ class TransactionsController(RoutingController):
 
         try:
             filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
-        except TooManyFacetValues as exc:
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+        except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
         results = await self.storage.get_transaction_list(
@@ -76,6 +90,8 @@ class TransactionsController(RoutingController):
             cursor=cursor,
             username=request.extensions.get("user") or "anonymous",
             text_search=request.query.get("search", ""),
+            from_=from_,
+            to=to,
         )
 
         return json(
