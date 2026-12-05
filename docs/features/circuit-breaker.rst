@@ -25,9 +25,10 @@ anymore), and a fallback pool is eventually used if there aren't enough URLs lef
 If no URLs are available in the active pool, the proxy returns a 503 error code to the client until the circuit breaker
 "closes" again for an URL.
 
-After a configurable delay, the circuit breaker will try to close for the failing URL by switching to the half-open
-state. This is an intermediate state where the URL is tested again, and if it fails, the circuit breaker reopens. If the
-attempt is successful, the circuit breaker closes, and the URL is added back to the active pool (if criteria are met).
+A URL marked down by its liveness strategy comes back only through a probe (see below): without a probe, it stays out
+of the pool until restart. A URL marked down from the dashboard switches to the half-open (checking) state after
+``check_after`` seconds (default 10). In that state the URL is tested again: if the attempt fails, the circuit breaker
+reopens; if it succeeds, the circuit breaker closes and the URL is added back to the active pool (if criteria are met).
 
 To reduce the amount of errors passing through, it is possible to setup a probe that will run on a regular basis to
 verify the health status of all endpoints. Please note that even URLs that are not in the active pool are probed,
