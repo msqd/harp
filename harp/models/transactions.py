@@ -1,6 +1,9 @@
 import dataclasses
 from datetime import datetime
-from typing import List
+from typing import Annotated, List
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from .base import Entity
 from .messages import Message
@@ -68,12 +71,8 @@ class Transaction(Entity):
     markers: set = dataclasses.field(default_factory=set)
 
     # Which header and query parameter values are replaced by a placeholder before anything is stored
-    redaction: Redaction = dataclasses.field(default_factory=Redaction)
-
-    @classmethod
-    def _get_fields(cls, base_fields=True):
-        """Redaction rules are working state: kept out of the serialised form (dict and schema)."""
-        return [f for f in super()._get_fields(base_fields) if f.field.name != "redaction"]
+    # (working state: kept out of the serialised form, dict and schema)
+    redaction: Annotated[Redaction, Field(exclude=True), SkipJsonSchema] = dataclasses.field(default_factory=Redaction)
 
     def as_storable_dict(self, /, *, with_messages=False, with_tags=False):
         """Create a dict that can be passed to a storage creation method."""

@@ -137,3 +137,44 @@ class TestTransactionsControllerThroughASGI(
             "status": {"current": None, "values": ANY},
             "tpdex": {"current": {"min": ANY, "max": ANY}, "values": ANY},
         }
+
+
+class TestTransactionsJsonThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """The JSON the dashboard frontend reads, pinned."""
+
+    async def _create(self, sql_storage):
+        with freeze_time("2024-01-01 12:00:00"):
+            transaction = await self.create_transaction(
+                sql_storage,
+                id="tx-json-1",
+                endpoint="foo",
+                tags={"a": "b"},
+                extras={"method": "GET", "status_class": "2"},
+            )
+            await self.create_message(
+                sql_storage,
+                transaction_id=transaction.id,
+                kind="request",
+                summary="GET / HTTP/1.1",
+                headers="accept: */*",
+                body="",
+            )
+        return transaction
+
+    async def test_detail_json(self, client: ASGICommunicator, sql_storage, snapshot):
+        transaction = await self._create(sql_storage)
+        response = await client.http_get(f"/api/transactions/{transaction.id}")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot
+
+    async def test_list_json(self, client: ASGICommunicator, sql_storage, snapshot):
+        await self._create(sql_storage)
+        response = await client.http_get("/api/transactions")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot

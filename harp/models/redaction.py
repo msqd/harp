@@ -1,5 +1,7 @@
 import dataclasses
 
+from pydantic_core import core_schema
+
 #: What replaces the value of a credential in anything HARP stores.
 REDACTED = "REDACTED"
 
@@ -41,3 +43,8 @@ class Redaction:
 
     headers: HeaderNames = dataclasses.field(default_factory=lambda: HeaderNames(DEFAULT_REDACTED_HEADERS))
     query: set = dataclasses.field(default_factory=set)
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        """Working state, never serialised: pydantic takes it as it comes, without describing it."""
+        return core_schema.any_schema()
