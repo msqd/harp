@@ -12,7 +12,7 @@ database engines.
 Running Migrations
 ::::::::::::::::::
 
-To run migrations, you can either start your harp-proxy server with the `storage` application enabled and the
+To run migrations, you can either start HARP with the `storage` application enabled and the
 ``storage.migrate = true`` setting (which are the default), or use the dedicated command line tool:
 
 .. code-block:: shell
