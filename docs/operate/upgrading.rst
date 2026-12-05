@@ -6,14 +6,26 @@ Upgrading to 0.14
 Metrics
 :::::::
 
-- **Every metric name now starts with** ``harp_``. Dashboards and alerts built on the old names stop matching. Counters
-  are named for their ``_total`` suffix, so ``controller_requests_count_total`` is now
-  ``harp_controller_requests_total``. Renames: ``controller_*`` and ``remote_*`` gain the prefix (``*_count`` becomes
-  ``*_total``), ``rules_failures_count`` becomes ``harp_rules_failures_total``, ``dropped_total`` becomes
-  ``harp_dropped_total``, ``async_worker_queue_backlog`` becomes ``harp_async_worker_queue_backlog``,
-  ``storage_transactions``, ``storage_messages``, ``storage_blobs`` and ``storage_blobs_orphans`` gain the prefix, and
-  ``harp`` (the state enum) becomes ``harp_state``. The enum's label is named after the metric, so
-  the selector ``harp{harp="up"}`` becomes ``harp_state{harp_state="up"}``. See :doc:`prometheus`.
+- **Every metric name now starts with** ``harp_``. Dashboards and alerts built on the old names stop matching. The
+  rename depends on the kind of series:
+
+  - Counter families ``controller_*_count``, ``remote_*_count`` and ``rules_failures_count`` lose ``_count``: their
+    series ``*_count_total`` and ``*_count_created`` become ``harp_*_total`` and ``harp_*_created``. For example
+    ``controller_requests_count_total`` is now ``harp_controller_requests_total`` and
+    ``controller_requests_count_created`` is now ``harp_controller_requests_created``. The same goes for
+    ``controller_responses``, ``controller_exceptions``, ``remote_requests``, ``remote_responses``,
+    ``remote_exceptions`` and ``rules_failures_count`` (``harp_rules_failures_total``).
+  - Histogram series (``*_time_count``, ``*_time_sum``, ``*_time_bucket``, ``*_time_created``) and gauges only gain the
+    prefix: ``controller_requests_time_count`` is now ``harp_controller_requests_time_count`` (not
+    ``harp_controller_requests_time_total``), and ``controller_requests_in_progress`` is now
+    ``harp_controller_requests_in_progress``. Same for ``remote_*``.
+  - ``dropped_total`` becomes ``harp_dropped_total`` and ``async_worker_queue_backlog`` becomes
+    ``harp_async_worker_queue_backlog``. ``storage_transactions``, ``storage_messages``, ``storage_blobs`` and
+    ``storage_blobs_orphans`` gain the prefix.
+  - ``harp`` (the state enum) becomes ``harp_state``. The enum's label is named after the metric, so the selector
+    ``harp{harp="up"}`` becomes ``harp_state{harp_state="up"}``.
+
+  See :doc:`prometheus`.
 
 .. _upgrading-0-13:
 
