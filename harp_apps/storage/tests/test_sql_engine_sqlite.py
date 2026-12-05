@@ -44,8 +44,8 @@ async def test_memory_database_keeps_its_journal():
         await engine.dispose()
 
 
-@pytest.mark.parametrize("url", ["postgresql+asyncpg://u:p@localhost/db", "mysql+aiomysql://u:p@localhost/db"])
-def test_other_databases_get_no_sqlite_setup(url):
+def test_other_databases_get_no_sqlite_setup():
+    url = "postgresql+asyncpg://u:p@localhost/db"
     engine = SQLAlchemyEngine.from_url(MultiHostUrl(url))
     assert not any("sqlite" in listener.__name__ for listener in engine.pool.dispatch.connect)
 

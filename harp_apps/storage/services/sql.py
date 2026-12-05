@@ -131,7 +131,6 @@ class SqlStorage(IStorage):
     Currently supported/tested database drivers:
 
     - asyncpg (postgresql+asyncpg://...)
-    - aiomysql (mysql+aiomysql://...)
 
     And also, for development/testing purposes:
 

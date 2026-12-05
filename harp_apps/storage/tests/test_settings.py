@@ -87,9 +87,20 @@ def test_settings_normalization_does_not_hide_password():
     assert settings["url"] == "postgresql+asyncpg://user:password@localhost:5432/db"
 
 
-def test_asyncmy_refused():
-    with pytest.raises(ValidationError, match=r"mysql\+aiomysql://"):
-        StorageSettings(url="mysql+asyncmy://user:password@localhost:3306/db")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "mysql://user:s3cret@localhost:3306/db",
+        "mysql+aiomysql://user:s3cret@localhost:3306/db",
+        "mysql+asyncmy://user:s3cret@localhost:3306/db",
+        "mariadb://user:s3cret@localhost:3306/db",
+    ],
+)
+def test_mysql_and_mariadb_refused_naming_postgresql(url):
+    with pytest.raises(ValidationError, match="PostgreSQL") as excinfo:
+        StorageSettings(url=url)
+
+    assert "s3cret" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -97,8 +108,6 @@ def test_asyncmy_refused():
     [
         ("postgresql://user:password@localhost:5432/db", "asyncpg", "postgresql"),
         ("postgresql+asyncpg://user:password@localhost:5432/db", "asyncpg", "postgresql"),
-        ("mysql://user:password@localhost:3306/db", "aiomysql", "mysql"),
-        ("mysql+aiomysql://user:password@localhost:3306/db", "aiomysql", "mysql"),
     ],
 )
 def test_missing_driver_names_the_extra(monkeypatch, url, module, extra):

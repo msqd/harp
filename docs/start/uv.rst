@@ -49,12 +49,6 @@ To store in PostgreSQL (the production database), add its extra:
 
     uvx --from "harp-proxy[postgresql]" harp-proxy server
 
-MySQL/MariaDB is unsupported since 0.13 and removed in 0.14, do not use it. Its extra is:
-
-.. code-block:: shell
-
-    uvx --from "harp-proxy[mysql]" harp-proxy server
-
 To report errors to Sentry, add the ``sentry`` extra (see :doc:`/apps/contrib/sentry/index`):
 
 .. code-block:: shell

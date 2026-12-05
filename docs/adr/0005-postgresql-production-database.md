@@ -1,6 +1,6 @@
 # ADR-0005: PostgreSQL is the production database; MySQL and MariaDB are deprecated
 
-- **Status**: accepted
+- **Status**: accepted, implemented in 0.14 (MySQL and MariaDB removed, [#1684](https://github.com/msqd/harp/issues/1684))
 - **Date**: 2026-10-19
 - **Decided in**: [#1383](https://github.com/msqd/harp/issues/1383)
 
@@ -27,6 +27,6 @@ our side.
 ## Consequences
 
 - Benchmarks and behaviour guarantees target PostgreSQL.
-- MySQL and MariaDB are removed in a future version. The version is not decided; this record is
-  superseded when it is.
-- The boot warning never prints the URL: it may carry a password.
+- MySQL and MariaDB are removed in 0.14: a MySQL or MariaDB `storage.url` is refused at startup, naming
+  PostgreSQL.
+- The boot warning never printed the URL: it may carry a password. The refusal does not echo it either.

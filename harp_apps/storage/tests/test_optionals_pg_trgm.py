@@ -86,7 +86,7 @@ async def test_pg_trgm_on_database_without_create_extension_privilege(database_u
     assert "transactions_endpoint_gin" not in await get_indexes(opt.engine, "transactions")
 
 
-@parametrize_with_database_urls("mysql", "sqlite")
+@parametrize_with_database_urls("sqlite")
 async def test_pg_trgm_not_available_for_non_postgres_databases(database_url):
     opt = PgTrgmOptional(database_url)
 

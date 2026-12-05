@@ -1,3 +1,18 @@
+.. _upgrading-0-14:
+
+Upgrading to 0.14
+=================
+
+Storage
+:::::::
+
+- **MySQL and MariaDB are removed**: the ``mysql`` extra and the ``aiomysql`` driver are gone, and a
+  ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start with an error naming
+  PostgreSQL. To move an existing database, create the PostgreSQL schema by starting HARP once on an empty
+  PostgreSQL database, then copy the data with `pgloader <https://pgloader.readthedocs.io/>`_ in data-only mode
+  (for example ``pgloader --with "data only" mysql://user:pass@host/harp postgresql://user:pass@host/harp``), and
+  point ``storage.url`` at it. Try it on a copy first: this path is documented, not tested.
+
 .. _upgrading-0-13:
 
 Upgrading to 0.13

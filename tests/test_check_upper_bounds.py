@@ -16,9 +16,9 @@ PYPROJECT = {
     "project": {
         "name": "harp-proxy",
         "dependencies": ["pydantic>=2.12,<2.13", "Click>=8.1,<9", "packaging>=23.2"],
-        "optional-dependencies": {"mysql": ["cryptography>=50.0,<51"]},
+        "optional-dependencies": {"tls": ["cryptography>=50.0,<51"]},
     },
-    "dependency-groups": {"dev": ["harp-proxy[mysql]", "pytest>=7.4.3,<9", {"include-group": "other"}]},
+    "dependency-groups": {"dev": ["harp-proxy[tls]", "pytest>=7.4.3,<9", {"include-group": "other"}]},
 }
 
 

@@ -4,7 +4,7 @@ The blobs table holds two kinds of identifier.
 Message blobs are keyed by a 40-character hexdigest. HTTP cache entries are keyed by
 hishel, which uses a sha256 hexdigest, 64 characters. Both land in ``blobs.id``.
 
-PostgreSQL and MySQL enforce the declared column width, so a column too narrow for the cache key
+PostgreSQL enforces the declared column width, so a column too narrow for the cache key
 rejects the insert and the proxy fails the request instead of degrading to a cache miss. SQLite does
 not enforce it, which is why this only shows up on the databases production uses.
 """
@@ -19,7 +19,7 @@ from harp_apps.http_cache.transports import AsyncCacheTransport
 from harp_apps.storage.services.blob_storages.sql import SqlBlobStorage
 
 
-@parametrize_with_database_urls("postgresql", "mysql")
+@parametrize_with_database_urls("postgresql")
 async def test_cacheable_response_is_stored_in_sql_blob_storage(sql_engine):
     """A cacheable response must survive a round trip through SQL blob storage.
 
@@ -54,7 +54,7 @@ async def test_cacheable_response_is_stored_in_sql_blob_storage(sql_engine):
     assert route.call_count == 1
 
 
-@parametrize_with_database_urls("postgresql", "mysql")
+@parametrize_with_database_urls("postgresql")
 async def test_blob_id_column_accepts_a_sha256_key(sql_engine):
     """The narrow version of the same defect, without hishel in the way.
 

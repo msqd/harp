@@ -2,13 +2,12 @@ import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import ANY
 
-import pytest
 from pydantic_core import MultiHostUrl
 from sqlalchemy import delete, event, text, update
 from sqlalchemy.ext.asyncio import AsyncConnection, async_sessionmaker
 
 from harp.models import Blob
-from harp_apps.storage.engines.sql_engine import SQLAlchemyEngine, create_async_engine
+from harp_apps.storage.engines.sql_engine import SQLAlchemyEngine
 from harp_apps.storage.models import Blob as SqlBlob
 from harp_apps.storage.models.blobs import ORPHAN_GRACE, BlobsRepository
 from harp_apps.storage.services.blob_storages.sql import SqlBlobStorage
@@ -108,26 +107,7 @@ async def _age(engine, blob_id: str, age: timedelta):
         await conn.commit()
 
 
-@pytest.fixture
-async def server_behind_utc(sql_engine):
-    """On MySQL, a server whose own timezone is behind UTC. Other backends are timezone-free."""
-    if sql_engine.dialect.name != "mysql":
-        yield
-        return
-    root = create_async_engine(sql_engine.url.set(username="root"))
-    async with root.connect() as conn:
-        previous = (await conn.execute(text("SELECT @@global.time_zone"))).scalar_one()
-        await conn.execute(text("SET GLOBAL time_zone = '-08:00'"))
-    await sql_engine.dispose()  # connections opened from now on see the new server timezone
-    try:
-        yield
-    finally:
-        async with root.connect() as conn:
-            await conn.execute(text(f"SET GLOBAL time_zone = '{previous}'"))
-        await root.dispose()
-
-
-async def test_find_orphans_keeps_a_blob_younger_than_the_grace(server_behind_utc, sql_blob_storage: SqlBlobStorage):
+async def test_find_orphans_keeps_a_blob_younger_than_the_grace(sql_blob_storage: SqlBlobStorage):
     await sql_blob_storage.put(Blob(id="fresh", data=b"x", content_type="text/plain"))
     repository = BlobsRepository(async_sessionmaker(sql_blob_storage.engine))
 

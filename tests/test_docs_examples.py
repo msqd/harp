@@ -6,7 +6,7 @@ from harp.config import ConfigurationBuilder
 
 DOCS_APPS = Path(__file__).parent.parent / "docs" / "apps"
 #: need a live database server, covered by the storage tests.
-NEEDS_DATABASE_SERVER = {"storage/mysql-aiomysql.yml", "storage/postgres-asyncpg.yml"}
+NEEDS_DATABASE_SERVER = {"storage/postgres-asyncpg.yml"}
 EXAMPLES = [
     path
     for path in sorted(DOCS_APPS.glob("*/examples/*.yml"))
