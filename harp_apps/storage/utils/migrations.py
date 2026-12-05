@@ -154,7 +154,7 @@ async def _do_migrate(engine, *, migrator, reset=False):
         logger.info("🛢 [db:migrate] Running database migrations...")
 
         with ThreadPoolExecutor() as executor:
-            await asyncio.get_event_loop().run_in_executor(executor, migrator)
+            await asyncio.get_running_loop().run_in_executor(executor, migrator)
 
     if engine.dialect.name == "mysql":
         logger.debug("🛢 [db:migrate dialect=mysql] creating fulltext indexes.")

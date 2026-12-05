@@ -37,7 +37,7 @@ The automated release workflow handles:
 
 1. **Version validation** - Ensures ``pyproject.toml`` version matches the git tag
 2. **Package building** - Builds wheel in isolated sandbox environment with frontend bundled
-3. **Testing** - Tests installation on Python 3.13
+3. **Testing** - Tests installation on Python 3.13 and 3.14
 4. **Publishing** - Publishes to TestPyPI, then production PyPI
 5. **Attestations** - Signs a build provenance and an SBOM attestation for the wheel, the sdist and the
    Docker image (``attestations: write`` and ``id-token: write`` on those jobs only), after scanning the
@@ -281,7 +281,7 @@ Once the tag is pushed, GitHub Actions automatically runs the release workflow:
        └─ Creates wheel with twine validation
 
     3. Tests the built wheel
-       └─ Python 3.13
+       └─ Python 3.13 and 3.14
 
     4. Publishes to TestPyPI
        └─ For validation before production

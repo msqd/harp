@@ -41,7 +41,7 @@ async def run_cli_migrate_command(url: Union[str | URL | Url | MultiHostUrl], /,
         )
 
     with ThreadPoolExecutor() as executor:
-        result = await asyncio.get_event_loop().run_in_executor(executor, _migrate)
+        result = await asyncio.get_running_loop().run_in_executor(executor, _migrate)
 
     return result
 

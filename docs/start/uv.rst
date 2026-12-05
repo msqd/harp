@@ -31,9 +31,9 @@ The fastest way to try HARP:
 This will start the proxy with SQLite storage and a httpbin endpoint. The dashboard will be available at http://localhost:4080.
 
 .. note::
-   **Python 3.13 Required**
+   **Python 3.13 or later Required**
 
-   HARP 0.9+ requires Python 3.13. If your system's default Python version is older, you can explicitly specify the Python version:
+   HARP 0.9+ requires Python 3.13 or later (3.13 and 3.14 are tested). If your system's default Python version is older, you can explicitly specify the Python version:
 
    .. code-block:: shell
 

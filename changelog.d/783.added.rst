@@ -1,0 +1,1 @@
+HARP now installs and is tested on Python 3.14 as well as 3.13, with no upper cap on the Python version.
