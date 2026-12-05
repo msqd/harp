@@ -171,7 +171,7 @@ On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP re
 45 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
 the load generator and PostgreSQL in Docker: the bound is the proxy's CPU (one Python event loop)
 more than the database, which commits in about 1 ms. To estimate yours, divide the drain rate you
-observe (the fall of ``async_worker_queue_backlog`` per second once traffic stops) by 8.
+observe (the fall of ``harp_async_worker_queue_backlog`` per second once traffic stops) by 8.
 
 Above that rate, the queue grows and the worker sheds, by backlog size:
 

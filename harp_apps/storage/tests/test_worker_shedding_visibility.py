@@ -20,7 +20,7 @@ from harp_apps.storage.worker import DROPPED_KINDS, StorageAsyncWorkerQueue
 
 
 def dropped(kind: str) -> float:
-    return REGISTRY.get_sample_value("dropped_total", {"kind": kind}) or 0.0
+    return REGISTRY.get_sample_value("harp_dropped_total", {"kind": kind}) or 0.0
 
 
 class Clock:
@@ -104,7 +104,7 @@ def backlog(worker, stall, clock):
 
 
 def backlog_gauge(worker) -> float:
-    return REGISTRY.get_sample_value("async_worker_queue_backlog", {"queue_id": str(id(worker))})
+    return REGISTRY.get_sample_value("harp_async_worker_queue_backlog", {"queue_id": str(id(worker))})
 
 
 def new_transaction() -> Transaction:

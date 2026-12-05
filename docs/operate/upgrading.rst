@@ -1,3 +1,19 @@
+.. _upgrading-0-14:
+
+Upgrading to 0.14
+=================
+
+Metrics
+:::::::
+
+- **Every metric name now starts with** ``harp_``. Dashboards and alerts built on the old names stop matching. Counters
+  are named for their ``_total`` suffix, so ``controller_requests_count_total`` is now
+  ``harp_controller_requests_total``. Renames: ``controller_*`` and ``remote_*`` gain the prefix (``*_count`` becomes
+  ``*_total``), ``rules_failures_count`` becomes ``harp_rules_failures_total``, ``dropped_total`` becomes
+  ``harp_dropped_total``, ``async_worker_queue_backlog`` becomes ``harp_async_worker_queue_backlog``,
+  ``storage_transactions``, ``storage_messages``, ``storage_blobs`` and ``storage_blobs_orphans`` gain the prefix, and
+  ``harp`` (the state enum) becomes ``harp_state``. See :doc:`prometheus`.
+
 .. _upgrading-0-13:
 
 Upgrading to 0.13
