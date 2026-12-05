@@ -40,8 +40,8 @@ class TestPyprojectToml:
         assert 'requires = ["hatchling"]' in pyproject_content, "build-system requires should specify hatchling"
 
     def test_python_version_is_3_13_or_later(self, pyproject_content):
-        """Verify Python version is >=3.13, with no upper cap."""
-        assert 'requires-python = ">=3.13"' in pyproject_content, "Python version should be >=3.13"
+        """Verify Python version is 3.13 or 3.14."""
+        assert 'requires-python = ">=3.13,<3.15"' in pyproject_content, "Python version should be >=3.13,<3.15"
         assert "^3.12" not in pyproject_content, "should not use Poetry's ^3.12 syntax"
 
     def test_has_harp_proxy_dependency(self, pyproject_content):

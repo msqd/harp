@@ -162,9 +162,9 @@ class TestProjectGeneration:
         # Should NOT use poetry-core
         assert "poetry-core" not in pyproject_content, "Generated pyproject.toml should NOT use poetry-core"
 
-        # Should have Python version >=3.13, with no upper cap
-        assert 'requires-python = ">=3.13"' in pyproject_content, (
-            "Generated pyproject.toml should specify Python >=3.13"
+        # Should have the same Python range as HARP
+        assert 'requires-python = ">=3.13,<3.15"' in pyproject_content, (
+            "Generated pyproject.toml should specify Python >=3.13,<3.15"
         )
 
     def test_generated_makefile_has_uv_commands(self, tmp_path):

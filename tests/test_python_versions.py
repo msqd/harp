@@ -1,12 +1,15 @@
-"""The supported Python range: no upper cap, classifiers and CI stating the same tested versions."""
+"""The supported Python range, capped at the newest tested minor; classifiers, CI and the pinned default interpreter agree."""
 
 import re
 import tomllib
 from pathlib import Path
 
+from packaging.specifiers import SpecifierSet
+
 ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
-WORKFLOW = (ROOT / ".github" / "workflows" / "cicd.yml").read_text()
+WORKFLOWS = ROOT / ".github" / "workflows"
+WORKFLOW = (WORKFLOWS / "cicd.yml").read_text()
 TESTED = {"3.13", "3.14"}
 PYTHON_JOBS = {
     "test-backend-core",
@@ -17,14 +20,18 @@ PYTHON_JOBS = {
 }
 
 
-def _jobs() -> dict[str, str]:
+def _split_jobs(text: str) -> dict[str, str]:
     """Workflow text split per top-level job."""
-    chunks = re.split(r"^  (?=[a-z][\w-]*:\n)", WORKFLOW, flags=re.MULTILINE)
+    chunks = re.split(r"^  (?=[a-z][\w-]*:\n)", text, flags=re.MULTILINE)
     return {chunk.split(":", 1)[0]: chunk for chunk in chunks[1:]}
 
 
-def test_requires_python_has_no_upper_cap():
-    assert PYPROJECT["project"]["requires-python"] == ">=3.13"
+def _jobs() -> dict[str, str]:
+    return _split_jobs(WORKFLOW)
+
+
+def test_requires_python_is_capped_at_the_newest_tested_minor():
+    assert PYPROJECT["project"]["requires-python"] == ">=3.13,<3.15"
 
 
 def test_classifiers_list_exactly_the_tested_versions():
@@ -39,3 +46,22 @@ def test_every_python_job_runs_every_tested_version():
     assert PYTHON_JOBS <= jobs.keys()
     for name in PYTHON_JOBS:
         assert set(re.findall(r"python-version: '(3\.\d+)'", jobs[name])) == TESTED, name
+
+
+def test_default_interpreter_is_pinned_within_requires_python():
+    """A plain `uv sync` must not pick a newer interpreter than the supported range (3.15 does not install)."""
+    pinned = (ROOT / ".python-version").read_text().strip()
+    assert re.fullmatch(r"3\.\d+", pinned)
+    assert f"{pinned}.0" in SpecifierSet(PYPROJECT["project"]["requires-python"])
+    assert ".python-version" not in (ROOT / ".gitignore").read_text().splitlines()
+
+
+def test_every_uv_job_has_a_pinned_interpreter():
+    """A job running uv with no matrix, no setup-python and no `--python` falls back on `.python-version`."""
+    default_pinned = (ROOT / ".python-version").is_file()
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _split_jobs(workflow.read_text()).items():
+            if not re.search(r"\buv (sync|run)\b", job):
+                continue
+            explicit = re.search(r"python-version:|uses: actions/setup-python|--python[ =]|UV_PYTHON", job)
+            assert explicit or default_pinned, f"{workflow.name}:{name} may pick any interpreter"
