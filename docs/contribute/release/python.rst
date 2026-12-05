@@ -258,6 +258,12 @@ Passed* is green.
     Check that the tagged commit carries the release version (``git show $VERSION:pyproject.toml |
     grep ^version``) before pushing: the workflow rejects a mismatch.
 
+.. note::
+
+    A repository ruleset restricts tag creation: only an administrator's push passes, and git prints
+    ``Bypassed rule violations for refs/tags/X.Y.Z: Cannot create ref due to creations being
+    restricted``. That message is expected.
+
 8. Monitor the Release Workflow
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -312,6 +318,9 @@ The workflow typically takes 10-15 minutes to complete.
     when GitHub offers you the button: the sign-off covers the cut, not this approval, and a version
     published to PyPI cannot be withdrawn.
 
+    The approval is given on the run page: *Review deployments*, ``pypi``, *Approve and deploy*. The
+    Docker release image, the attestations and the GitHub release follow once PyPI is published.
+
 9. Verify the Release
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -357,17 +366,23 @@ Once the workflow completes successfully:
 10. Open the Version Line and the Next Version
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-**After an** ``X.Y.0`` **release only.** Create the version line on the tag and protect it like
+**After an** ``X.Y.0`` **release only.** Create the version line on the tag; it is protected like
 ``main``. It serves ``/en/X.Y/`` on Read the Docs and receives the backports of patch releases (see
 :doc:`../branching`).
 
 .. code-block:: bash
 
     git push origin 0.11.0^{commit}:refs/heads/0.11
-    gh api -X PUT repos/msqd/harp/branches/0.11/protection --input protection.json
 
-``protection.json`` requires a pull request and *All Checks Passed*, enforces it for administrators,
-and refuses force-push and deletion; copy it from ``gh api repos/msqd/harp/branches/main/protection``.
+The *Protected branches* repository ruleset (pattern ``0.*``, see :doc:`../branching`) already applies to
+the new branch: there is no classic branch protection to set up, and
+``gh api repos/msqd/harp/branches/0.11/protection`` answers 404. Check that the ruleset applies:
+
+.. code-block:: bash
+
+    gh api repos/msqd/harp/rules/branches/0.11 --jq '[.[]|.type]|unique'
+
+It lists ``deletion``, ``non_fast_forward``, ``pull_request`` and ``required_status_checks``.
 
 Check that ``https://docs.harp-project.net/en/X.Y/`` answers once Read the Docs has built the new
 branch; activate the version on Read the Docs if it does not. The dashboard's Help link opens it.
