@@ -1,1 +1,0 @@
-Mask the ``sslpassword`` and ``sslkey`` query parameters of URLs in the settings dump and ``harp-proxy system config``.

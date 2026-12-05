@@ -1,1 +1,0 @@
-Documentation: the charte theme moves to 3.9 (inline themed diagrams, compact API blocks, coloured admonitions, language labels and synced code tabs) and sphinx-design to 0.8.
