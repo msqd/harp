@@ -172,7 +172,9 @@ class TestTransactionsJsonThroughASGI(
 
     async def _create_unfinished(self, sql_storage):
         with freeze_time("2024-01-01 12:00:00"):
-            return await self.create_transaction(sql_storage, id="tx-json-2", endpoint="foo")
+            return await self.create_transaction(
+                sql_storage, id="tx-json-2", endpoint="foo", started_at=datetime(2024, 1, 1, 12, 0, 5, tzinfo=UTC)
+            )
 
     async def test_detail_json(self, client: ASGICommunicator, sql_storage, snapshot):
         transaction = await self._create(sql_storage)
