@@ -15,7 +15,7 @@ You can install the published helm chart using the following command:
 
     helm upgrade --install my-proxy oci://europe-west1-docker.pkg.dev/makersquad/harp/harp-proxy
 
-This will install (or upgrade) the latest version of the Harp proxy. If you want to install a specific version, you can
+This will install (or upgrade) the latest version of HARP. If you want to install a specific version, you can
 specify it using the ``--version`` flag.
 
 The «my-proxy» string is the name of the release. You can choose any name you want.

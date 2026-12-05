@@ -12,7 +12,7 @@ Quick Start
 	# Install dependencies
 	make install
 
-	# Start the HARP proxy server
+	# Start the HARP server
 	make start
 
 {%- if cookiecutter.__harp_source %}
@@ -37,7 +37,7 @@ Available Commands
         DEBUG=1 make install
 
 ``make start``
-    Start the HARP proxy server. Configure options via ``HARP_OPTIONS``:
+    Start the HARP server. Configure options via ``HARP_OPTIONS``:
 
     .. code:: shell
 
