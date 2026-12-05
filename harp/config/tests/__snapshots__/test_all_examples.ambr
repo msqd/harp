@@ -33,7 +33,6 @@
     'docs/apps/rules/examples/patterns-stage.toml',
     'docs/apps/rules/examples/rules.toml',
     'docs/apps/rules/examples/rules.yml',
-    'docs/apps/storage/examples/mysql-aiomysql.yml',
     'docs/apps/storage/examples/postgres-asyncpg.yml',
     'docs/apps/storage/examples/redis.yml',
     'docs/apps/storage/examples/reference.yml',
@@ -648,19 +647,6 @@
       GET /*:
         on_remote_response: response.headers['Cache-Control'] = 'max-age=3600'
   storage: {}
-  
-  '''
-# ---
-# name: test_load_documentation_example[docs/apps/storage/examples/mysql-aiomysql.yml]
-  '''
-  dashboard: {}
-  http_cache: {}
-  http_client: {}
-  janitor: {}
-  proxy: {}
-  rules: {}
-  storage:
-    url: mysql+aiomysql://user:***@localhost:3306/harp
   
   '''
 # ---

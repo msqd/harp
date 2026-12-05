@@ -24,7 +24,6 @@ from harp_apps.storage.constants import (
     SHED_BODIES,
     SHED_MESSAGES,
 )
-from harp_apps.storage.services.blob_storages.redis import RedisBlobStorage
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IBlobStorage
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
@@ -174,13 +173,7 @@ class TestStorageWorkerMarkers(StorageTestFixtureMixin):
 
         transactions = await sql_storage.get_transaction_list(username="anonymous", with_messages=True)
         stored = await blob_storage.get(transactions[0].messages[0].body)
-        if request.node.callspec.params["database_url"].startswith("mysql|") and not isinstance(
-            blob_storage, RedisBlobStorage
-        ):
-            # Strict by construction: fails once #1191 is fixed, so this branch gets removed then.
-            assert stored is None, "#1191 fixed: drop this MySQL special case"
-        else:
-            assert stored.data == body
+        assert stored.data == body
 
     async def test_skip_request_body_storage(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
         """Test that request body is not stored when skip-request-body-storage marker is set."""

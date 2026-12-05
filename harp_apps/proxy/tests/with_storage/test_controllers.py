@@ -391,8 +391,7 @@ class TestHttpProxyControllerWithStorage(
         await self._proxy_repeatedly(controller, dispatcher, sql_storage, blob_storage, times=2)
 
         assert endpoint.call_count == 1
-        # MySQL keeps `started_at` to the second, so two requests of one test tie and their order is
-        # not recoverable from storage: assert on the set of outcomes, not on their order.
+        # Two requests of one test may tie on `started_at`: assert on the set of outcomes, not on their order.
         transactions = await self._find_transactions_from_storage(sql_storage)
         assert sorted(t.extras["cached"] for t in transactions) == [False, True]
 
