@@ -132,12 +132,12 @@ Scratchpad
 .. code:: promql
 
     # everything that goes into a controller, averaged by 1 minute periods
-    sum(rate(controller_requests_time_count[1m]))
+    sum(rate(harp_controller_requests_time_count[1m]))
 
 .. code:: promql
 
     # everything that goes into the http client, including cached requests that does not
     # trigger an external request, averaged over 1 minute.
-    sum(rate(remote_requests_time_count[1m]))
+    sum(rate(harp_remote_requests_time_count[1m]))
 
 **Kernel overhead computation**

@@ -12,7 +12,8 @@ Metrics
   ``*_total``), ``rules_failures_count`` becomes ``harp_rules_failures_total``, ``dropped_total`` becomes
   ``harp_dropped_total``, ``async_worker_queue_backlog`` becomes ``harp_async_worker_queue_backlog``,
   ``storage_transactions``, ``storage_messages``, ``storage_blobs`` and ``storage_blobs_orphans`` gain the prefix, and
-  ``harp`` (the state enum) becomes ``harp_state``. See :doc:`prometheus`.
+  ``harp`` (the state enum) becomes ``harp_state``. The enum's label is named after the metric, so
+  the selector ``harp{harp="up"}`` becomes ``harp_state{harp_state="up"}``. See :doc:`prometheus`.
 
 .. _upgrading-0-13:
 

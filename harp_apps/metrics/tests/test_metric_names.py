@@ -1,20 +1,11 @@
 import importlib
+import pkgutil
 
 import pytest
 from prometheus_client import REGISTRY
 from prometheus_client.exposition import generate_latest
 
 PROMETHEUS_CLIENT_DEFAULTS = ("python_", "process_", "platform_")
-
-#: Every module that defines a metric.
-METRIC_MODULES = (
-    "harp.commandline.server",
-    "harp.utils.background",
-    "harp_apps.janitor.worker",
-    "harp_apps.metrics.constants",
-    "harp_apps.rules.metrics",
-    "harp_apps.storage.worker",
-)
 
 OLD_NAMES = (
     "async_worker_queue_backlog",
@@ -59,9 +50,27 @@ NEW_NAMES = (
 )
 
 
+def _is_test_module(name: str) -> bool:
+    return any(part in ("tests", "test", "conftest") or part.startswith("test_") for part in name.split("."))
+
+
+def _import_all_modules() -> None:
+    """Import every non-test module of harp and harp_apps, so every defined metric is registered."""
+    for root_name in ("harp", "harp_apps"):
+        root = importlib.import_module(root_name)
+        for info in pkgutil.walk_packages(root.__path__, f"{root_name}."):
+            if _is_test_module(info.name):
+                continue
+            try:
+                importlib.import_module(info.name)
+            except ModuleNotFoundError as exc:
+                # missing optional extra
+                if exc.name is None or exc.name.split(".")[0] in ("harp", "harp_apps"):
+                    raise
+
+
 def _load() -> str:
-    for module in METRIC_MODULES:
-        importlib.import_module(module)
+    _import_all_modules()
     return generate_latest(REGISTRY).decode()
 
 
