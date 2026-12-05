@@ -29,7 +29,7 @@ on the lifecycle event:
     Fail open. The transaction goes on as if the rule had not changed anything, and a ``WARNING`` log names the rule
     level, the script, the endpoint and the error.
 
-Every failure also increments the ``rules_failures_count`` Prometheus counter, labelled by ``endpoint``, ``rule`` (the
+Every failure also increments the ``harp_rules_failures_total`` Prometheus counter, labelled by ``endpoint``, ``rule`` (the
 lifecycle event) and ``reason`` (``error`` or ``timeout``).
 
 Time budget

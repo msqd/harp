@@ -32,8 +32,8 @@ whole transactions are not stored. A level engages only once the backlog has sta
 :ref:`storage-recording-capacity`). Shedding is never silent:
 
 * A warning is logged at most every 10 seconds, with the counts dropped since the previous warning.
-* ``dropped_total{kind="transactions|messages|headers|bodies"}`` counts the same items.
-* ``async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
+* ``harp_dropped_total{kind="transactions|messages|headers|bodies"}`` counts the same items.
+* ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
 
 These two metrics are always available on ``/metrics``, whether or not the ``metrics`` application is enabled.
 
@@ -68,29 +68,29 @@ Metrics at the controller level (the middle layer, after the asgi kernel but bef
 methods (``GET``, ``HEAD``, ``POST``, ``PUT``, ``DELETE``, ``CONNECT``, ``OPTIONS``, ``TRACE``, ``PATCH``), or ``other``
 for any other method. The remote metrics below follow the same rule.
 
-* ``controller_requests_count``, a requests counter from the controller point of view.
+* ``harp_controller_requests_total``, a requests counter from the controller point of view.
   Labels: ``name``, ``port``, ``method``.
-* ``controller_requests_time``, an histogram of requests processing time.
+* ``harp_controller_requests_time``, an histogram of requests processing time.
   Labels: ``name``, ``port``, ``method``.
-* ``controller_requests_in_progress``, a gauge of requests currently being processed by a controller.
+* ``harp_controller_requests_in_progress``, a gauge of requests currently being processed by a controller.
   Labels: ``name``, ``port``, ``method``.
-* ``controller_responses_count``, a controller responses counter.
+* ``harp_controller_responses_total``, a controller responses counter.
   Labels: ``name``, ``port``, ``method``, ``status``.
-* ``controller_exceptions_count``, a controller exceptions counter.
+* ``harp_controller_exceptions_total``, a controller exceptions counter.
   Labels: ``name``, ``port``, ``method``, ``exception`` (the exception type).
 
 Metrics at the http client level (the innermost layer, when the proxy controller delegates to the http client).
 ``name`` is the endpoint name.
 
-* ``remote_requests_count``, a requests counter from the http client point of view.
+* ``harp_remote_requests_total``, a requests counter from the http client point of view.
   Labels: ``name``, ``method``.
-* ``remote_requests_time``, an histogram of requests processing time.
+* ``harp_remote_requests_time``, an histogram of requests processing time.
   Labels: ``name``, ``method``.
-* ``remote_requests_in_progress``, a gauge of requests currently being processed by the http client.
+* ``harp_remote_requests_in_progress``, a gauge of requests currently being processed by the http client.
   Labels: ``name``, ``method``.
-* ``remote_responses_count``, an http client responses counter.
+* ``harp_remote_responses_total``, an http client responses counter.
   Labels: ``name``, ``method``, ``status``.
-* ``remote_exceptions_count``, an http client exceptions counter.
+* ``harp_remote_exceptions_total``, an http client exceptions counter.
   Labels: ``name``, ``method``, ``exception`` (the exception type).
 
 Every label has a bounded set of values: request paths and URLs are never used as labels.
@@ -132,12 +132,12 @@ Scratchpad
 .. code:: promql
 
     # everything that goes into a controller, averaged by 1 minute periods
-    sum(rate(controller_requests_time_count[1m]))
+    sum(rate(harp_controller_requests_time_count[1m]))
 
 .. code:: promql
 
     # everything that goes into the http client, including cached requests that does not
     # trigger an external request, averaged over 1 minute.
-    sum(rate(remote_requests_time_count[1m]))
+    sum(rate(harp_remote_requests_time_count[1m]))
 
 **Kernel overhead computation**
