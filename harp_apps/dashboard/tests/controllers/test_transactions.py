@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from unittest.mock import ANY, Mock
 
 import orjson
@@ -152,9 +153,13 @@ class TestTransactionsJsonThroughASGI(
                 sql_storage,
                 id="tx-json-1",
                 endpoint="foo",
-                tags={"a": "b"},
+                finished_at=datetime(2024, 1, 1, 12, 0, 1, 500000, tzinfo=UTC),
+                elapsed=1.5,
+                tpdex=87,
                 extras={"method": "GET", "status_class": "2"},
             )
+            # create_transaction does not persist tags: use the storage's own API
+            await sql_storage.transactions.set_tags(transaction, {"a": "b"})
             await self.create_message(
                 sql_storage,
                 transaction_id=transaction.id,

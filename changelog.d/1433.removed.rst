@@ -1,0 +1,1 @@
+Entities (``Transaction``, ``Message``, ``Blob``...) no longer inherit ``JsonSchemaMixin``: third-party apps lose ``from_dict``, ``to_json``, ``from_json``, ``validate`` and the ``omit_none`` and ``validate`` arguments of ``to_dict``, and the ``harp_apps.dashboard.schemas`` module is removed.

@@ -1,6 +1,7 @@
 # serializer version: 1
 # name: TestTransactionsJsonThroughASGI.test_detail_json[postgresql|postgres:16-alpine|asyncpg-redis]
   dict({
+    'elapsed': 1.5,
     'endpoint': 'foo',
     'extras': dict({
       'cached': False,
@@ -10,6 +11,7 @@
       'no_cache': False,
       'status_class': '2',
     }),
+    'finished_at': '2024-01-01T12:00:01.500000Z',
     'id': 'tx-json-1',
     'markers': list([
     ]),
@@ -26,12 +28,15 @@
     ]),
     'started_at': '2024-01-01T12:00:00Z',
     'tags': dict({
+      'a': 'b',
     }),
+    'tpdex': 87,
     'type': 'http',
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_detail_json[postgresql|postgres:16-alpine|asyncpg-sql]
   dict({
+    'elapsed': 1.5,
     'endpoint': 'foo',
     'extras': dict({
       'cached': False,
@@ -41,6 +46,7 @@
       'no_cache': False,
       'status_class': '2',
     }),
+    'finished_at': '2024-01-01T12:00:01.500000Z',
     'id': 'tx-json-1',
     'markers': list([
     ]),
@@ -57,12 +63,15 @@
     ]),
     'started_at': '2024-01-01T12:00:00Z',
     'tags': dict({
+      'a': 'b',
     }),
+    'tpdex': 87,
     'type': 'http',
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_detail_json[sqlite||aiosqlite-redis]
   dict({
+    'elapsed': 1.5,
     'endpoint': 'foo',
     'extras': dict({
       'cached': False,
@@ -72,6 +81,7 @@
       'no_cache': False,
       'status_class': '2',
     }),
+    'finished_at': '2024-01-01T12:00:01.500000Z',
     'id': 'tx-json-1',
     'markers': list([
     ]),
@@ -88,12 +98,15 @@
     ]),
     'started_at': '2024-01-01T12:00:00Z',
     'tags': dict({
+      'a': 'b',
     }),
+    'tpdex': 87,
     'type': 'http',
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_detail_json[sqlite||aiosqlite-sql]
   dict({
+    'elapsed': 1.5,
     'endpoint': 'foo',
     'extras': dict({
       'cached': False,
@@ -103,6 +116,7 @@
       'no_cache': False,
       'status_class': '2',
     }),
+    'finished_at': '2024-01-01T12:00:01.500000Z',
     'id': 'tx-json-1',
     'markers': list([
     ]),
@@ -119,7 +133,9 @@
     ]),
     'started_at': '2024-01-01T12:00:00Z',
     'tags': dict({
+      'a': 'b',
     }),
+    'tpdex': 87,
     'type': 'http',
   })
 # ---
@@ -127,6 +143,7 @@
   dict({
     'items': list([
       dict({
+        'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
           'cached': False,
@@ -136,6 +153,7 @@
           'no_cache': False,
           'status_class': '2',
         }),
+        'finished_at': '2024-01-01T12:00:01.500000Z',
         'id': 'tx-json-1',
         'markers': list([
         ]),
@@ -152,7 +170,9 @@
         ]),
         'started_at': '2024-01-01T12:00:00Z',
         'tags': dict({
+          'a': 'b',
         }),
+        'tpdex': 87,
         'type': 'http',
       }),
     ]),
@@ -165,6 +185,7 @@
   dict({
     'items': list([
       dict({
+        'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
           'cached': False,
@@ -174,6 +195,7 @@
           'no_cache': False,
           'status_class': '2',
         }),
+        'finished_at': '2024-01-01T12:00:01.500000Z',
         'id': 'tx-json-1',
         'markers': list([
         ]),
@@ -190,7 +212,9 @@
         ]),
         'started_at': '2024-01-01T12:00:00Z',
         'tags': dict({
+          'a': 'b',
         }),
+        'tpdex': 87,
         'type': 'http',
       }),
     ]),
@@ -203,6 +227,7 @@
   dict({
     'items': list([
       dict({
+        'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
           'cached': False,
@@ -212,6 +237,7 @@
           'no_cache': False,
           'status_class': '2',
         }),
+        'finished_at': '2024-01-01T12:00:01.500000Z',
         'id': 'tx-json-1',
         'markers': list([
         ]),
@@ -228,7 +254,9 @@
         ]),
         'started_at': '2024-01-01T12:00:00Z',
         'tags': dict({
+          'a': 'b',
         }),
+        'tpdex': 87,
         'type': 'http',
       }),
     ]),
@@ -241,6 +269,7 @@
   dict({
     'items': list([
       dict({
+        'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
           'cached': False,
@@ -250,6 +279,7 @@
           'no_cache': False,
           'status_class': '2',
         }),
+        'finished_at': '2024-01-01T12:00:01.500000Z',
         'id': 'tx-json-1',
         'markers': list([
         ]),
@@ -266,7 +296,9 @@
         ]),
         'started_at': '2024-01-01T12:00:00Z',
         'tags': dict({
+          'a': 'b',
         }),
+        'tpdex': 87,
         'type': 'http',
       }),
     ]),
