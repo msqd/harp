@@ -17,7 +17,7 @@ Storage
     ``harp-proxy db:migrate up head``).
   - HARP is stopped during the copy, so nothing writes to either database.
   - The PostgreSQL schema exists: start the new HARP once on the empty PostgreSQL database, then stop it.
-  - ``INTO`` points only at the database HARP just created, never at one in service: ``truncate`` below empties
+  - ``INTO`` points only at the database you just created and HARP initialised, never at one in service: ``truncate`` below empties
     every HARP table of the target. It is needed, because the first start already wrote the ``anonymous`` user,
     the dashboard users and the janitor metrics.
   - The role pgloader connects with is the one that owns HARP's tables (the one in ``storage.url``). No superuser
@@ -34,7 +34,7 @@ Storage
 
       WITH data only, truncate, reset sequences
 
-      SET MySQL PARAMETERS time_zone = '+00:00'
+      SET MySQL PARAMETERS time_zone = '"+00:00"'
       SET PostgreSQL PARAMETERS timezone to 'UTC'
 
       EXCLUDING TABLE NAMES MATCHING 'alembic_version'
@@ -44,7 +44,8 @@ Storage
   ``data only`` copies rows into the tables HARP created. ``reset sequences`` moves the sequences of the
   autoincrement keys (``messages``, ``metrics``, ``users``, ``trans_user_flags``, ``tags`` and ``tag_values``) past
   the copied rows, so new rows do not collide. Both time zones are pinned to UTC, so timestamps are copied
-  unshifted. ``alembic_version`` is excluded because the new HARP already recorded its own revision.
+  unshifted. The doubled quotes in the MySQL value are deliberate: pgloader strips the outer pair and sends
+  ``set time_zone = "+00:00";``, which assumes ``sql_mode`` without ``ANSI_QUOTES``. ``alembic_version`` is excluded because the new HARP already recorded its own revision.
 
   pgloader loads a MySQL database into a PostgreSQL schema named after it: the ``ALTER SCHEMA`` line sends it to
   ``public``, where HARP looks. The name in ``ALTER SCHEMA '<name>'`` must equal the MySQL database name in
@@ -55,12 +56,39 @@ Storage
 
   .. code-block:: shell-session
 
-      $ read -rs MYSQL_PWD; read -rs PGPASSWORD; export MYSQL_PWD PGPASSWORD
+      $ read -rsp 'MySQL password: ' MYSQL_PWD; echo
+      $ read -rsp 'PostgreSQL password: ' PGPASSWORD; echo
+      $ export MYSQL_PWD PGPASSWORD
       $ pgloader harp.load
+      $ unset MYSQL_PWD PGPASSWORD
 
   Check that pgloader's summary shows 0 errors. If anything failed, drop the PostgreSQL database and start again
   from an empty one: a failed run can leave the foreign keys dropped. When it is clean, point ``storage.url`` at
   the PostgreSQL database.
+
+Metrics
+:::::::
+
+- **Every metric name now starts with** ``harp_``. Dashboards and alerts built on the old names stop matching. The
+  rename depends on the kind of series:
+
+  - Counter families ``controller_*_count``, ``remote_*_count`` and ``rules_failures_count`` lose ``_count``: their
+    series ``*_count_total`` and ``*_count_created`` become ``harp_*_total`` and ``harp_*_created``. For example
+    ``controller_requests_count_total`` is now ``harp_controller_requests_total`` and
+    ``controller_requests_count_created`` is now ``harp_controller_requests_created``. The same goes for
+    ``controller_responses``, ``controller_exceptions``, ``remote_requests``, ``remote_responses``,
+    ``remote_exceptions`` and ``rules_failures_count`` (``harp_rules_failures_total``).
+  - Histogram series (``*_time_count``, ``*_time_sum``, ``*_time_bucket``, ``*_time_created``) and gauges only gain the
+    prefix: ``controller_requests_time_count`` is now ``harp_controller_requests_time_count`` (not
+    ``harp_controller_requests_time_total``), and ``controller_requests_in_progress`` is now
+    ``harp_controller_requests_in_progress``. Same for ``remote_*``.
+  - ``dropped_total`` becomes ``harp_dropped_total`` and ``async_worker_queue_backlog`` becomes
+    ``harp_async_worker_queue_backlog``. ``storage_transactions``, ``storage_messages``, ``storage_blobs`` and
+    ``storage_blobs_orphans`` gain the prefix.
+  - ``harp`` (the state enum) becomes ``harp_state``. The enum's label is named after the metric, so the selector
+    ``harp{harp="up"}`` becomes ``harp_state{harp_state="up"}``.
+
+  See :doc:`prometheus`.
 
 .. _upgrading-0-13:
 

@@ -27,7 +27,7 @@ def _subscriber(rules: dict, **kwargs):
 
 def _failures(rule: str, reason: str):
     labels = {"endpoint": "api", "rule": rule, "reason": reason}
-    return REGISTRY.get_sample_value("rules_failures_count_total", labels) or 0
+    return REGISTRY.get_sample_value("harp_rules_failures_total", labels) or 0
 
 
 async def test_failing_on_request_rule_fails_closed():

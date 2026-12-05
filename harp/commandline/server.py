@@ -1,11 +1,18 @@
 from typing import cast
 
 from click import ClickException, Command
+from prometheus_client import Enum
 
 from harp import run
 from harp.commandline.options.server import CommonServerOptions, server_command
 from harp.errors import OutdatedSchemaError
 from harp.config.utils import get_configuration_builder_type
+
+_info = Enum(
+    "harp_state",
+    "HARP status information.",
+    states=["setup", "up", "teardown", "down"],
+)
 
 
 @server_command(
@@ -14,13 +21,6 @@ from harp.config.utils import get_configuration_builder_type
     you need on a live server, it will serve both the proxy ports and the compiled frontend assets (dashboard).""",
 )
 def server(**kwargs):
-    from prometheus_client import Enum
-
-    _info = Enum(
-        "harp",
-        "HARP status information.",
-        states=["setup", "up", "teardown", "down"],
-    )
     _info.state("setup")
 
     configration_builder = get_configuration_builder_type()

@@ -42,7 +42,7 @@ from harp_apps.storage.types import IBlobStorage, IStorage
 logger = get_logger(__name__)
 
 DROPPED_COUNTER = Counter(
-    "dropped",
+    "harp_dropped",
     "Items the storage worker did not store because of queue pressure, by kind.",
     ["kind"],
 )

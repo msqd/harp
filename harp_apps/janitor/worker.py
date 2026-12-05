@@ -16,10 +16,12 @@ from .settings import JanitorSettings
 logger = get_logger(__name__)
 
 PROMETHEUS_GAUGES = {
-    "storage.transactions": Gauge("storage_transactions", "Transactions currently in storage."),
-    "storage.messages": Gauge("storage_messages", "Messages currently in storage."),
-    "storage.blobs": Gauge("storage_blobs", "Blob objects currently in storage."),
-    "storage.blobs.orphans": Gauge("storage_blobs_orphans", "Blobs referenced by no message and no HTTP cache entry."),
+    "storage.transactions": Gauge("harp_storage_transactions", "Transactions currently in storage."),
+    "storage.messages": Gauge("harp_storage_messages", "Messages currently in storage."),
+    "storage.blobs": Gauge("harp_storage_blobs", "Blob objects currently in storage."),
+    "storage.blobs.orphans": Gauge(
+        "harp_storage_blobs_orphans", "Blobs referenced by no message and no HTTP cache entry."
+    ),
 }
 
 

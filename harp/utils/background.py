@@ -9,7 +9,7 @@ logger = get_logger(__name__)
 
 
 ASYNC_WORKER_QUEUE_BACKLOG_GAUGE = Gauge(
-    "async_worker_queue_backlog",
+    "harp_async_worker_queue_backlog",
     "Number of items in the async worker queue.",
     ["queue_id"],
 )
@@ -42,7 +42,7 @@ class AsyncWorkerQueue:
                 self.cleanup()
 
     def cleanup(self):
-        """Measures the backlog, and reports it in the ``async_worker_queue_backlog`` gauge."""
+        """Measures the backlog, and reports it in the ``harp_async_worker_queue_backlog`` gauge."""
         self._backlog = self._queue.qsize()
         if ASYNC_WORKER_QUEUE_BACKLOG_GAUGE:
             ASYNC_WORKER_QUEUE_BACKLOG_GAUGE.labels(id(self)).set(self._backlog)
