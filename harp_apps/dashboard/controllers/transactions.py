@@ -1,4 +1,5 @@
 import math
+from datetime import datetime
 
 from sqlalchemy.exc import NoResultFound
 
@@ -17,6 +18,17 @@ from ..filters import (
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
+
+
+def _datetime_from_query(request: HttpRequest, name: str):
+    """Parse an optional ISO 8601 query parameter, raising ``ValueError`` naming it when malformed."""
+    value = request.query.get(name)
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"Invalid {name!r} datetime: expected ISO 8601, got {value!r}") from None
 
 
 @RouterPrefix("/api/transactions")
@@ -52,6 +64,11 @@ class TransactionsController(RoutingController):
 
         cursor = str(request.query.get("cursor", ""))
 
+        try:
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+        except ValueError as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
+
         results = await self.storage.get_transaction_list(
             with_messages=True,
             filters={name: facet.get_filter_from_query(request.query) for name, facet in self.facets.items()},
@@ -59,6 +76,8 @@ class TransactionsController(RoutingController):
             cursor=cursor,
             username=request.extensions.get("user") or "anonymous",
             text_search=request.query.get("search", ""),
+            from_=from_,
+            to=to,
         )
 
         return json(

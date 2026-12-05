@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import ANY, Mock
 
 import orjson
@@ -197,3 +197,55 @@ class TestTransactionsJsonThroughASGI(
 
         assert response["status"] == 200
         assert orjson.loads(response["body"]) == snapshot
+
+
+class TestTransactionsListTimeRangeThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    T0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    async def _list(self, client: ASGICommunicator, query: str):
+        response = await client.http_get(f"/api/transactions?{query}")
+        return response["status"], orjson.loads(response["body"])
+
+    async def _at(self, sql_storage, minutes: int, id: str):
+        return await self.create_transaction(sql_storage, id=id, started_at=self.T0 + timedelta(minutes=minutes))
+
+    async def test_range_is_closed_on_from_and_open_on_to(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -1, "tx-before")
+        await self._at(sql_storage, 0, "tx-from")
+        await self._at(sql_storage, 5, "tx-inside")
+        await self._at(sql_storage, 10, "tx-to")
+
+        status, body = await self._list(client, "from=2026-10-01T12:00:00Z&to=2026-10-01T12:10:00Z")
+
+        assert status == 200
+        assert [item["id"] for item in body["items"]] == ["tx-inside", "tx-from"]
+        assert body["total"] == 2
+
+    async def test_either_bound_is_optional(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -5, "tx-early")
+        await self._at(sql_storage, 5, "tx-late")
+
+        _, only_from = await self._list(client, "from=2026-10-01T12:00:00Z")
+        _, only_to = await self._list(client, "to=2026-10-01T12:00:00Z")
+
+        assert [item["id"] for item in only_from["items"]] == ["tx-late"]
+        assert [item["id"] for item in only_to["items"]] == ["tx-early"]
+
+    async def test_naive_values_are_utc(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, 5, "tx-inside")
+        await self._at(sql_storage, 15, "tx-outside")
+
+        _, body = await self._list(client, "from=2026-10-01T12:00:00&to=2026-10-01T12:10:00")
+
+        assert [item["id"] for item in body["items"]] == ["tx-inside"]
+
+    @pytest.mark.parametrize("name", ["from", "to"])
+    async def test_garbage_answers_400_naming_the_parameter(self, client: ASGICommunicator, name):
+        status, body = await self._list(client, f"{name}=garbage")
+
+        assert status == 400
+        assert name in body["error"]
