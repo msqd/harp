@@ -1,5 +1,5 @@
 import math
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import NoResultFound
 
@@ -24,13 +24,14 @@ from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
 
 
 def _datetime_from_query(request: HttpRequest, name: str):
-    """Parse an optional ISO 8601 query parameter, raising ``ValueError`` naming it when malformed."""
+    """Parse an optional ISO 8601 query parameter as UTC, raising ``ValueError`` naming it when malformed or out of range."""
     value = request.query.get(name)
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(UTC) if parsed.tzinfo else parsed
+    except (ValueError, OverflowError):
         raise ValueError(f"Invalid {name!r} datetime: expected ISO 8601, got {value!r}") from None
 
 

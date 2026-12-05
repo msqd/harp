@@ -367,3 +367,20 @@ class TestTransactionsListTimeRangeThroughASGI(
 
         assert status == 400
         assert name in body["error"]
+
+    @pytest.mark.parametrize("name", ["from", "to"])
+    @pytest.mark.parametrize("value", ["9999-12-31T23:59:59-05:00", "0001-01-01T00:00:00%2B14:00"])
+    async def test_out_of_range_after_utc_conversion_answers_400(self, client: ASGICommunicator, name, value):
+        status, body = await self._list(client, f"{name}={value}")
+
+        assert status == 400
+        assert name in body["error"]
+
+    async def test_blank_bounds_are_absent(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -5, "tx-early")
+        await self._at(sql_storage, 5, "tx-late")
+
+        status, body = await self._list(client, "from=&to=")
+
+        assert status == 200
+        assert body["total"] == 2
