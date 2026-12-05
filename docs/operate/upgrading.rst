@@ -16,33 +16,51 @@ Storage
   - The MySQL database is at the 0.13 schema head (run 0.13 once with ``storage.migrate`` on, or
     ``harp-proxy db:migrate up head``).
   - HARP is stopped during the copy, so nothing writes to either database.
-  - The PostgreSQL schema exists: start the new HARP once on the empty PostgreSQL database, then stop it. The role
-    pgloader connects with must be able to disable triggers (a superuser),
-    as data-only mode loads tables in any order.
+  - The PostgreSQL schema exists: start the new HARP once on the empty PostgreSQL database, then stop it.
+  - ``INTO`` points only at the database HARP just created, never at one in service: ``truncate`` below empties
+    every HARP table of the target. It is needed, because the first start already wrote the ``anonymous`` user,
+    the dashboard users and the janitor metrics.
+  - The role pgloader connects with is the one that owns HARP's tables (the one in ``storage.url``). No superuser
+    is needed: in data-only mode pgloader drops the target's foreign keys, truncates every loaded table in one
+    statement, copies the rows, then recreates the keys.
 
-  Save this as ``harp.load``, with your own hosts and names (``harp`` below is the MySQL database name):
+  Save this as ``harp.load``, with your own hosts and names:
 
   .. code-block:: text
 
       LOAD DATABASE
-           FROM mysql://harp@mysql-host/harp
-           INTO postgresql://harp@postgres-host/harp
+          FROM mysql://harp@mysql-host/harp
+          INTO postgresql://harp@postgres-host/harp
 
-       WITH data only, truncate, reset sequences
+      WITH data only, truncate, reset sequences
 
-       EXCLUDING TABLE NAMES MATCHING 'alembic_version'
+      SET MySQL PARAMETERS time_zone = '+00:00'
+      SET PostgreSQL PARAMETERS timezone to 'UTC'
 
-       ALTER SCHEMA 'harp' RENAME TO 'public';
+      EXCLUDING TABLE NAMES MATCHING 'alembic_version'
+
+      ALTER SCHEMA 'harp' RENAME TO 'public';
 
   ``data only`` copies rows into the tables HARP created. ``reset sequences`` moves the sequences of the
   autoincrement keys (``messages``, ``metrics``, ``users``, ``trans_user_flags``, ``tags`` and ``tag_values``) past
-  the copied rows, so new rows do not collide. ``alembic_version`` is excluded because the new HARP already recorded
-  its own revision. pgloader loads a MySQL database into a PostgreSQL schema of the same name: the ``ALTER SCHEMA``
-  line sends it to ``public``, where HARP looks.
+  the copied rows, so new rows do not collide. Both time zones are pinned to UTC, so timestamps are copied
+  unshifted. ``alembic_version`` is excluded because the new HARP already recorded its own revision.
 
-  Keep passwords out of the command line and the process list. For PostgreSQL, leave the password out of the url and
-  export ``PGPASSWORD``. For MySQL, put it in the url inside ``harp.load`` and restrict the file (``chmod 600``),
-  deleting it afterwards. Then run ``pgloader harp.load``, and point ``storage.url`` at the PostgreSQL database.
+  pgloader loads a MySQL database into a PostgreSQL schema named after it: the ``ALTER SCHEMA`` line sends it to
+  ``public``, where HARP looks. The name in ``ALTER SCHEMA '<name>'`` must equal the MySQL database name in
+  ``FROM`` (the last ``harp`` of ``mysql://harp@mysql-host/harp``); the user names and hosts are independent.
+
+  Keep passwords out of the command line, the process list and the load file: the urls above carry none, and
+  pgloader reads them from ``MYSQL_PWD`` and ``PGPASSWORD``. Prompt for them, then run it:
+
+  .. code-block:: shell-session
+
+      $ read -rs MYSQL_PWD; read -rs PGPASSWORD; export MYSQL_PWD PGPASSWORD
+      $ pgloader harp.load
+
+  Check that pgloader's summary shows 0 errors. If anything failed, drop the PostgreSQL database and start again
+  from an empty one: a failed run can leave the foreign keys dropped. When it is clean, point ``storage.url`` at
+  the PostgreSQL database.
 
 .. _upgrading-0-13:
 

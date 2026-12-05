@@ -194,8 +194,9 @@ consequence worth noticing on its own: because the driver never reached the URL,
 of the matrix produced an identical connection string, so one of them had never been executed by
 anything while appearing in every test id.
 
-Both defects are fixed (#916): the URL builder sets the driver whatever URL format testcontainers returns, the
-``mysql`` group is synced by default, and asyncmy is dropped. MySQL and MariaDB bodies now run under ``make qa-full``.
+Both defects were fixed (#916): the URL builder set the driver whatever URL format testcontainers returned, the
+``mysql`` group was synced by default, and asyncmy was dropped. MySQL and MariaDB bodies then ran under ``make qa-full``,
+until 0.14 removed them.
 
 Repaired locally, the suite ran and **HARP worked on MySQL and MariaDB**, including the full-text
 search path that a fix in that release had repaired and that no gate had ever executed.
@@ -230,7 +231,7 @@ In no gate at all
       - Where it runs
     * - ``make qa-full`` (all databases)
       - Makefile
-      - nowhere; ``TEST_ALL_DATABASES`` defaults false (CI tests SQLite and PostgreSQL only: MySQL and MariaDB are unsupported since 0.13)
+      - nowhere; ``TEST_ALL_DATABASES`` defaults false (CI tests SQLite and PostgreSQL only: MySQL and MariaDB are unsupported since 0.13, removed in 0.14)
     * - ``-m subprocess`` (35 tests)
       - pytest marker
       - CI, job *Test Backend Subprocess*
