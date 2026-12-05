@@ -170,6 +170,10 @@ class TestTransactionsJsonThroughASGI(
             )
         return transaction
 
+    async def _create_unfinished(self, sql_storage):
+        with freeze_time("2024-01-01 12:00:00"):
+            return await self.create_transaction(sql_storage, id="tx-json-2", endpoint="foo")
+
     async def test_detail_json(self, client: ASGICommunicator, sql_storage, snapshot):
         transaction = await self._create(sql_storage)
         response = await client.http_get(f"/api/transactions/{transaction.id}")
@@ -177,8 +181,16 @@ class TestTransactionsJsonThroughASGI(
         assert response["status"] == 200
         assert orjson.loads(response["body"]) == snapshot
 
+    async def test_detail_json_unfinished(self, client: ASGICommunicator, sql_storage, snapshot):
+        transaction = await self._create_unfinished(sql_storage)
+        response = await client.http_get(f"/api/transactions/{transaction.id}")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot
+
     async def test_list_json(self, client: ASGICommunicator, sql_storage, snapshot):
         await self._create(sql_storage)
+        await self._create_unfinished(sql_storage)
         response = await client.http_get("/api/transactions")
 
         assert response["status"] == 200

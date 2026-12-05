@@ -139,9 +139,117 @@
     'type': 'http',
   })
 # ---
+# name: TestTransactionsJsonThroughASGI.test_detail_json_unfinished[postgresql|postgres:16-alpine|asyncpg-redis]
+  dict({
+    'endpoint': 'foo',
+    'extras': dict({
+      'cached': False,
+      'flags': list([
+      ]),
+      'method': None,
+      'no_cache': False,
+      'status_class': None,
+    }),
+    'id': 'tx-json-2',
+    'markers': list([
+    ]),
+    'messages': list([
+    ]),
+    'started_at': '2024-01-01T12:00:00Z',
+    'tags': dict({
+    }),
+    'type': 'http',
+  })
+# ---
+# name: TestTransactionsJsonThroughASGI.test_detail_json_unfinished[postgresql|postgres:16-alpine|asyncpg-sql]
+  dict({
+    'endpoint': 'foo',
+    'extras': dict({
+      'cached': False,
+      'flags': list([
+      ]),
+      'method': None,
+      'no_cache': False,
+      'status_class': None,
+    }),
+    'id': 'tx-json-2',
+    'markers': list([
+    ]),
+    'messages': list([
+    ]),
+    'started_at': '2024-01-01T12:00:00Z',
+    'tags': dict({
+    }),
+    'type': 'http',
+  })
+# ---
+# name: TestTransactionsJsonThroughASGI.test_detail_json_unfinished[sqlite||aiosqlite-redis]
+  dict({
+    'endpoint': 'foo',
+    'extras': dict({
+      'cached': False,
+      'flags': list([
+      ]),
+      'method': None,
+      'no_cache': False,
+      'status_class': None,
+    }),
+    'id': 'tx-json-2',
+    'markers': list([
+    ]),
+    'messages': list([
+    ]),
+    'started_at': '2024-01-01T12:00:00Z',
+    'tags': dict({
+    }),
+    'type': 'http',
+  })
+# ---
+# name: TestTransactionsJsonThroughASGI.test_detail_json_unfinished[sqlite||aiosqlite-sql]
+  dict({
+    'endpoint': 'foo',
+    'extras': dict({
+      'cached': False,
+      'flags': list([
+      ]),
+      'method': None,
+      'no_cache': False,
+      'status_class': None,
+    }),
+    'id': 'tx-json-2',
+    'markers': list([
+    ]),
+    'messages': list([
+    ]),
+    'started_at': '2024-01-01T12:00:00Z',
+    'tags': dict({
+    }),
+    'type': 'http',
+  })
+# ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-redis]
   dict({
     'items': list([
+      dict({
+        'endpoint': 'foo',
+        'extras': dict({
+          'cached': False,
+          'flags': list([
+          ]),
+          'method': None,
+          'no_cache': False,
+          'status_class': None,
+        }),
+        'id': 'tx-json-2',
+        'markers': list([
+        ]),
+        'messages': list([
+        ]),
+        'started_at': '2024-01-01T12:00:00Z',
+        'tags': dict({
+        }),
+        'type': 'http',
+      }),
       dict({
         'elapsed': 1.5,
         'endpoint': 'foo',
@@ -178,13 +286,33 @@
     ]),
     'pages': 1,
     'perPage': 40,
-    'total': 1,
+    'total': 2,
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-sql]
   dict({
     'items': list([
       dict({
+        'endpoint': 'foo',
+        'extras': dict({
+          'cached': False,
+          'flags': list([
+          ]),
+          'method': None,
+          'no_cache': False,
+          'status_class': None,
+        }),
+        'id': 'tx-json-2',
+        'markers': list([
+        ]),
+        'messages': list([
+        ]),
+        'started_at': '2024-01-01T12:00:00Z',
+        'tags': dict({
+        }),
+        'type': 'http',
+      }),
+      dict({
         'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
@@ -220,54 +348,32 @@
     ]),
     'pages': 1,
     'perPage': 40,
-    'total': 1,
+    'total': 2,
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-redis]
   dict({
     'items': list([
       dict({
-        'elapsed': 1.5,
         'endpoint': 'foo',
         'extras': dict({
           'cached': False,
           'flags': list([
           ]),
-          'method': 'GET',
+          'method': None,
           'no_cache': False,
-          'status_class': '2',
+          'status_class': None,
         }),
-        'finished_at': '2024-01-01T12:00:01.500000Z',
-        'id': 'tx-json-1',
+        'id': 'tx-json-2',
         'markers': list([
         ]),
         'messages': list([
-          dict({
-            'body': '',
-            'created_at': '2024-01-01T12:00:00Z',
-            'headers': 'accept: */*',
-            'id': 1,
-            'kind': 'request',
-            'summary': 'GET / HTTP/1.1',
-            'transaction_id': 'tx-json-1',
-          }),
         ]),
         'started_at': '2024-01-01T12:00:00Z',
         'tags': dict({
-          'a': 'b',
         }),
-        'tpdex': 87,
         'type': 'http',
       }),
-    ]),
-    'pages': 1,
-    'perPage': 40,
-    'total': 1,
-  })
-# ---
-# name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-sql]
-  dict({
-    'items': list([
       dict({
         'elapsed': 1.5,
         'endpoint': 'foo',
@@ -304,6 +410,68 @@
     ]),
     'pages': 1,
     'perPage': 40,
-    'total': 1,
+    'total': 2,
+  })
+# ---
+# name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-sql]
+  dict({
+    'items': list([
+      dict({
+        'endpoint': 'foo',
+        'extras': dict({
+          'cached': False,
+          'flags': list([
+          ]),
+          'method': None,
+          'no_cache': False,
+          'status_class': None,
+        }),
+        'id': 'tx-json-2',
+        'markers': list([
+        ]),
+        'messages': list([
+        ]),
+        'started_at': '2024-01-01T12:00:00Z',
+        'tags': dict({
+        }),
+        'type': 'http',
+      }),
+      dict({
+        'elapsed': 1.5,
+        'endpoint': 'foo',
+        'extras': dict({
+          'cached': False,
+          'flags': list([
+          ]),
+          'method': 'GET',
+          'no_cache': False,
+          'status_class': '2',
+        }),
+        'finished_at': '2024-01-01T12:00:01.500000Z',
+        'id': 'tx-json-1',
+        'markers': list([
+        ]),
+        'messages': list([
+          dict({
+            'body': '',
+            'created_at': '2024-01-01T12:00:00Z',
+            'headers': 'accept: */*',
+            'id': 1,
+            'kind': 'request',
+            'summary': 'GET / HTTP/1.1',
+            'transaction_id': 'tx-json-1',
+          }),
+        ]),
+        'started_at': '2024-01-01T12:00:00Z',
+        'tags': dict({
+          'a': 'b',
+        }),
+        'tpdex': 87,
+        'type': 'http',
+      }),
+    ]),
+    'pages': 1,
+    'perPage': 40,
+    'total': 2,
   })
 # ---
