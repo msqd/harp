@@ -24,6 +24,8 @@ ENV_DISTRIBUTION = "HARP_DISTRIBUTION"
 
 USER_AGENT = "harp-update-check"
 TIMEOUT = 3.0
+#: Bounds the whole fetch: httpx's timeout applies to each step, so a slow trickle would never end.
+OVERALL_TIMEOUT = 3.0
 MAX_BODY_SIZE = 1024 * 1024
 
 RELEASE_NOTES_URL = "https://docs.harp-project.net/en/stable/changelogs/index.html"
@@ -128,8 +130,11 @@ class UpdateCheck:
         if not self.enabled:
             return
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT, trust_env=True, headers={"User-Agent": USER_AGENT}) as client:
-                versions = _stable_versions(await _fetch(client, self.settings.url))
+            # Identity encoding: the size cap counts bytes after decompression, a compressed bomb would bypass it.
+            headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+            async with asyncio.timeout(OVERALL_TIMEOUT):
+                async with httpx.AsyncClient(timeout=TIMEOUT, trust_env=True, headers=headers) as client:
+                    versions = _stable_versions(await _fetch(client, self.settings.url))
         except Exception as exc:
             logger.debug("Update check failed, ignored: %r", exc)
             return

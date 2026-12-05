@@ -131,6 +131,7 @@ async def test_request_is_anonymous(pypi_mock):
 
     request = pypi_mock.calls.last.request
     assert request.headers["user-agent"] == "harp-update-check"
+    assert request.headers["accept-encoding"] == "identity"
     assert request.content == b""
     assert request.method == "GET"
     assert request.url.query == b""
@@ -325,3 +326,29 @@ def test_official_image_declares_its_distribution():
 
     with open(f"{harp.ROOT_DIR}/Dockerfile") as f:
         assert "ENV HARP_DISTRIBUTION=docker" in f.read().splitlines()
+
+
+async def test_whole_fetch_is_bounded_and_keeps_last_result(pypi_mock, monkeypatch):
+    check = make("0.13.0")
+    pypi_mock.respond(json=pypi("0.13.0", "0.13.1"))
+    await check.check()
+    first = (check.latest_patch, check.latest, check.checked_at)
+    monkeypatch.setattr("harp_apps.update_check.service.OVERALL_TIMEOUT", 0.2)
+
+    async def trickle():
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            yield b" "
+
+    pypi_mock.respond(content=trickle())
+    started = asyncio.get_running_loop().time()
+    await check.check()
+
+    assert asyncio.get_running_loop().time() - started < 1
+    assert (check.latest_patch, check.latest, check.checked_at) == first
+
+
+def test_whole_fetch_is_bounded_to_three_seconds():
+    from harp_apps.update_check.service import OVERALL_TIMEOUT
+
+    assert OVERALL_TIMEOUT == 3.0

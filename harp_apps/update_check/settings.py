@@ -7,6 +7,9 @@ from harp.config import ApplicationSettingsMixin, Configurable
 #: Where releases are listed: the JSON API of the package index.
 PYPI_URL = "https://pypi.org/pypi/harp-proxy/json"
 
+#: Floor of the interval, so that the package index is never polled in a loop.
+MIN_INTERVAL_SECONDS = 3600
+
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _DURATION = re.compile(r"^(?P<count>\d+)(?P<unit>[smhd]?)$")
 
@@ -30,7 +33,8 @@ class UpdateCheckSettings(ApplicationSettingsMixin, Configurable):
     @field_validator("interval")
     @classmethod
     def _validate_interval(cls, value):
-        parse_duration(value)
+        if parse_duration(value) < MIN_INTERVAL_SECONDS:
+            raise ValueError("The interval must be at least 1h.")
         return value
 
     @property

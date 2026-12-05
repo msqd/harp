@@ -17,6 +17,7 @@ ALL_APPLICATIONS = (
     "metrics",
     "notifications",
     "acme",
+    "update_check",
     "harp_apps.contrib.sentry",
 )
 

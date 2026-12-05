@@ -12,13 +12,13 @@ def test_defaults():
 
 
 @pytest.mark.parametrize(
-    "value, seconds", [("24h", 86400), ("90m", 5400), ("1d", 86400), ("30s", 30), (3600, 3600), ("3600", 3600)]
+    "value, seconds", [("24h", 86400), ("90m", 5400), ("1d", 86400), ("60m", 3600), (3600, 3600), ("3600", 3600)]
 )
 def test_interval_is_a_duration(value, seconds):
     assert UpdateCheckSettings(interval=value).interval_seconds == seconds
 
 
-@pytest.mark.parametrize("value", ["", "soon", "0h", "-1h", 0, -5, "1w"])
+@pytest.mark.parametrize("value", ["", "soon", "0h", "-1h", 0, -5, "1w", "1s", "59m", 3599])
 def test_invalid_interval_is_rejected(value):
     with pytest.raises(ValidationError):
         UpdateCheckSettings(interval=value)
@@ -35,3 +35,12 @@ def test_disabled_application_is_not_loaded():
     builder.add_values({"update_check": {"enabled": False}})
     builder.build()
     assert "update_check" not in builder.applications
+
+
+def test_interval_error_names_the_setting():
+    with pytest.raises(ValidationError, match="interval"):
+        UpdateCheckSettings(interval="30m")
+
+
+def test_interval_of_one_hour_is_accepted():
+    assert UpdateCheckSettings(interval="1h").interval_seconds == 3600

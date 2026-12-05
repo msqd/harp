@@ -715,6 +715,8 @@ jobs:
           python -c "import sys; print(f'Python: {sys.version}')"
 
       - name: Run the installed wheel (rules run)
+        env:
+          HARP_NO_UPDATE_CHECK: "1"
         run: |
           cd "$(mktemp -d)"
           printf 'rules:\n  "*":\n    "*":\n      on_remote_response: |\n        logger.info("hi")\n' > rules.yml
@@ -992,6 +994,7 @@ jobs:
       - name: Smoke test Docker image
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
+          HARP_NO_UPDATE_CHECK: "1"
         run: bin/smoke_docker_image "${TAGS%%,*}"
 
       - name: Image ships exactly uv.lock

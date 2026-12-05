@@ -18,21 +18,21 @@ Yanked releases, pre-releases, development builds and unparsable versions are ig
 pre-release build never checks.
 
 The log gets one ``INFO`` line per newly seen version, with the release notes link and how to install it
-(``pip install -U harp-proxy``, or the image tag when running the official Docker image). The result is also reported
+(``pip install -U harp-proxy`` for the latest release, ``pip install -U harp-proxy==<version>`` for a patch that is not the latest, or the image tag when running the official Docker image). The result is also reported
 by ``GET /api/system`` (``update``) and by the ``harp_update_available`` Prometheus gauge.
 
 Settings
 ::::::::
 
 ``interval``
-    Time between two checks: a number of seconds, or a duration like ``30m``, ``24h`` or ``1d``. Default ``24h``.
+    Time between two checks: a number of seconds, or a duration like ``90m``, ``24h`` or ``1d``, at least ``1h`` (a shorter one is refused when the configuration is loaded). Default ``24h``.
 
 ``url``
     The JSON document listing the releases, in the format of the PyPI JSON API. Default
     ``https://pypi.org/pypi/harp-proxy/json``. Point it to a mirror if the instance cannot reach PyPI.
 
 ``enabled``
-    Set to ``false`` to disable the application. Default ``true``.
+    Set to ``false`` to disable the application (HARP then logs the usual "application disabled" warning). Default ``true``.
 
 See the :doc:`settings reference <settings>`, and :doc:`/operate/update-check` for what is sent and how to turn the
 check off.
