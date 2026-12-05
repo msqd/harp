@@ -8,14 +8,13 @@ from urllib.parse import quote, quote_plus
 
 from pydantic_core import MultiHostUrl, Url
 from sqlalchemy import URL, inspect, make_url, text
-from sqlalchemy.exc import OperationalError
 
 from harp import get_logger
 from harp.config import ConfigurationBuilder
 from harp.config.asdict import mask_credentials
 from harp.errors import OutdatedSchemaError
 from harp_apps import storage
-from harp_apps.storage.models import Base, Message, Transaction
+from harp_apps.storage.models import Base
 
 logger = get_logger(__name__)
 
@@ -155,26 +154,6 @@ async def _do_migrate(engine, *, migrator, reset=False):
 
         with ThreadPoolExecutor() as executor:
             await asyncio.get_running_loop().run_in_executor(executor, migrator)
-
-    if engine.dialect.name == "mysql":
-        logger.debug("🛢 [db:migrate dialect=mysql] creating fulltext indexes.")
-
-        try:
-            async with engine.begin() as conn:
-                await conn.execute(
-                    text(f"CREATE FULLTEXT INDEX endpoint_ft_index ON {Transaction.__tablename__} (endpoint);")
-                )
-                # Create the full text index for messages.summary
-                await conn.execute(
-                    text(f"CREATE FULLTEXT INDEX summary_ft_index ON {Message.__tablename__} (summary);")
-                )
-                await conn.commit()
-        except OperationalError as e:
-            # check for duplicate key error
-            if e.orig and e.orig.args[0] == 1061:
-                pass
-            else:
-                raise e
 
     logger.debug("🛢 [db:migrate] Done.")
 

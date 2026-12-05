@@ -1,4 +1,5 @@
 import math
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import NoResultFound
 
@@ -11,12 +12,27 @@ from harp_apps.storage.models.flags import FLAGS_BY_NAME
 from harp_apps.storage.types import IStorage
 
 from ..filters import (
+    AbstractMinMaxFacet,
     TransactionEndpointFacet,
     TransactionFlagFacet,
     TransactionMethodFacet,
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
+from ..filters.base import TooManyFacetValues
+from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
+
+
+def _datetime_from_query(request: HttpRequest, name: str):
+    """Parse an optional ISO 8601 query parameter as UTC, raising ``ValueError`` naming it when malformed or out of range."""
+    value = request.query.get(name)
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(UTC) if parsed.tzinfo else parsed
+    except (ValueError, OverflowError):
+        raise ValueError(f"Invalid {name!r} datetime: expected ISO 8601, got {value!r}") from None
 
 
 @RouterPrefix("/api/transactions")
@@ -26,7 +42,7 @@ class TransactionsController(RoutingController):
         self.facets = {
             facet.name: facet
             for facet in (
-                TransactionEndpointFacet(storage=self.storage),
+                TransactionEndpointFacet(),
                 TransactionMethodFacet(),
                 TransactionStatusFacet(),
                 TransactionFlagFacet(),
@@ -34,15 +50,24 @@ class TransactionsController(RoutingController):
             )
         }
 
+        self.endpoint_counts = EndpointCounts(storage=self.storage)
+
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
-        await self.facets["endpoint"].refresh()
+        await self.endpoint_counts.refresh()
 
-        return json(
-            {name: facet.filter_from_query(request.query) for name, facet in self.facets.items()},
-        )
+        try:
+            return json({name: self._sidebar_filter(facet, request.query) for name, facet in self.facets.items()})
+        except TooManyFacetValues as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
+
+    def _sidebar_filter(self, facet, query):
+        if isinstance(facet, AbstractMinMaxFacet):
+            return min_max_filter(facet, query)
+        meta = self.endpoint_counts.meta if facet.name == "endpoint" else None
+        return choices_filter(facet, query, meta=meta)
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
@@ -52,13 +77,21 @@ class TransactionsController(RoutingController):
 
         cursor = str(request.query.get("cursor", ""))
 
+        try:
+            filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+        except ValueError as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
+
         results = await self.storage.get_transaction_list(
             with_messages=True,
-            filters={name: facet.get_filter_from_query(request.query) for name, facet in self.facets.items()},
+            filters=filters,
             page=page,
             cursor=cursor,
             username=request.extensions.get("user") or "anonymous",
             text_search=request.query.get("search", ""),
+            from_=from_,
+            to=to,
         )
 
         return json(

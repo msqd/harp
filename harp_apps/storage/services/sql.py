@@ -108,6 +108,19 @@ def _filter_query_for_user_flags(query, values, /, *, user_id):
     return query
 
 
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
+    """Keep transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
+    if from_ is not None:
+        query = query.filter(SqlTransaction.started_at >= _as_utc(from_))
+    if to is not None:
+        query = query.filter(SqlTransaction.started_at < _as_utc(to))
+    return query
+
+
 def _filter_transactions_based_on_text(query, search_text: str):
     """
     Keep transactions whose endpoint or any message summary contains ``search_text``, matched literally (``%`` and
@@ -131,7 +144,6 @@ class SqlStorage(IStorage):
     Currently supported/tested database drivers:
 
     - asyncpg (postgresql+asyncpg://...)
-    - aiomysql (mysql+aiomysql://...)
 
     And also, for development/testing purposes:
 
@@ -278,10 +290,14 @@ class SqlStorage(IStorage):
         page: int = 1,
         cursor: str = "",
         text_search="",
+        from_: Optional[datetime] = None,
+        to: Optional[datetime] = None,
     ):
         """
         Implements :meth:`Storage.find_transactions <harp.typedefs.storage.Storage.find_transactions>`.
 
+        Transactions are listed newest first. ``from_`` (included) and ``to`` (excluded) bound ``started_at``, naive
+        values being UTC; the text search is applied together with that bound.
         """
 
         user = await self.users.find_one_by_username(username)
@@ -300,10 +316,12 @@ class SqlStorage(IStorage):
             query = _filter_query_for_user_flags(query, filters.get("flag", None), user_id=user.id)
             query = _numerical_filter_query(query, "tpdex", filters.get("tpdex", None))
 
+        query = _filter_period(query, from_, to)
+
         if text_search:
             query = _filter_transactions_based_on_text(query, text_search)
 
-        query = query.order_by(SqlTransaction.started_at.desc())
+        query = query.order_by(SqlTransaction.started_at.desc(), SqlTransaction.id.desc())
 
         # apply cursor (before count)
         if page and cursor:

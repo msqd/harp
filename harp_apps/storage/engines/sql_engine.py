@@ -10,15 +10,6 @@ from harp import get_logger
 logger = get_logger(__name__)
 
 
-def warn_if_database_is_deprecated(url: Union[str, URL]) -> None:
-    """Log one line for MySQL/MariaDB (both use the mysql dialect). Never the url: it may carry a password."""
-    if make_url(str(url)).get_backend_name() == "mysql":
-        logger.warning(
-            "MySQL/MariaDB storage is unsupported since 0.13 and will be removed in 0.14. PostgreSQL is the "
-            "supported production database."
-        )
-
-
 def create_async_engine(url: Union[str, URL], **kw: Any) -> AsyncEngine:
     url = make_url(url)
     kw.setdefault("connect_args", {})
@@ -28,10 +19,6 @@ def create_async_engine(url: Union[str, URL], **kw: Any) -> AsyncEngine:
         # This is necessary so that postgres always send back utc datetimes, we'll handle timezone specific logic
         # ourselves to avoid differences between environments. Override at your own risk.
         kw["connect_args"]["server_settings"].setdefault("timezone", "UTC")
-    elif url.get_dialect().name == "mysql":
-        # Same for MySQL: TIMESTAMP values are converted to and from the session timezone, which defaults to
-        # the server's. Pinning the session to UTC makes grace comparisons independent of the server.
-        kw["connect_args"].setdefault("init_command", "SET time_zone = '+00:00'")
     engine = _create_async_engine(url, **kw)
     return engine
 

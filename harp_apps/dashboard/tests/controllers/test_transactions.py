@@ -1,5 +1,5 @@
-from datetime import UTC, datetime
-from unittest.mock import ANY, Mock
+from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import orjson
 import pytest
@@ -8,9 +8,14 @@ from multidict import MultiDict
 
 from harp.http import HttpRequest
 from harp.utils.testing.communicators import ASGICommunicator
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.transactions import TransactionsController
+from harp_apps.dashboard.filters.base import MAX_FACET_VALUES
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
+
+METHODS = [{"name": name, "count": None} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
+STATUSES = [{"name": name, "count": None} for name in ("2xx", "3xx", "4xx", "5xx", "ERR")]
 
 
 class TransactionsControllerTestFixtureMixin:
@@ -31,11 +36,15 @@ class TestTransactionsController(TransactionsControllerTestFixtureMixin, Storage
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
         assert response == {
-            "endpoint": {"current": None, "values": ANY},
-            "flag": {"current": None, "values": ANY, "fallbackName": ANY},
-            "method": {"current": None, "values": ANY},
-            "status": {"current": None, "values": ANY},
-            "tpdex": {"current": {"min": ANY, "max": ANY}, "values": ANY},
+            "endpoint": {"current": None, "values": []},
+            "flag": {
+                "current": None,
+                "values": [{"name": "favorite", "count": None}, {"name": "NULL", "count": None}],
+                "fallbackName": "no flag",
+            },
+            "method": {"current": None, "values": METHODS},
+            "status": {"current": None, "values": STATUSES},
+            "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
         }
 
     async def test_filters_meta_updated(self, controller: TransactionsController):
@@ -132,12 +141,121 @@ class TestTransactionsControllerThroughASGI(
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
         assert orjson.loads(response["body"]) == {
-            "endpoint": {"current": None, "values": ANY},
-            "flag": {"current": None, "values": ANY, "fallbackName": ANY},
-            "method": {"current": None, "values": ANY},
-            "status": {"current": None, "values": ANY},
-            "tpdex": {"current": {"min": ANY, "max": ANY}, "values": ANY},
+            "endpoint": {"current": None, "values": []},
+            "flag": {
+                "current": None,
+                "values": [{"name": "favorite", "count": None}, {"name": "NULL", "count": None}],
+                "fallbackName": "no flag",
+            },
+            "method": {"current": None, "values": METHODS},
+            "status": {"current": None, "values": STATUSES},
+            "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
         }
+
+
+class TestTransactionsListFiltersThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """Every list filter, asked of ``GET /api/transactions`` alone (no ``/filters`` call before)."""
+
+    async def endpoints_of(self, client: ASGICommunicator, query: str):
+        response = await client.http_get("/api/transactions/" + query)
+        assert response["status"] == 200
+        body = orjson.loads(response["body"])
+        assert body["total"] == len(body["items"])
+        return sorted(item["endpoint"] for item in body["items"])
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_before_sidebar_loaded(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await self.create_transaction(controller.storage, endpoint="bar")
+
+        assert await self.endpoints_of(client, "?endpoint=foo") == ["foo"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_created_after_sidebar_loaded(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await client.http_get("/api/transactions/filters")
+        await self.create_transaction(controller.storage, endpoint="fresh")
+
+        assert await self.endpoints_of(client, "?endpoint=fresh") == ["fresh"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_unknown_endpoint_lists_nothing(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+
+        assert await self.endpoints_of(client, "?endpoint=nope") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_with_nul_byte(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="ab")
+        await self.create_transaction(controller.storage, endpoint="other")
+
+        assert await self.endpoints_of(client, "?endpoint=a%00b") == ["ab"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_empty_endpoint_lists_everything(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await self.create_transaction(controller.storage, endpoint="bar")
+
+        assert await self.endpoints_of(client, "?endpoint=") == ["bar", "foo"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_duplicate_endpoints(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await self.create_transaction(controller.storage, endpoint="bar")
+
+        assert await self.endpoints_of(client, "?endpoint=foo,foo&endpoint=foo") == ["foo"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("path", ["/api/transactions/", "/api/transactions/filters"])
+    async def test_too_many_endpoints_is_a_client_error(self, controller, client, path):
+        query = ",".join(f"e{i}" for i in range(MAX_FACET_VALUES + 1))
+        response = await client.http_get(f"{path}?endpoint={query}")
+
+        assert response["status"] == 400
+        assert orjson.loads(response["body"]) == {
+            "error": f"Too many values for the endpoint filter (at most {MAX_FACET_VALUES})"
+        }
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_method(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="get", extras={"method": "GET"})
+        await self.create_transaction(controller.storage, endpoint="post", extras={"method": "POST"})
+
+        assert await self.endpoints_of(client, "?method=POST") == ["post"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_status(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="ok", extras={"status_class": "2xx"})
+        await self.create_transaction(controller.storage, endpoint="ko", extras={"status_class": "5xx"})
+
+        assert await self.endpoints_of(client, "?status=5xx") == ["ko"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_flag(self, controller, client):
+        starred = await self.create_transaction(controller.storage, endpoint="starred")
+        await self.create_transaction(controller.storage, endpoint="plain")
+        await controller.storage.set_user_flag(transaction_id=starred.id, username="anonymous", flag=1, value=True)
+
+        assert await self.endpoints_of(client, "?flag=favorite") == ["starred"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_tpdex(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="slow", tpdex=10)
+        await self.create_transaction(controller.storage, endpoint="fast", tpdex=90)
+
+        assert await self.endpoints_of(client, "?tpdexmin=50") == ["fast"]
+        assert await self.endpoints_of(client, "?tpdexmax=50") == ["slow"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="needle")
+        await self.create_transaction(controller.storage, endpoint="hay")
+
+        assert await self.endpoints_of(client, "?search=needle") == ["needle"]
 
 
 class TestTransactionsJsonThroughASGI(
@@ -197,3 +315,72 @@ class TestTransactionsJsonThroughASGI(
 
         assert response["status"] == 200
         assert orjson.loads(response["body"]) == snapshot
+
+
+class TestTransactionsListTimeRangeThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    T0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    async def _list(self, client: ASGICommunicator, query: str):
+        response = await client.http_get(f"/api/transactions?{query}")
+        return response["status"], orjson.loads(response["body"])
+
+    async def _at(self, sql_storage, minutes: int, id: str):
+        return await self.create_transaction(sql_storage, id=id, started_at=self.T0 + timedelta(minutes=minutes))
+
+    async def test_range_is_closed_on_from_and_open_on_to(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -1, "tx-before")
+        await self._at(sql_storage, 0, "tx-from")
+        await self._at(sql_storage, 5, "tx-inside")
+        await self._at(sql_storage, 10, "tx-to")
+
+        status, body = await self._list(client, "from=2026-10-01T12:00:00Z&to=2026-10-01T12:10:00Z")
+
+        assert status == 200
+        assert [item["id"] for item in body["items"]] == ["tx-inside", "tx-from"]
+        assert body["total"] == 2
+
+    async def test_either_bound_is_optional(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -5, "tx-early")
+        await self._at(sql_storage, 5, "tx-late")
+
+        _, only_from = await self._list(client, "from=2026-10-01T12:00:00Z")
+        _, only_to = await self._list(client, "to=2026-10-01T12:00:00Z")
+
+        assert [item["id"] for item in only_from["items"]] == ["tx-late"]
+        assert [item["id"] for item in only_to["items"]] == ["tx-early"]
+
+    async def test_naive_values_are_utc(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, 5, "tx-inside")
+        await self._at(sql_storage, 15, "tx-outside")
+
+        _, body = await self._list(client, "from=2026-10-01T12:00:00&to=2026-10-01T12:10:00")
+
+        assert [item["id"] for item in body["items"]] == ["tx-inside"]
+
+    @pytest.mark.parametrize("name", ["from", "to"])
+    async def test_garbage_answers_400_naming_the_parameter(self, client: ASGICommunicator, name):
+        status, body = await self._list(client, f"{name}=garbage")
+
+        assert status == 400
+        assert name in body["error"]
+
+    @pytest.mark.parametrize("name", ["from", "to"])
+    @pytest.mark.parametrize("value", ["9999-12-31T23:59:59-05:00", "0001-01-01T00:00:00%2B14:00"])
+    async def test_out_of_range_after_utc_conversion_answers_400(self, client: ASGICommunicator, name, value):
+        status, body = await self._list(client, f"{name}={value}")
+
+        assert status == 400
+        assert name in body["error"]
+
+    async def test_blank_bounds_are_absent(self, client: ASGICommunicator, sql_storage):
+        await self._at(sql_storage, -5, "tx-early")
+        await self._at(sql_storage, 5, "tx-late")
+
+        status, body = await self._list(client, "from=&to=")
+
+        assert status == 200
+        assert body["total"] == 2
