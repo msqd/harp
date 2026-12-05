@@ -67,6 +67,6 @@ Now make a few requests through the proxy:
 
 If you go back to the dashboard, you'll now see the transactions.
 
-Congratulations, you just ran your first harp proxy!
+Congratulations, you just ran your first HARP instance!
 
 .. include:: _next_steps.rst

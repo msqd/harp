@@ -107,7 +107,7 @@ Then run the container again, binding it to ``/etc/harp.yaml``:
 Use docker compose
 ::::::::::::::::::
 
-To add a harp proxy to your `docker-compose.yml` file, first create a configuration file (see :doc:`/operate/configure/index` for all options):
+To add HARP to your `docker-compose.yml` file, first create a configuration file (see :doc:`/operate/configure/index` for all options):
 
 .. code-block:: shell
 

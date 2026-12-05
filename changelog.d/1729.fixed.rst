@@ -1,0 +1,1 @@
+Name the product HARP, not "HARP Proxy", in the generated `config.yml`, the generated project and the getting-started docs.
