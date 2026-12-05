@@ -94,6 +94,9 @@ def test_settings_normalization_does_not_hide_password():
         "mysql+aiomysql://user:s3cret@localhost:3306/db",
         "mysql+asyncmy://user:s3cret@localhost:3306/db",
         "mariadb://user:s3cret@localhost:3306/db",
+        "MySQL://user:s3cret@localhost:3306/db",
+        " mysql://user:s3cret@localhost:3306/db",
+        "MARIADB://user:s3cret@localhost:3306/db",
     ],
 )
 def test_mysql_and_mariadb_refused_naming_postgresql(url):

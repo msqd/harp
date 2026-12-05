@@ -8,10 +8,41 @@ Storage
 
 - **MySQL and MariaDB are removed**: the ``mysql`` extra and the ``aiomysql`` driver are gone, and a
   ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start with an error naming
-  PostgreSQL. To move an existing database, create the PostgreSQL schema by starting HARP once on an empty
-  PostgreSQL database, then copy the data with `pgloader <https://pgloader.readthedocs.io/>`_ in data-only mode
-  (for example ``pgloader --with "data only" mysql://user:pass@host/harp postgresql://user:pass@host/harp``), and
-  point ``storage.url`` at it. Try it on a copy first: this path is documented, not tested.
+  PostgreSQL. To move an existing database, use `pgloader <https://pgloader.readthedocs.io/>`_. This recipe is
+  documented, not tested: try it on a copy first.
+
+  Preconditions:
+
+  - The MySQL database is at the 0.13 schema head (run 0.13 once with ``storage.migrate`` on, or
+    ``harp-proxy db:migrate up head``).
+  - HARP is stopped during the copy, so nothing writes to either database.
+  - The PostgreSQL schema exists: start the new HARP once on the empty PostgreSQL database, then stop it. The role
+    pgloader connects with must be able to disable triggers (a superuser),
+    as data-only mode loads tables in any order.
+
+  Save this as ``harp.load``, with your own hosts and names (``harp`` below is the MySQL database name):
+
+  .. code-block:: text
+
+      LOAD DATABASE
+           FROM mysql://harp@mysql-host/harp
+           INTO postgresql://harp@postgres-host/harp
+
+       WITH data only, truncate, reset sequences
+
+       EXCLUDING TABLE NAMES MATCHING 'alembic_version'
+
+       ALTER SCHEMA 'harp' RENAME TO 'public';
+
+  ``data only`` copies rows into the tables HARP created. ``reset sequences`` moves the sequences of the
+  autoincrement keys (``messages``, ``metrics``, ``users``, ``trans_user_flags``, ``tags`` and ``tag_values``) past
+  the copied rows, so new rows do not collide. ``alembic_version`` is excluded because the new HARP already recorded
+  its own revision. pgloader loads a MySQL database into a PostgreSQL schema of the same name: the ``ALTER SCHEMA``
+  line sends it to ``public``, where HARP looks.
+
+  Keep passwords out of the command line and the process list. For PostgreSQL, leave the password out of the url and
+  export ``PGPASSWORD``. For MySQL, put it in the url inside ``harp.load`` and restrict the file (``chmod 600``),
+  deleting it afterwards. Then run ``pgloader harp.load``, and point ``storage.url`` at the PostgreSQL database.
 
 .. _upgrading-0-13:
 

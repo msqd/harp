@@ -25,8 +25,9 @@ Under the default test matrix, HARP's MySQL tests are not red. They are **absent
 The one test that collects compiles SQL and never opens a connection. ``make qa`` does not fail on
 MySQL. It silently has no MySQL, and reports success.
 
-Since #916, ``make qa-full`` installs the ``mysql`` driver group and runs the MySQL and MariaDB test bodies
-through aiomysql. The default ``make qa`` still does not: it runs no MySQL at all.
+Before 0.14 (when MySQL and MariaDB were removed), ``make qa-full`` installed the ``mysql`` driver group and ran
+the MySQL and MariaDB test bodies through aiomysql, since #916. The default ``make qa`` never did: it ran no MySQL
+at all.
 
 That is not a broken test or a failing gate. It is a whole supported backend quietly not present in
 the run, counted as a pass. Everything else in this document is a variation on it.

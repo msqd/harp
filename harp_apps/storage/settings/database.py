@@ -22,7 +22,7 @@ def _unwrap_sqlalchemy_urls(url):
 
 
 def _refuse_mysql(url):
-    if str(url).startswith(("mysql", "mariadb")):
+    if str(url).strip().lower().startswith(("mysql", "mariadb")):
         raise ValueError("MySQL and MariaDB are not supported anymore, use PostgreSQL (postgresql://...) instead")
     return url
 

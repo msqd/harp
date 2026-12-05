@@ -1,1 +1,1 @@
-MySQL and MariaDB support is removed: the ``mysql`` extra and ``aiomysql`` are gone, and a ``mysql://`` or ``mariadb://`` ``storage.url`` refuses to start, naming PostgreSQL (see the upgrade guide for moving data with pgloader).
+MySQL and MariaDB support is removed: the ``mysql`` extra and ``aiomysql`` are gone (``cryptography`` is no longer installed through that extra), and a ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start, naming PostgreSQL (see the upgrade guide for moving data with pgloader).
