@@ -1,5 +1,9 @@
-harp.models.base
-================
+.base
+=====
+
+.. rst-class:: module-path
+
+``harp.models.base``
 
 .. automodule:: harp.models.base
     :members:
@@ -7,3 +11,4 @@ harp.models.base
     :show-inheritance:
 
     .. inheritance-diagram:: harp.models.base
+        :parts: 1

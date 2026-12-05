@@ -17,17 +17,17 @@ changes in a dedicated, release-scoped branch (kept separate from feature work a
 version bump) so the release diff stays readable, and each pass is reviewed and accepted
 before the next one starts.
 
-#. **Simplification review** — quality only: reuse, simplification, efficiency and clarity.
+#. **Simplification review**, quality only: reuse, simplification, efficiency and clarity.
    Run it first on the delta since the previous release (while it is fresh), then across the
    whole codebase. This pass is not a bug hunt; larger refactors it surfaces are recorded as
    follow-ups instead of being forced into the release.
 
-#. **Comprehensive review** — a deeper, multi-dimensional pass over the whole codebase
+#. **Comprehensive review**: a deeper, multi-dimensional pass over the whole codebase
    (architecture, performance, testing, reliability, maintainability) to catch caveats the
    simplification pass is not meant to find. Actionable, low-risk findings are fixed in the
    release-scoped branch; anything larger or riskier is recorded as a follow-up.
 
-#. **Security review** — a final pass focused on security (input handling, authentication and
+#. **Security review**: a final pass focused on security (input handling, authentication and
    secrets, dependency and supply-chain surface, injection and SSRF vectors) run before the
    cut.
 

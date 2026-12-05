@@ -1,5 +1,9 @@
-harp_apps.storage.engines
-=========================
+.engines
+========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.engines``
 
 .. automodule:: harp_apps.storage.engines
     :members:
@@ -7,6 +11,7 @@ harp_apps.storage.engines
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.engines
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.engines.sql_engine
+    .sql_engine <harp_apps.storage.engines.sql_engine>

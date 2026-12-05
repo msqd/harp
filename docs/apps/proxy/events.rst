@@ -16,7 +16,7 @@ The :class:`HttpProxyController <harp_apps.proxy.controllers.HttpProxyController
 actual proxy logic. It translates incoming requests into outgoing requests to remote services, and incoming responses
 into outgoing responses to the caller (which, in fine, will be the user's http client).
 
-This process is called a `Transaction` in HARP Proxy, and the controller provides events to interract with its
+This process is called a `Transaction` in HARP, and the controller provides events to interract with its
 lifecycle.
 
 

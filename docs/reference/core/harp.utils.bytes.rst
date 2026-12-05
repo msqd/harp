@@ -1,5 +1,9 @@
-harp.utils.bytes
-================
+.bytes
+======
+
+.. rst-class:: module-path
+
+``harp.utils.bytes``
 
 .. automodule:: harp.utils.bytes
     :members:
@@ -7,3 +11,4 @@ harp.utils.bytes
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.bytes
+        :parts: 1

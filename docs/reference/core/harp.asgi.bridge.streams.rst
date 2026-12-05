@@ -1,5 +1,9 @@
-harp.asgi.bridge.streams
-========================
+.streams
+========
+
+.. rst-class:: module-path
+
+``harp.asgi.bridge.streams``
 
 .. automodule:: harp.asgi.bridge.streams
     :members:
@@ -7,3 +11,4 @@ harp.asgi.bridge.streams
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.bridge.streams
+        :parts: 1

@@ -4,10 +4,10 @@ Core Events
 .. tags:: events
 
 
-This document describes the :ref:`events <events>` dispatched by HARP Proxy's core.
+This document describes the :ref:`events <events>` dispatched by HARP's core.
 
 You can read about the :doc:`concept and mechanics of the event-driven architecture
-</contribute/events>` of HARP Proxy in the :doc:`contributor's guide </contribute/index>`.
+</contribute/events>` of HARP in the :doc:`contributor's guide </contribute/index>`.
 
 
 Configuration Events

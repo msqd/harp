@@ -1,5 +1,9 @@
-harp_apps.dashboard.passwords
-=============================
+.passwords
+==========
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.passwords``
 
 .. automodule:: harp_apps.dashboard.passwords
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.passwords
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.passwords
+        :parts: 1

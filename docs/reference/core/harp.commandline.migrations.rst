@@ -1,5 +1,9 @@
-harp.commandline.migrations
-===========================
+.migrations
+===========
+
+.. rst-class:: module-path
+
+``harp.commandline.migrations``
 
 .. automodule:: harp.commandline.migrations
     :members:
@@ -7,3 +11,4 @@ harp.commandline.migrations
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.migrations
+        :parts: 1

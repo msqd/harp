@@ -1,5 +1,9 @@
-harp_apps.dashboard.controllers
-===============================
+.controllers
+============
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.controllers``
 
 .. automodule:: harp_apps.dashboard.controllers
     :members:
@@ -7,6 +11,7 @@ harp_apps.dashboard.controllers
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.controllers
+        :parts: 1
 
 Submodules
 ----------
@@ -14,9 +19,9 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.dashboard.controllers.blobs
-    harp_apps.dashboard.controllers.metrics
-    harp_apps.dashboard.controllers.models
-    harp_apps.dashboard.controllers.overview
-    harp_apps.dashboard.controllers.system
-    harp_apps.dashboard.controllers.transactions
+    .blobs <harp_apps.dashboard.controllers.blobs>
+    .metrics <harp_apps.dashboard.controllers.metrics>
+    .models <harp_apps.dashboard.controllers.models>
+    .overview <harp_apps.dashboard.controllers.overview>
+    .system <harp_apps.dashboard.controllers.system>
+    .transactions <harp_apps.dashboard.controllers.transactions>

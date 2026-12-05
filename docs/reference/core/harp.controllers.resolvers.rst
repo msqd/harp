@@ -1,5 +1,9 @@
-harp.controllers.resolvers
-==========================
+.resolvers
+==========
+
+.. rst-class:: module-path
+
+``harp.controllers.resolvers``
 
 .. automodule:: harp.controllers.resolvers
     :members:
@@ -7,3 +11,4 @@ harp.controllers.resolvers
     :show-inheritance:
 
     .. inheritance-diagram:: harp.controllers.resolvers
+        :parts: 1

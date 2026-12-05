@@ -1,5 +1,9 @@
-harp.config.events
-==================
+.events
+=======
+
+.. rst-class:: module-path
+
+``harp.config.events``
 
 .. automodule:: harp.config.events
     :members:
@@ -7,3 +11,4 @@ harp.config.events
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.events
+        :parts: 1

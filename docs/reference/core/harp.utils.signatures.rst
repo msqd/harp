@@ -1,5 +1,9 @@
-harp.utils.signatures
-=====================
+.signatures
+===========
+
+.. rst-class:: module-path
+
+``harp.utils.signatures``
 
 .. automodule:: harp.utils.signatures
     :members:
@@ -7,3 +11,4 @@ harp.utils.signatures
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.signatures
+        :parts: 1

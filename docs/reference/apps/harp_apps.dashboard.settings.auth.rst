@@ -1,5 +1,9 @@
-harp_apps.dashboard.settings.auth
-=================================
+.auth
+=====
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.settings.auth``
 
 .. automodule:: harp_apps.dashboard.settings.auth
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.settings.auth
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.settings.auth
+        :parts: 1

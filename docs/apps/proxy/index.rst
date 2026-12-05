@@ -20,7 +20,7 @@ endpoints (the mapping between local ports and remote urls, including how to han
 Setup
 :::::
 
-The proxy application is enabled by default when using the harp-proxy server ... command. You can disable
+The proxy application is enabled by default when using the ``harp-proxy server ...`` command. You can disable
 it with the --disable proxy option, although this will most probably result in an useless system.
 
 

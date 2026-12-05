@@ -1,5 +1,9 @@
-Core (harp)
-===========
+harp
+====
+
+.. rst-class:: module-path
+
+Core
 
 .. automodule:: harp
     :members:
@@ -7,6 +11,7 @@ Core (harp)
     :show-inheritance:
 
     .. inheritance-diagram:: harp
+        :parts: 1
 
 Submodules
 ----------
@@ -14,17 +19,17 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.asgi
-    harp.commandline
-    harp.config
-    harp.controllers
-    harp.errors
-    harp.event_dispatcher
-    harp.http
-    harp.meta
-    harp.models
-    harp.services
-    harp.settings
-    harp.typedefs
-    harp.utils
-    harp.views
+    .asgi <harp.asgi>
+    .commandline <harp.commandline>
+    .config <harp.config>
+    .controllers <harp.controllers>
+    .errors <harp.errors>
+    .event_dispatcher <harp.event_dispatcher>
+    .http <harp.http>
+    .meta <harp.meta>
+    .models <harp.models>
+    .services <harp.services>
+    .settings <harp.settings>
+    .typedefs <harp.typedefs>
+    .utils <harp.utils>
+    .views <harp.views>

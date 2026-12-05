@@ -1,5 +1,9 @@
-HTTP Client (harp_apps.http_client)
-===================================
+.http_client
+============
+
+.. rst-class:: module-path
+
+``harp_apps.http_client`` – HTTP Client
 
 .. automodule:: harp_apps.http_client
     :members:
@@ -7,6 +11,7 @@ HTTP Client (harp_apps.http_client)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_client
+        :parts: 1
 
 Submodules
 ----------
@@ -14,7 +19,7 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.http_client.cookies
-    harp_apps.http_client.events
-    harp_apps.http_client.settings
-    harp_apps.http_client.transports
+    .cookies <harp_apps.http_client.cookies>
+    .events <harp_apps.http_client.events>
+    .settings <harp_apps.http_client.settings>
+    .transports <harp_apps.http_client.transports>

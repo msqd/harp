@@ -1,5 +1,9 @@
-harp.config.secrets
-===================
+.secrets
+========
+
+.. rst-class:: module-path
+
+``harp.config.secrets``
 
 .. automodule:: harp.config.secrets
     :members:
@@ -7,3 +11,4 @@ harp.config.secrets
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.secrets
+        :parts: 1

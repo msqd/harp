@@ -1,5 +1,9 @@
-Views (harp.views)
-==================
+.views
+======
+
+.. rst-class:: module-path
+
+``harp.views`` – Views
 
 .. automodule:: harp.views
     :members:
@@ -7,6 +11,7 @@ Views (harp.views)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.views
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.views.strings
+    .strings <harp.views.strings>

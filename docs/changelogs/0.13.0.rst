@@ -1,0 +1,108 @@
+Version 0.13.0 (2026-12-05)
+===========================
+
+Important Changes
+:::::::::::::::::
+
+- Credentials are redacted before storage: ``Authorization``, ``Proxy-Authorization``, ``Cookie`` and ``Set-Cookie`` values are stored as ``REDACTED`` by default, rules name more headers and query parameters through ``transaction.redaction``, and the cache no longer stores responses that vary on, carry or were requested with a redacted value, nor those of a transaction marked ``skip-request-storage`` or ``skip-response-storage``. Only new traffic is affected. (#1140)
+- Rule scripts run isolated from each other, in worker threads with a time budget (``time_budget``, one second by default). A failing ``on_request`` rule now answers a ``500`` and does not call the upstream, other levels carry on with a warning, and every failure is counted in ``rules_failures_count``. See the rules documentation, "Execution". (#1322)
+- Rules and storage markers match the normalised path the proxy forwards (no scheme, authority or query string, unreserved escapes decoded); ``on_remote_*`` rules matching on the query string are deprecated and will match the path only in the next release. (#1323)
+- Dashboard writes (``PUT``, ``POST``, ``DELETE``) now require ``Content-Type: application/json`` and a same-origin request; scripts must send that header or get ``415``. Responses also carry ``Referrer-Policy: same-origin``, and links opening a new window carry ``rel="noopener noreferrer"``. (#1324)
+- ``HARP_DEBUG`` is now parsed as a boolean (``1``/``true``/``yes``/``on`` enable, ``0``/``false``/``no``/``off``/empty disable, anything else fails at startup), the generic ``DEBUG`` variable is deprecated and ignored from 0.14, and JSON serialization errors no longer expose the traceback or response value unless debug is on. (#1325)
+- Exception metrics drop the unbounded ``path`` (``controller_exceptions_count``) and ``url`` (``remote_exceptions_count``) labels; see the 0.13 upgrading notes. (#1326)
+- MySQL and MariaDB are no longer supported or tested from 0.13 and will be removed in 0.14: use PostgreSQL in production. A pip-installed HARP with the ``mysql`` extra warns at boot; the 0.13 Docker image no longer includes the MySQL driver, so a MySQL or MariaDB ``storage.url`` refuses to start there. Migrate to PostgreSQL first, stay on the 0.12 image, or build a derived image with the ``mysql`` extra. (#1360)
+
+Added
+:::::
+
+- The dashboard header shows a pill with an icon and a count when development-only settings are in use; it opens a list of each one, what to use instead, and a link to the documentation. The header switches to the hamburger layout below 768px. (#579)
+- Log a startup warning for each development-only setting in use: SQLite storage, ``dashboard.auth.type: none`` and debug mode. (#580)
+- Cache: ``PURGE`` removes one cache entry, behind the opt-in ``http_cache.purge`` settings (``enabled``, off by default, and an ``allow`` list of peer addresses, ``127.0.0.1`` by default). (#801)
+- Pause and resume automatic transaction-list updates while keeping manual refresh available. (#814)
+- Concurrent cache misses for one resource are one origin fetch: the other requests wait for the stored entry, and fetch on their own if it takes longer than ``coalescing_timeout``. (#947)
+- Dashboard: new ``dashboard.host`` setting (default ``[::]``) to choose the bind address, named in the startup warning. (#1319)
+- Operator security and hardening guide in the Operate section. (#1320)
+- Release and development images are scanned before push, wheel, sdist and images ship an SBOM and a signed provenance attestation (``gh attestation verify``), and tag builds no longer restore branch caches. (#1458)
+
+Changed
+:::::::
+
+- Explain what a HARP project contains and link to the developer quick start in ``harp create --help``. (#587)
+- Client tags set with ``x-harp-*`` request headers are bounded: 20 per transaction, names up to 64 characters, values up to 256 (``proxy.tags``). Excess tags are dropped, never the request. (#897)
+- A request or response carrying ``Cache-Control: no-store`` is recorded without its headers and body: the transaction carries ``no-store-request`` and ``no-store-response`` markers and the dashboard says why the payload is missing. No override exists yet. (#927)
+- Docker images install exactly the dependency versions pinned in ``uv.lock``, and CI checks it. (#1014)
+- The cache keeps up to 8 ``Vary`` variants per cache key instead of one, so a resource alternating between representations is served from the cache each time; a ninth variant evicts the oldest. The ``cache/meta`` blob now holds a list of variants: entries stored by earlier versions are still read, but a key written by this version cannot be read by an earlier one. (#1138)
+- Document the rollback from 0.12 to 0.11 (down migration to `a1c7f3b52e04`) and that `dashboard.metrics_port` has no authentication and binds all interfaces. (#1226)
+- Upgrade the dashboard to echarts 6 and react-router 7, closing the open echarts and react-router security alerts. (#1423)
+- Package metadata now declares license, classifiers and project links. Unused dependencies (``dataclasses-json``, ``sqlalchemy-utils``, ``aiohttp``, ``slack-sdk``) are gone, ``asgi-tools`` and ``colorama`` are development-only, and ``sentry-sdk`` moves to the ``sentry`` extra (``pip install harp-proxy[sentry]``; the Docker images include it). Slack notifications are sent with ``httpx``. (#1432)
+- The release image is the one CI tested: built from the CI wheel, started and fetched before it is pushed. Its base is pinned by digest, it ships without pip and setuptools, and it has a HEALTHCHECK on /healthz. (#1434)
+- Each configuration file is now parsed once per build instead of three times. (#1566)
+- Fold the Slack and Google Chat senders into one webhook sender base, and the controller and http client metric wrappers into one. (#1571)
+- Documentation: the docs use the Makersquad charte's Sphinx theme, with a header of guides, reference, contributing and misc menus; API reference pages carry short titles, short sidebar labels and compact inheritance diagrams. (#1708)
+- Documentation: the charte theme moves to 3.9 (inline themed diagrams, compact API blocks, coloured admonitions, language labels and synced code tabs) and sphinx-design to 0.8. (#1722)
+
+Fixed
+:::::
+
+- Show every circuit-breaker status menu entry for the last remote in the dashboard topology. (#582)
+- Replace deprecated Click command types and rich-click markup configuration in the CLI. (#788)
+- A response carrying only an ``ETag`` or ``Last-Modified``, with no ``Cache-Control`` or ``Expires``, is retained again and revalidated on each use: a ``304`` serves the stored body instead of a full refetch, and it is never served without the origin confirming it (``allow_heuristics`` still opts into heuristic freshness). It is retained only when its request carried no credential header (``Authorization``, ``Proxy-Authorization``, ``Cookie`` and any name a rule declares) and its response sets no cookie. Limits: a credential sent under a header no rule declares is invisible to the cache, declare it; a response with ``Cache-Control: no-cache`` is still not retained; ``allow_stale: true`` serves such a response stale like any other; entries stored under ``allow_heuristics: true`` and read after turning it off are revalidated. (#874)
+- Generated schemas and TypeScript types are emitted in a stable order, ``make types`` also generates the ``http_cache`` schema, and CI fails when regenerating them changes the tree. (#891)
+- Fix the kitchen-sink Docker proxy configuration and check all kitchen-sink YAML examples in tests. (#937)
+- Dashboard API errors answer JSON instead of an HTML page, and carry the traceback only when ``HARP_DEBUG`` is on; it is always logged server-side. (#1035)
+- Fix a batch of small defects: router arguments, ``exists`` on the memory blob storage, an endpoint brought back to checking once after repeated failures, upstream connections released when a rule replaces a response, multi-line ``Connection`` headers, metric wrappers keeping the exception cause, ``import harp`` without git, readable errors for circular service references and duplicate application names, empty application keys in YAML, and the ``rules`` dump of ``Cache-Control``. (#1042)
+- Accept click's long form `--set=key=value`, like `--set key=value`. (#1051)
+- Stop advertising unsupported ``--set`` overrides for rules commands and format unsupported-option errors correctly. (#1052)
+- Reject requests whose query string is not valid UTF-8 with a 400 instead of failing while building the request. (#1149)
+- Treat a malformed upstream ``Expires`` header as already expired instead of answering 500. (#1151)
+- A GET still in flight when a write invalidates its resource no longer stores the old body afterwards. (#1222)
+- The janitor now deletes the Redis and in-memory blobs of transactions removed by retention, and of expired HTTP cache entries, and reports their figures. (#1262)
+- Dashboard password checks no longer block the event loop (and proxied traffic): they run in a thread, successful checks are cached for a minute, unknown users cost the same as wrong passwords, and a malformed stored hash answers 401 instead of 500. (#1321)
+- Error notifications are sent in the background, with a per-sender ``timeout`` and a bounded ``queue_size``: a slow or failing webhook no longer delays or changes the response. (#1327)
+- Docker ``latest`` and major tags no longer move backwards when a patch is released on an older line. (#1350)
+- Boot-error masking now hides the password of any url by shape, whatever its encoding, and no longer fails on urls SQLAlchemy cannot parse (multi-host). (#1402)
+- With the `metrics` application enabled, `/.prometheus/metrics` is no longer answered on the proxy ports: it is proxied to the upstream like any other path. Metrics stay on `/metrics` on the dashboard port and on `dashboard.metrics_port`. The `requests_*`, `responses_count` and `exceptions_count` families (ASGI level) are removed. (#1414)
+- The proxy appends the peer address to `X-Forwarded-For` and `Forwarded` on the request sent upstream, and strips inbound `X-Forwarded-For`, `Forwarded` and `X-Real-IP` unless the peer is in the new `proxy.trusted_proxies`. (#1425)
+- A request carrying both ``Content-Length`` and ``Transfer-Encoding`` is answered ``400`` with ``Connection: close``, never forwarded and not recorded. (#1426)
+- Quote every value `harp start` passes to the development server, so shell metacharacters reach it unchanged. (#1427)
+- Fix ``harp-proxy rules run`` so ``on_remote_*`` rules fire. (#1452)
+- The URL masking only hides the password of the userinfo, and the status toggle of the dashboard identifies a remote endpoint by its position instead of its masked URL. (#1456)
+- An exception raised after the response started is now logged and re-raised without a second response start, and the debug error page escapes what it shows. (#1610)
+- Redis blob storage keeps its blobs under the ``harp:blob:`` key prefix: the janitor sweep and the metrics no longer list, delete or fail on keys of other applications sharing the Redis database. Blobs stored before the change are still read and deleted by id, but never listed: the janitor does not sweep them and the HTTP cache does not expire their entries (``cache/meta``) by TTL, see :ref:`upgrading-0-13`. (#1611)
+- Dashboard: a failed background refresh keeps the data on screen with a notice instead of replacing the page with the error screen for good. (#1620)
+- The ``method`` label of the request metrics only takes standard HTTP method values; any other method is labelled ``other``. (#1632)
+- Rules: wildcard patterns are now matched in time linear in the length of the path, whatever the number of wildcards. (#1633)
+- Storage: a request whose method is over 16 characters is now recorded on PostgreSQL, with its method truncated to 16 characters, instead of being lost; filtering transactions by method matches the stored, truncated value. (#1635)
+- Rules now match ``/api//admin``, ``/admin;x=1`` and ``/admin%2Fusers`` like the clean path (empty segments and ``;`` parameters are dropped, a final slash is kept once and an ``on_request`` / ``on_response`` pattern whose path has no wildcard also matches the path without it, ``%2F`` also matches as ``/``), so deny rules hold for the variants upstreams normalise; the forwarded path is unchanged. Known limits: double-encoded escapes, ``%3B``, ``%00``, ``%5C`` and backslashes, case differences and upstream-specific rewriting are not normalised, ``on_remote_*`` levels still match the raw path, a pattern containing ``//`` or ``;`` no longer matches, a wildcard no longer matches an empty segment, ``GET /admin/*`` does not match ``/admin`` (write ``GET /admin*`` to deny both), and a non-deny rule for ``GET /a/b`` also fires for ``/a%2Fb``. (#1636)
+- Concurrent misses no longer wait for a slow or stalled client of the leading request: waiters are released once the cache has the body (read ahead up to proxy.max_recorded_body_size), and a fetch that timed out a waiter takes no new one. (#1645)
+- Proxy: client tags are now bounded by the storage column widths, names to 64 characters and values to 255; a tag over the bound is dropped, and a `proxy.tags.max_name_length` above 64 or `max_value_length` above 255 (the default was 256, which failed to store on PostgreSQL) now fails at startup. (#1646)
+- Redis blob reads, existence checks and deletions stay under the ``harp:blob:`` prefix: other Redis keys answer 404 through ``/api/blobs/<id>``; only 40 or 64 lowercase hexadecimal character ids (pre-0.13 blobs and HTTP cache entries) are still looked up under their bare key, so a foreign string key named that way and containing a newline stays readable. (#1647)
+- Responses with more than 4 stacked content codings are rejected as a decoding error, instead of exhausting the stack (`RecursionError`) and memory. (#1648)
+- The janitor sweeps Redis and memory blobs in batches of 500 ids, one sweep per loop for cleanup and metrics, so its memory no longer grows with the blob count (only with the ids cache entries reference) and no single Redis command deletes every orphan. (#1649)
+- Trusted proxies and PURGE allow-lists now match IPv4-mapped peers (``::ffff:a.b.c.d``) against IPv4 ranges, and forwarding headers carry them as plain IPv4; ranges written in mapped form (``::ffff:10.0.0.0/104``) or ``::/0`` no longer match IPv4 peers, write the IPv4 form. (#1650)
+- Configuration validation errors name the offending key but no longer print the value given, so a secret under a misspelled key stays out of logs. (#1651)
+- The generated ``config.yml``, the generated project and the getting-started docs name the product HARP. (#1729)
+- Documentation: changelog issue references are links, reference pages no longer repeat pydantic generic specializations, and the services pages list each service.
+- ``sitemap.xml`` links no longer repeat the language and version, nor carry the version title.
+
+Security
+::::::::
+
+- Upstream response bodies are decompressed in bounded steps, so a small compressed body can no longer swell in memory. (#1223)
+- Secret settings are masked by type in ``GET /api/system/settings``, ``harp-proxy system config`` and ``system services``: notification webhook URLs, Sentry DSN, probe header values and dashboard passwords, plus every host of a multi-host DSN, HTTP usernames used as tokens and secret query parameters such as ``?api_key=``. (#1247) (#1247)
+- Sentry events no longer carry the command line nor the local variables of traceback frames, which could leak a database password. (#1399)
+- Blob ids are SHA-256 truncated to 160 bits with the content type length-framed, instead of SHA-1; existing ids keep resolving. (#1429)
+- Notification payloads no longer carry the query string, and the Slack and Google Chat senders escape the URL and reason phrase. (#1430)
+- A request body larger than `proxy.max_request_body_size` (unset by default, overridable per endpoint) is answered 413 and never forwarded upstream: before reading it when the declared `Content-Length` is above the cap, as soon as it crosses the cap when chunked. (#1457)
+- Dashboard authentication accepts only the ``pbkdf2_sha256`` (default), ``argon2`` (extra) and ``plaintext`` (tests only, ``plain`` still an alias) algorithms; passlib is removed and existing ``pbkdf2_sha256`` hashes keep working at their cost until rehashed (new ones use 600000 rounds instead of 29000). Configurations on any other passlib algorithm (``bcrypt``, ``md5_crypt``, ...) refuse to start. Every check now costs the costliest configured hash, whether the user is known, unknown or malformed, and verifications run on a dedicated pool of 4 threads. See :ref:`upgrading-0-13`. (#1459)
+- Mask the ``sslpassword`` and ``sslkey`` query parameters of URLs in the settings dump and ``harp-proxy system config``. (#1688)
+- Mask the values of credential-like keys (``authorization``, ``proxy-authorization``, ``cookie`` and ``cookies``, names containing ``token``, ``secret``, ``password`` or ``signature``, names ending in ``-key`` or ``_key``, ...) wherever settings are dumped: the dashboard settings, ``harp-proxy system config`` and ``harp-proxy system services``. (#1689)
+- Docker image: rebuild on the current python:3.13-slim digest and upgrade zlib1g, clearing the HIGH CVEs in apt and zlib. (#1709)
+- Bump soupsieve, react-router, cross-spawn, minimatch and ws, and upgrade libzstd1 in the Docker image, to fix dependency audit and Trivy advisories.
+- Docker image: OpenSSL upgraded to 3.5.10-1~deb13u1 (CVE-2026-107494, CVE-2026-124709).
+
+Removed
+:::::::
+
+- Unused helpers and constants: ``harp_apps.proxy.helpers.humanize_status``, ``harp_apps.rules.constants.AVAILABLE_EVENTS``, ``harp_apps.http_cache.settings.HEURISTICALLY_CACHEABLE_STATUS_CODES``, ``harp_apps.dashboard.constants.ALL_ALGORITHMS``; also stale ``bin/`` scripts (``activate``, ``create_local_databases``, ``development/wait-until-docker-available``). (#1041)
+- Remove ``harp.controllers.dump_request_controller``, which echoed the ASGI scope including ``Authorization``. (#1428)

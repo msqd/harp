@@ -1,5 +1,9 @@
-harp.config.builders
-====================
+.builders
+=========
+
+.. rst-class:: module-path
+
+``harp.config.builders``
 
 .. automodule:: harp.config.builders
     :members:
@@ -7,6 +11,7 @@ harp.config.builders
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.builders
+        :parts: 1
 
 Submodules
 ----------
@@ -14,5 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.config.builders.configuration
-    harp.config.builders.system
+    .configuration <harp.config.builders.configuration>
+    .system <harp.config.builders.system>

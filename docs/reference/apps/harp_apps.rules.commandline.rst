@@ -1,5 +1,9 @@
-harp_apps.rules.commandline
-===========================
+.commandline
+============
+
+.. rst-class:: module-path
+
+``harp_apps.rules.commandline``
 
 .. automodule:: harp_apps.rules.commandline
     :members:
@@ -7,6 +11,7 @@ harp_apps.rules.commandline
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.commandline
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.rules.commandline.lint
-    harp_apps.rules.commandline.run
-    harp_apps.rules.commandline.utils
+    .lint <harp_apps.rules.commandline.lint>
+    .run <harp_apps.rules.commandline.run>
+    .utils <harp_apps.rules.commandline.utils>

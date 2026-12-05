@@ -197,6 +197,26 @@ class TestProjectGeneration:
         # Should NOT mention poetry
         assert "poetry" not in makefile_content.lower(), "Generated Makefile should NOT contain any poetry references"
 
+    def test_generated_project_does_not_name_the_product_harp_proxy(self, tmp_path):
+        """The product is named HARP: no file of a generated project says "HARP proxy", in any case."""
+        from cookiecutter.main import cookiecutter
+
+        from harp.config.example import render_example_config
+
+        project_dir = cookiecutter(
+            str(TEMPLATE_DIR),
+            output_dir=str(tmp_path),
+            no_input=True,
+            extra_context={"name": "Naming Test", "__example_config": render_example_config()},
+        )
+
+        offenders = [
+            str(path.relative_to(project_dir))
+            for path in Path(project_dir).rglob("*")
+            if path.is_file() and "harp proxy" in path.read_text(errors="ignore").lower()
+        ]
+        assert offenders == []
+
 
 @pytest.mark.subprocess
 class TestUVCommandsInGeneratedProject:

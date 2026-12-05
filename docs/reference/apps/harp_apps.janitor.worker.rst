@@ -1,5 +1,9 @@
-harp_apps.janitor.worker
-========================
+.worker
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.janitor.worker``
 
 .. automodule:: harp_apps.janitor.worker
     :members:
@@ -7,3 +11,4 @@ harp_apps.janitor.worker
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.janitor.worker
+        :parts: 1

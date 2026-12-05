@@ -1,5 +1,9 @@
-harp_apps.proxy.helpers
-=======================
+.helpers
+========
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.helpers``
 
 .. automodule:: harp_apps.proxy.helpers
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.helpers
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.helpers
+        :parts: 1

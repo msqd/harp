@@ -1,5 +1,9 @@
-harp_apps.proxy.constants
-=========================
+.constants
+==========
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.constants``
 
 .. automodule:: harp_apps.proxy.constants
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.constants
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.constants
+        :parts: 1

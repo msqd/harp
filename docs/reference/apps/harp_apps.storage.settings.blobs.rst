@@ -1,5 +1,9 @@
-harp_apps.storage.settings.blobs
-================================
+.blobs
+======
+
+.. rst-class:: module-path
+
+``harp_apps.storage.settings.blobs``
 
 .. automodule:: harp_apps.storage.settings.blobs
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.settings.blobs
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.settings.blobs
+        :parts: 1

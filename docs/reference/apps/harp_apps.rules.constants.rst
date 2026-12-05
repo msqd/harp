@@ -1,5 +1,9 @@
-harp_apps.rules.constants
-=========================
+.constants
+==========
+
+.. rst-class:: module-path
+
+``harp_apps.rules.constants``
 
 .. automodule:: harp_apps.rules.constants
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.constants
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.constants
+        :parts: 1

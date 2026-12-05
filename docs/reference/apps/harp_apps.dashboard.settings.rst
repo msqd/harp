@@ -1,5 +1,9 @@
-harp_apps.dashboard.settings
-============================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.settings``
 
 .. automodule:: harp_apps.dashboard.settings
     :members:
@@ -7,6 +11,7 @@ harp_apps.dashboard.settings
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.settings
+        :parts: 1
 
 Submodules
 ----------
@@ -14,5 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.dashboard.settings.auth
-    harp_apps.dashboard.settings.devserver
+    .auth <harp_apps.dashboard.settings.auth>
+    .devserver <harp_apps.dashboard.settings.devserver>

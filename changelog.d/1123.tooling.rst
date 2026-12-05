@@ -1,1 +1,0 @@
-CI runs the Playwright browser and visual suites and fails when the committed API reference is stale.

@@ -1,5 +1,9 @@
-harp.utils.background
-=====================
+.background
+===========
+
+.. rst-class:: module-path
+
+``harp.utils.background``
 
 .. automodule:: harp.utils.background
     :members:
@@ -7,3 +11,4 @@ harp.utils.background
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.background
+        :parts: 1

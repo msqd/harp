@@ -1,5 +1,9 @@
-harp_apps.rules.examples
-========================
+.examples
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.rules.examples``
 
 .. automodule:: harp_apps.rules.examples
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.examples
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.examples
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.http.decompression
-=======================
+.decompression
+==============
+
+.. rst-class:: module-path
+
+``harp.http.decompression``
 
 .. automodule:: harp.http.decompression
     :members:
@@ -7,3 +11,4 @@ harp.http.decompression
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.decompression
+        :parts: 1

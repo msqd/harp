@@ -1,5 +1,9 @@
-harp_apps.rules.metrics
-=======================
+.metrics
+========
+
+.. rst-class:: module-path
+
+``harp_apps.rules.metrics``
 
 .. automodule:: harp_apps.rules.metrics
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.metrics
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.metrics
+        :parts: 1

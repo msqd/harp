@@ -30,14 +30,18 @@ def get_submodules(module):
 
 def generate_doc(desc, /, *, root, level=0):
     title = getattr(desc["module"], "__title__", "")
-    full_title = f"{title} ({desc['name']})" if title else desc["name"]
+    is_root = "." not in desc["name"]
+    page_title = desc["name"] if is_root else "." + desc["name"].rsplit(".", 1)[-1]
+    path_line = " \u2013 ".join(filter(None, [None if is_root else f"``{desc['name']}``", title]))
     should_update = not len(sys.argv[1:]) or desc["name"] in sys.argv[1:]
     # print( "  " * level, "*" if should_update else "", full_title, sep="")
 
     if should_update:
         with open(f"{root}/{desc['name']}.rst", "w+") as f:
-            f.write(f"{full_title}\n")
-            f.write("=" * len(full_title))
+            f.write(f"{page_title}\n")
+            f.write("=" * len(page_title))
+            if path_line:
+                f.write(f"\n\n.. rst-class:: module-path\n\n{path_line}")
             f.write("\n\n")
 
             f.write(f".. automodule:: {desc['name']}\n")
@@ -46,6 +50,7 @@ def generate_doc(desc, /, *, root, level=0):
             f.write("    :show-inheritance:\n")
             f.write("\n")
             f.write(f"    .. inheritance-diagram:: {desc['name']}\n")
+            f.write("        :parts: 1\n")
 
             if len(desc.get("children", [])):
                 f.write("\n")
@@ -56,7 +61,7 @@ def generate_doc(desc, /, *, root, level=0):
                 f.write("    :maxdepth: 1\n")
                 f.write("\n")
                 for child in sorted(desc.get("children", []), key=lambda x: x["name"]):
-                    f.write(f"    {child['name']}\n")
+                    f.write(f"    .{child['name'].rsplit('.', 1)[-1]} <{child['name']}>\n")
 
     for child in desc.get("children", []):
         generate_doc(child, root=root, level=level + 1)

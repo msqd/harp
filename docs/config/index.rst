@@ -1,7 +1,7 @@
 Configuration Reference
 =======================
 
-The **Configuration Reference** contains the exhaustive reference of all settings available in HARP Proxy (CE).
+The **Configuration Reference** contains the exhaustive reference of all settings available in HARP (CE).
 
 .. toctree::
 

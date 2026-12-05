@@ -1,5 +1,9 @@
-harp.commandline.options
-========================
+.options
+========
+
+.. rst-class:: module-path
+
+``harp.commandline.options``
 
 .. automodule:: harp.commandline.options
     :members:
@@ -7,6 +11,7 @@ harp.commandline.options
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.options
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.commandline.options.server
+    .server <harp.commandline.options.server>

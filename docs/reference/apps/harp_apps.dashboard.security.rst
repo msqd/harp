@@ -1,5 +1,9 @@
-harp_apps.dashboard.security
-============================
+.security
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.security``
 
 .. automodule:: harp_apps.dashboard.security
     :members:
@@ -7,6 +11,7 @@ harp_apps.dashboard.security
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.security
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.dashboard.security.auth
+    .auth <harp_apps.dashboard.security.auth>

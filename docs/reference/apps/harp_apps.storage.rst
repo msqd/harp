@@ -1,5 +1,9 @@
-SQLAlchemy Storage (harp_apps.storage)
-======================================
+.storage
+========
+
+.. rst-class:: module-path
+
+``harp_apps.storage`` – SQLAlchemy Storage
 
 .. automodule:: harp_apps.storage
     :members:
@@ -7,6 +11,7 @@ SQLAlchemy Storage (harp_apps.storage)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage
+        :parts: 1
 
 Submodules
 ----------
@@ -14,13 +19,13 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.conftest
-    harp_apps.storage.constants
-    harp_apps.storage.engines
-    harp_apps.storage.models
-    harp_apps.storage.optionals
-    harp_apps.storage.services
-    harp_apps.storage.settings
-    harp_apps.storage.types
-    harp_apps.storage.utils
-    harp_apps.storage.worker
+    .conftest <harp_apps.storage.conftest>
+    .constants <harp_apps.storage.constants>
+    .engines <harp_apps.storage.engines>
+    .models <harp_apps.storage.models>
+    .optionals <harp_apps.storage.optionals>
+    .services <harp_apps.storage.services>
+    .settings <harp_apps.storage.settings>
+    .types <harp_apps.storage.types>
+    .utils <harp_apps.storage.utils>
+    .worker <harp_apps.storage.worker>

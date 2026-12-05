@@ -1,5 +1,9 @@
-harp_apps.storage.settings
-==========================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.settings``
 
 .. automodule:: harp_apps.storage.settings
     :members:
@@ -7,6 +11,7 @@ harp_apps.storage.settings
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.settings
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.storage.settings.blobs
-    harp_apps.storage.settings.database
-    harp_apps.storage.settings.redis
+    .blobs <harp_apps.storage.settings.blobs>
+    .database <harp_apps.storage.settings.database>
+    .redis <harp_apps.storage.settings.redis>

@@ -1,5 +1,9 @@
-harp.config.development_only
-============================
+.development_only
+=================
+
+.. rst-class:: module-path
+
+``harp.config.development_only``
 
 .. automodule:: harp.config.development_only
     :members:
@@ -7,3 +11,4 @@ harp.config.development_only
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.development_only
+        :parts: 1

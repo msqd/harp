@@ -1,5 +1,9 @@
-harp.http.utils.paths
-=====================
+.paths
+======
+
+.. rst-class:: module-path
+
+``harp.http.utils.paths``
 
 .. automodule:: harp.http.utils.paths
     :members:
@@ -7,3 +11,4 @@ harp.http.utils.paths
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.utils.paths
+        :parts: 1

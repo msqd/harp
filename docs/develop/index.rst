@@ -9,5 +9,5 @@ This guide is intended for developers that want to run HARP instances on their d
 
     +-------------------------------------+-----------------------------------------------------------------------------+
     | .. figure:: developer-guide.jpg     | .. include:: _toc.rst                                                       |
-    |    :alt: HARP Proxy Developer Guide |                                                                             |
+    |    :alt: HARP Developer Guide       |                                                                             |
     +-------------------------------------+-----------------------------------------------------------------------------+

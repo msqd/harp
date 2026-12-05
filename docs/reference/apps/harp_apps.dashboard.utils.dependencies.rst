@@ -1,5 +1,9 @@
-harp_apps.dashboard.utils.dependencies
-======================================
+.dependencies
+=============
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.utils.dependencies``
 
 .. automodule:: harp_apps.dashboard.utils.dependencies
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.utils.dependencies
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.utils.dependencies
+        :parts: 1

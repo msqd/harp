@@ -1,7 +1,7 @@
 Features Guide
 ==============
 
-This guide will let you explore HARP Proxy's features in depth. It is a good starting point if you're looking
+This guide will let you explore HARP's features in depth. It is a good starting point if you're looking
 for the system's native capabilities.
 
 .. table::
@@ -10,7 +10,7 @@ for the system's native capabilities.
 
     +------------------------------------+-----------------------------------------------------------------------------+
     | .. figure:: features-guide.jpg     | .. include:: _toc.rst                                                       |
-    |    :alt: HARP Proxy Features Guide |                                                                             |
+    |    :alt: HARP Features Guide       |                                                                             |
     +------------------------------------+-----------------------------------------------------------------------------+
 
 .. seealso::

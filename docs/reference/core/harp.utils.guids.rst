@@ -1,5 +1,9 @@
-harp.utils.guids
-================
+.guids
+======
+
+.. rst-class:: module-path
+
+``harp.utils.guids``
 
 .. automodule:: harp.utils.guids
     :members:
@@ -7,3 +11,4 @@ harp.utils.guids
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.guids
+        :parts: 1

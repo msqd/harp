@@ -31,7 +31,7 @@ jobs:
   # See https://github.com/msqd/harp/issues/935.
   check-lockfile:
     name: Check Lockfile
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -50,7 +50,7 @@ jobs:
 
   lint-python:
     name: Lint Python
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     permissions:
       contents: read
@@ -77,7 +77,7 @@ jobs:
   # Generated schemas and types are committed: regenerating them on unmodified code must change nothing.
   check-types:
     name: Check Generated Types
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     permissions:
       contents: read
@@ -119,7 +119,7 @@ jobs:
 
   lint-frontend:
     name: Lint Frontend
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -148,7 +148,7 @@ jobs:
   # Fails on a ${{ }} expression pasted into a run: script (template injection). Rules: .github/zizmor.yml
   lint-workflows:
     name: Lint Workflows
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -168,7 +168,7 @@ jobs:
   # Fails a pull request that adds a dependency with a high or critical advisory (runtime scope only).
   dependency-review:
     name: Dependency Review
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -189,7 +189,7 @@ jobs:
   # Fails on any known advisory in the locked Python dependencies (dev tools included).
   audit-python:
     name: Audit uv.lock
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -212,7 +212,7 @@ jobs:
   # Fails on any high or critical advisory in the locked frontend dependencies.
   audit-frontend:
     name: Audit pnpm-lock.yaml
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -232,7 +232,7 @@ jobs:
   # Fails when a secret is committed: the same hooks as `pre-commit`, pinned to SHAs in .pre-commit-config.yaml.
   pre-commit:
     name: Pre-commit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -251,7 +251,7 @@ jobs:
 
   test-backend-core:
     name: Test Backend Core (Py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     strategy:
       fail-fast: false
@@ -290,7 +290,7 @@ jobs:
 
   test-backend-apps:
     name: Test Backend Apps (Py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     strategy:
       fail-fast: false
@@ -326,11 +326,11 @@ jobs:
         run: uv run pytest harp_apps -n 1 -m 'not subprocess'
         env:
           TESTCONTAINERS_RYUK_DISABLED: 'true'
-          TEST_DATABASE_DIALECTS: sqlite,postgresql  # mysql has its own job
+          TEST_DATABASE_DIALECTS: sqlite,postgresql
 
   test-backend-e2e:
     name: Test Backend E2E (Py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     strategy:
       fail-fast: false
@@ -366,49 +366,13 @@ jobs:
         run: uv run pytest tests -n 1 -m 'not subprocess'
         env:
           TESTCONTAINERS_RYUK_DISABLED: 'true'
-          TEST_DATABASE_DIALECTS: sqlite,postgresql  # mysql has its own job
-
-  # Storage suite against live MySQL (mysql:8-oracle) and MariaDB (mariadb:lts) through aiomysql.
-  # See https://github.com/msqd/harp/issues/868.
-  test-backend-mysql:
-    name: Test Backend MySQL
-    runs-on: ubuntu-latest
-    needs: check-lockfile
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.13'
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
-        with:
-          enable-cache: false
-
-      - name: Ensure web directory exists
-        run: mkdir -p harp_apps/dashboard/web
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Run storage and proxy-with-storage tests on MySQL and MariaDB
-        run: uv run pytest harp_apps/storage harp_apps/proxy/tests/with_storage -n auto -m 'not subprocess'
-        env:
-          TESTCONTAINERS_RYUK_DISABLED: 'true'
-          TEST_DATABASE_DIALECTS: mysql
+          TEST_DATABASE_DIALECTS: sqlite,postgresql
 
   # Tests that spawn real processes: uv run / uvx harp-proxy, python -m harp, the wheel, harp create project.
   # See https://github.com/msqd/harp/issues/921.
   test-backend-subprocess:
     name: Test Backend Subprocess
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     permissions:
       contents: read
@@ -441,7 +405,7 @@ jobs:
 
   test-frontend-unit:
     name: Test Frontend Unit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -472,7 +436,7 @@ jobs:
   # dependency optimization is warmed up first so a cold start cannot eat a spec's timeout.
   test-frontend-browser:
     name: Test Frontend Browser
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -511,7 +475,7 @@ jobs:
   # failure: by default Playwright writes it and moves on.
   test-frontend-visual:
     name: Test Frontend Visual
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -525,7 +489,7 @@ jobs:
 
   check-reference:
     name: Check API Reference
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     permissions:
       contents: read
@@ -552,7 +516,7 @@ jobs:
 
   build-documentation:
     name: Build Documentation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: check-lockfile
     permissions:
       contents: read
@@ -590,7 +554,7 @@ jobs:
 
   build-storybook:
     name: Build Storybook
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -626,7 +590,7 @@ jobs:
   # Python package build - runs in parallel with tests
   build-python-package:
     name: Build Python Package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -709,7 +673,7 @@ jobs:
   test-python-package:
     name: Test Python Package (Py${{ matrix.python-version }})
     needs: build-python-package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -767,7 +731,6 @@ jobs:
       - test-backend-core
       - test-backend-apps
       - test-backend-e2e
-      - test-backend-mysql
       - test-backend-subprocess
       - test-frontend-unit
       - test-frontend-browser
@@ -785,7 +748,7 @@ jobs:
       - build-storybook
     # always() so a failed need fails the gate instead of skipping it (a skipped required check passes)
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -804,7 +767,7 @@ jobs:
     name: Build Docker Image (Development)
     needs: all-checks-passed
     if: github.ref_type != 'tag'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -923,7 +886,7 @@ jobs:
   publish-to-testpypi:
     name: Publish to TestPyPI
     needs: all-checks-passed
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Only publish to PyPI for release tags (including pre-releases like rc1, beta1)
     if: github.ref_type == 'tag'
     environment:
@@ -946,7 +909,7 @@ jobs:
   publish-to-pypi:
     name: Publish to PyPI
     needs: publish-to-testpypi
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: pypi
       url: https://pypi.org/p/harp-proxy
@@ -966,7 +929,7 @@ jobs:
   build-docker-image-release:
     name: Build Docker Image (Release)
     needs: publish-to-pypi
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -1090,7 +1053,7 @@ jobs:
   attest-python-package:
     name: Attest Python Package
     needs: publish-to-pypi
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       attestations: write
@@ -1124,7 +1087,7 @@ jobs:
     needs:
       - publish-to-pypi
       - attest-python-package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:

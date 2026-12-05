@@ -12,7 +12,7 @@ database engines.
 Running Migrations
 ::::::::::::::::::
 
-To run migrations, you can either start your harp-proxy server with the `storage` application enabled and the
+To run migrations, you can either start HARP with the `storage` application enabled and the
 ``storage.migrate = true`` setting (which are the default), or use the dedicated command line tool:
 
 .. code-block:: shell
@@ -61,12 +61,12 @@ Dialect-specific migrations and features
 Some database implementations allows us to implement specific optimizations.
 
 
-MySQL and MariaDB (deprecated)
-------------------------------
+MySQL and MariaDB (unsupported)
+-------------------------------
 
-MySQL and MariaDB will add full-text indexes to the searchable columns. This is done without any additional
-configuration. The dashboard transaction search matches substrings literally (``LIKE``), on every backend, so these
-indexes do not speed it up.
+MySQL and MariaDB are unsupported since 0.13 and removed in 0.14. Until then, they add full-text indexes to the
+searchable columns. This is done without any additional configuration. The dashboard transaction search
+matches substrings literally (``LIKE``), on every backend, so these indexes do not speed it up.
 
 
 PostgreSQL (and TimescaleDB)

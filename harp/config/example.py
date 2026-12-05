@@ -14,7 +14,7 @@ DOCS_BASE_URL = "https://docs.harp-project.net/en/latest"
 
 _HEADER = (
     "# =============================================================================\n"
-    "# HARP Proxy configuration\n"
+    "# HARP configuration\n"
     "# =============================================================================\n"
     "# Every available setting is listed below with its default value, commented out.\n"
     "# Uncomment a section and edit the values you want to override.\n"

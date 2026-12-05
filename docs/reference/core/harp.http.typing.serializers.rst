@@ -1,5 +1,9 @@
-harp.http.typing.serializers
-============================
+.serializers
+============
+
+.. rst-class:: module-path
+
+``harp.http.typing.serializers``
 
 .. automodule:: harp.http.typing.serializers
     :members:
@@ -7,3 +11,4 @@ harp.http.typing.serializers
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.typing.serializers
+        :parts: 1

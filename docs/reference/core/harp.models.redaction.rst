@@ -1,5 +1,9 @@
-harp.models.redaction
-=====================
+.redaction
+==========
+
+.. rst-class:: module-path
+
+``harp.models.redaction``
 
 .. automodule:: harp.models.redaction
     :members:
@@ -7,3 +11,4 @@ harp.models.redaction
     :show-inheritance:
 
     .. inheritance-diagram:: harp.models.redaction
+        :parts: 1

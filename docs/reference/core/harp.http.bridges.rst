@@ -1,5 +1,9 @@
-harp.http.bridges
-=================
+.bridges
+========
+
+.. rst-class:: module-path
+
+``harp.http.bridges``
 
 .. automodule:: harp.http.bridges
     :members:
@@ -7,3 +11,4 @@ harp.http.bridges
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.bridges
+        :parts: 1

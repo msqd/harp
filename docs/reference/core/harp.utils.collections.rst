@@ -1,5 +1,9 @@
-harp.utils.collections
-======================
+.collections
+============
+
+.. rst-class:: module-path
+
+``harp.utils.collections``
 
 .. automodule:: harp.utils.collections
     :members:
@@ -7,3 +11,4 @@ harp.utils.collections
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.collections
+        :parts: 1

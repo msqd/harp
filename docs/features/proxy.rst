@@ -1,7 +1,7 @@
 Proxy
 =====
 
-The main feature of HARP Proxy is the HTTP Proxy, enabling to define pools of upstream servers, and route requests to
+The main feature of HARP is the HTTP Proxy, enabling to define pools of upstream servers, and route requests to
 them based on various criteria.
 
 .. figure:: proxy.svg
