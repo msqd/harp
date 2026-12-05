@@ -23,7 +23,6 @@ Submodules
     .controllers <harp_apps.dashboard.controllers>
     .filters <harp_apps.dashboard.filters>
     .passwords <harp_apps.dashboard.passwords>
-    .schemas <harp_apps.dashboard.schemas>
     .security <harp_apps.dashboard.security>
     .settings <harp_apps.dashboard.settings>
     .utils <harp_apps.dashboard.utils>

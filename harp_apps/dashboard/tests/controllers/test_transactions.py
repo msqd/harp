@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from unittest.mock import ANY, Mock
 
 import orjson
@@ -137,3 +138,62 @@ class TestTransactionsControllerThroughASGI(
             "status": {"current": None, "values": ANY},
             "tpdex": {"current": {"min": ANY, "max": ANY}, "values": ANY},
         }
+
+
+class TestTransactionsJsonThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """The JSON the dashboard frontend reads, pinned."""
+
+    async def _create(self, sql_storage):
+        with freeze_time("2024-01-01 12:00:00"):
+            transaction = await self.create_transaction(
+                sql_storage,
+                id="tx-json-1",
+                endpoint="foo",
+                finished_at=datetime(2024, 1, 1, 12, 0, 1, 500000, tzinfo=UTC),
+                elapsed=1.5,
+                tpdex=87,
+                extras={"method": "GET", "status_class": "2"},
+            )
+            # create_transaction does not persist tags: use the storage's own API
+            await sql_storage.transactions.set_tags(transaction, {"a": "b"})
+            await self.create_message(
+                sql_storage,
+                transaction_id=transaction.id,
+                kind="request",
+                summary="GET / HTTP/1.1",
+                headers="accept: */*",
+                body="",
+            )
+        return transaction
+
+    async def _create_unfinished(self, sql_storage):
+        with freeze_time("2024-01-01 12:00:00"):
+            return await self.create_transaction(
+                sql_storage, id="tx-json-2", endpoint="foo", started_at=datetime(2024, 1, 1, 12, 0, 5, tzinfo=UTC)
+            )
+
+    async def test_detail_json(self, client: ASGICommunicator, sql_storage, snapshot):
+        transaction = await self._create(sql_storage)
+        response = await client.http_get(f"/api/transactions/{transaction.id}")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot
+
+    async def test_detail_json_unfinished(self, client: ASGICommunicator, sql_storage, snapshot):
+        transaction = await self._create_unfinished(sql_storage)
+        response = await client.http_get(f"/api/transactions/{transaction.id}")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot
+
+    async def test_list_json(self, client: ASGICommunicator, sql_storage, snapshot):
+        await self._create(sql_storage)
+        await self._create_unfinished(sql_storage)
+        response = await client.http_get("/api/transactions")
+
+        assert response["status"] == 200
+        assert orjson.loads(response["body"]) == snapshot

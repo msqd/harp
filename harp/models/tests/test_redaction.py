@@ -51,7 +51,12 @@ class TestRedactionSet:
     def test_json_schema_is_json_serialisable_without_redaction(self):
         schema = Transaction.json_schema()
         assert "redaction" not in schema["properties"]
+        assert "Redaction" not in schema.get("$defs", {})
         json.dumps(schema)
+
+    def test_json_schema_is_drawn_by_pydantic(self):
+        schema = Transaction.json_schema()
+        assert "Message" in schema["$defs"]
 
 
 class TestRequestSerializer:
