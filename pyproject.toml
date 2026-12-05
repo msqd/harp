@@ -65,11 +65,6 @@ dependencies = [
 
 [project.optional-dependencies]
 argon2 = ["argon2-cffi>=23.1,<26"]
-# Unsupported since 0.13, removed in 0.14.
-mysql = [
-    "aiomysql>=0.2,<0.4",
-    "cryptography>=50.0,<51",
-]
 postgresql = ["asyncpg>=0.30,<0.31"]
 sentry = ["sentry-sdk>=2.18,<3"]
 
@@ -91,7 +86,7 @@ dev = [
     "cookiecutter>=2.6,<2.7",
     "freezegun>=1.5.5,<2",
     "hatchling==1.27.0",
-    "harp-proxy[argon2,mysql,postgresql,sentry]",
+    "harp-proxy[argon2,postgresql,sentry]",
     "honcho>=2.0,<2.1",
     "jscc>=0.3.0,<0.4",
     "jsonpointer>=3.0.0,<4",

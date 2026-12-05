@@ -61,35 +61,26 @@ Core storage
 The core storage leverages `SQLAlchemy <https://www.sqlalchemy.org/>`_ to store the transactions in a SQL database.
 
 HARP works with the following SQL databases. ``storage.url`` accepts only these schemes (``postgresql``,
-``postgresql+asyncpg``, ``sqlite``, ``sqlite+aiosqlite``, ``mysql``, ``mysql+aiomysql``), any other is refused at
-startup:
+``postgresql+asyncpg``, ``sqlite``, ``sqlite+aiosqlite``), any other is refused at startup:
 
 - `PostgreSQL <https://www.postgresql.org/>`_ (**the production database**), using `asyncpg
   <https://magicstack.github.io/asyncpg/>`_ driver. It is the only database we support in production and benchmark
   against.
 - `SQLite <https://www.sqlite.org/>`_ (config-less default, **for development only**), using `aiosqlite
   <https://aiosqlite.omnilib.dev/>`_ driver.
-- `MySQL <https://www.mysql.com/>`_ / `MariaDB <https://mariadb.org/>`_, using `aiomysql
-  <https://aiomysql.readthedocs.io/>`_ driver. MariaDB uses the same ``mysql+aiomysql://`` URL.
-  **Unsupported since 0.13**, see below.
 
-.. versionchanged:: 0.13
+.. versionchanged:: 0.14
 
-   MySQL and MariaDB are unsupported since 0.13: they are no longer tested in CI, get no fixes and come with no
-   production support, and their code is removed in 0.14. HARP with the ``mysql`` extra logs a warning at boot when
-   ``storage.url`` points to one of them. The 0.13 Docker image does not include the MySQL driver: there, a MySQL or
-   MariaDB ``storage.url``
-   refuses to start, see :ref:`upgrading-0-13`. Use PostgreSQL for production.
+   MySQL and MariaDB are removed. A ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to
+   start with an error naming PostgreSQL, see :ref:`upgrading-0-14`.
 
-SQLite ships with the base install. The PostgreSQL driver is an extra (the MySQL one is unsupported since 0.13
-and removed in 0.14, and the Docker image no longer includes it):
+SQLite ships with the base install. The PostgreSQL driver is an extra:
 
 .. code-block:: shell
 
     pip install harp-proxy[postgresql]  # asyncpg
-    pip install harp-proxy[mysql]       # aiomysql, with cryptography
 
-Without it, a ``storage.url`` for that database fails at startup with the extra to install.
+Without it, a PostgreSQL ``storage.url`` fails at startup with the extra to install.
 
 
 Configuration
@@ -103,11 +94,6 @@ The main configuration option you're interested in is ``storage.url``, which con
 **PostgreSQL example (asyncpg driver)**:
 
 .. literalinclude:: ./examples/postgres-asyncpg.yml
-    :language: yaml
-
-**MySQL/MariaDB example (aiomysql driver, unsupported since 0.13, removed in 0.14)**:
-
-.. literalinclude:: ./examples/mysql-aiomysql.yml
     :language: yaml
 
 **SQLite example (aiosqlite driver, development only)**:
@@ -231,7 +217,7 @@ is older than the code expects. The error names the database and the commands to
 
 SQLite files are not migrated: they are created from the models and never altered. A SQLite file written by
 0.11 lacks ``transactions.markers``, so it must be deleted (it is recreated on next start) or reset with
-``harp-proxy db:reset``. PostgreSQL (and the unsupported MySQL) need ``harp-proxy db:migrate up head``.
+``harp-proxy db:reset``. PostgreSQL needs ``harp-proxy db:migrate up head``.
 
 Migrations are implemented using `Alembic <https://alembic.sqlalchemy.org/>`_.
 

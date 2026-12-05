@@ -1,5 +1,4 @@
 import asyncio
-import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Union
@@ -60,9 +59,6 @@ async def get_scoped_database_url(database_url, test_id):
     admin_url = make_url(database_url)
     dialect = admin_url.get_dialect().name
 
-    if dialect == "mysql":
-        admin_url = admin_url.set(username="root")
-
     admin_engine = create_async_engine(admin_url.render_as_string(hide_password=False))
 
     if dialect == "sqlite":
@@ -71,7 +67,7 @@ async def get_scoped_database_url(database_url, test_id):
         finally:
             await admin_engine.dispose()
 
-    elif dialect in ("mysql", "postgresql"):
+    elif dialect == "postgresql":
         db_name = f"test_{test_id}"
         url = make_url(database_url).set(database=db_name)
 
@@ -79,8 +75,6 @@ async def get_scoped_database_url(database_url, test_id):
             await conn.execution_options(isolation_level="AUTOCOMMIT")
 
             await conn.execute(text(f"CREATE DATABASE {url.database}"))
-            if dialect == "mysql":
-                await conn.execute(text(f"GRANT ALL PRIVILEGES ON {url.database}.* TO '{url.username}'@'%'"))
 
         try:
             yield url.render_as_string(hide_password=False)
@@ -92,11 +86,6 @@ async def get_scoped_database_url(database_url, test_id):
 
     else:
         raise RuntimeError(f"Unsupported dialect «{admin_engine.dialect.name}»")
-
-
-def with_driver(url, dialect, driver):
-    """Sets the async driver on a testcontainers url, whatever sync driver (if any) the container version put there."""
-    return re.sub(rf"^{dialect}(\+\w+)?://", f"{dialect}+{driver}://", url)
 
 
 def create_database_container_for(dialect, image, driver):
@@ -120,11 +109,6 @@ def create_database_container_for(dialect, image, driver):
 
         with PostgresContainer(image) as container:
             yield container.get_connection_url().replace("postgresql+psycopg2://", f"{dialect}+{driver}://")
-    elif dialect == "mysql":
-        from testcontainers.mysql import MySqlContainer
-
-        with MySqlContainer(image) as container:
-            yield with_driver(container.get_connection_url(), dialect, driver)
     elif dialect == "mssql":
         from testcontainers.mssql import SqlServerContainer
 

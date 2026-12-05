@@ -8,8 +8,6 @@ from sqlalchemy import URL
 from harp.config import Configurable
 
 ALLOWED_SCHEMES = [
-    "mysql",
-    "mysql+aiomysql",
     "postgresql",
     "postgresql+asyncpg",
     "sqlite",
@@ -23,18 +21,16 @@ def _unwrap_sqlalchemy_urls(url):
     return url
 
 
-def _refuse_asyncmy(url):
-    if str(url).startswith("mysql+asyncmy:"):
-        raise ValueError("asyncmy is not supported anymore, use mysql+aiomysql:// instead")
+def _refuse_mysql(url):
+    if str(url).strip().lower().startswith(("mysql", "mariadb")):
+        raise ValueError("MySQL and MariaDB are not supported anymore, use PostgreSQL (postgresql://...) instead")
     return url
 
 
 def _fix_unasync_dsns(url: str | MultiHostUrl) -> MultiHostUrl:
     if isinstance(url, MultiHostUrl):
         url = str(url)
-    if url.startswith("mysql://"):
-        url = url.replace("mysql://", "mysql+aiomysql://")
-    elif url.startswith("postgresql://"):
+    if url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://")
     elif url.startswith("sqlite://"):
         url = url.replace("sqlite://", "sqlite+aiosqlite://")
@@ -43,7 +39,6 @@ def _fix_unasync_dsns(url: str | MultiHostUrl) -> MultiHostUrl:
 
 # Driver module and the extra that installs it, for the backends not in the base install.
 _DRIVER_EXTRAS = {
-    "mysql+aiomysql": ("aiomysql", "mysql"),
     "postgresql+asyncpg": ("asyncpg", "postgresql"),
 }
 
@@ -60,7 +55,7 @@ def _require_driver(url: MultiHostUrl) -> MultiHostUrl:
 DatabaseUrl = Annotated[
     MultiHostUrl,
     UrlConstraints(allowed_schemes=ALLOWED_SCHEMES),
-    BeforeValidator(_refuse_asyncmy),
+    BeforeValidator(_refuse_mysql),
     BeforeValidator(_unwrap_sqlalchemy_urls),
     AfterValidator(_fix_unasync_dsns),
     AfterValidator(_require_driver),

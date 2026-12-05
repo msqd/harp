@@ -41,10 +41,6 @@ TEST_DATABASES_SOURCES = {
         ],
         "drivers": ["asyncpg"],
     },
-    "mysql": {
-        "images": ["mysql:8-oracle", "mariadb:lts", *(["mariadb:latest"] if TEST_ALL_DATABASES else [])],
-        "drivers": ["aiomysql"],
-    },
     # disabled, does not install cleanly on osx+arm
     # see https://github.com/pymssql/pymssql/issues/769
     # supporting microsoft shit is not a priority unless someone wants to sponsor it
@@ -83,7 +79,7 @@ def parametrize_with_database_urls(*databases):
     def test_all_databases(database_url):
         ... # will receive all supported databases urls, while a matching container runs
 
-    @parametrize_with_database_urls("postgresql", "mysql")
+    @parametrize_with_database_urls("postgresql", "sqlite")
     def test_all_databases(database_url):
         ... # will receive supported databases urls matching parameters, while a matching container runs
     """
