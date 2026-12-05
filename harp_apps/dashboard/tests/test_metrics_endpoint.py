@@ -38,8 +38,8 @@ async def test_dashboard_port_serves_metrics():
     body = response.body.decode()
     assert response.status == 200
     assert response.headers["content-type"].startswith("text/plain")
-    assert "async_worker_queue_backlog" in body
-    assert "dropped" in body
+    assert "harp_async_worker_queue_backlog" in body
+    assert "harp_dropped" in body
 
 
 async def test_dashboard_metrics_follow_dashboard_auth():
@@ -81,7 +81,7 @@ async def test_metrics_port_serves_metrics_on_its_own_port():
     assert 9100 in resolver.ports
     response = await resolver.resolve_by_port(9100)(metrics_request())
     assert response.status == 200
-    assert "async_worker_queue_backlog" in response.body.decode()
+    assert "harp_async_worker_queue_backlog" in response.body.decode()
 
 
 async def test_dropped_series_exist_before_any_drop():
@@ -90,4 +90,4 @@ async def test_dropped_series_exist_before_any_drop():
 
     body = response.body.decode()
     for kind in ("transactions", "messages", "headers", "bodies"):
-        assert f'dropped_total{{kind="{kind}"}}' in body
+        assert f'harp_dropped_total{{kind="{kind}"}}' in body
