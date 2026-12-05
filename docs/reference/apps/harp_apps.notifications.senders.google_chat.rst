@@ -1,5 +1,9 @@
-harp_apps.notifications.senders.google_chat
-===========================================
+.google_chat
+============
+
+.. rst-class:: module-path
+
+``harp_apps.notifications.senders.google_chat``
 
 .. automodule:: harp_apps.notifications.senders.google_chat
     :members:
@@ -7,3 +11,4 @@ harp_apps.notifications.senders.google_chat
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.notifications.senders.google_chat
+        :parts: 1

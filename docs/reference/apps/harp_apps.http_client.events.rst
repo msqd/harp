@@ -1,5 +1,9 @@
-harp_apps.http_client.events
-============================
+.events
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.http_client.events``
 
 .. automodule:: harp_apps.http_client.events
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_client.events
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_client.events
+        :parts: 1

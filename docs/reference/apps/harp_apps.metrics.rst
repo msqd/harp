@@ -1,5 +1,9 @@
-harp_apps.metrics
-=================
+.metrics
+========
+
+.. rst-class:: module-path
+
+``harp_apps.metrics``
 
 .. automodule:: harp_apps.metrics
     :members:
@@ -7,6 +11,7 @@ harp_apps.metrics
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.metrics
+        :parts: 1
 
 Submodules
 ----------
@@ -14,6 +19,6 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.metrics.constants
-    harp_apps.metrics.decorators
-    harp_apps.metrics.settings
+    .constants <harp_apps.metrics.constants>
+    .decorators <harp_apps.metrics.decorators>
+    .settings <harp_apps.metrics.settings>

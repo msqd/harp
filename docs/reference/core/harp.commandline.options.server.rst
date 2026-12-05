@@ -1,5 +1,9 @@
-harp.commandline.options.server
-===============================
+.server
+=======
+
+.. rst-class:: module-path
+
+``harp.commandline.options.server``
 
 .. automodule:: harp.commandline.options.server
     :members:
@@ -7,3 +11,4 @@ harp.commandline.options.server
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.options.server
+        :parts: 1

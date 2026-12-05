@@ -1,5 +1,9 @@
-harp.asgi.events
-================
+.events
+=======
+
+.. rst-class:: module-path
+
+``harp.asgi.events``
 
 .. automodule:: harp.asgi.events
     :members:
@@ -7,3 +11,4 @@ harp.asgi.events
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.events
+        :parts: 1

@@ -1,5 +1,9 @@
-harp_apps.rules.commandline.utils.dump
-======================================
+.dump
+=====
+
+.. rst-class:: module-path
+
+``harp_apps.rules.commandline.utils.dump``
 
 .. automodule:: harp_apps.rules.commandline.utils.dump
     :members:
@@ -7,3 +11,4 @@ harp_apps.rules.commandline.utils.dump
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.rules.commandline.utils.dump
+        :parts: 1

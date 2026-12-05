@@ -1,5 +1,9 @@
-harp_apps.proxy.settings.endpoint
-=================================
+.endpoint
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.settings.endpoint``
 
 .. automodule:: harp_apps.proxy.settings.endpoint
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.settings.endpoint
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.settings.endpoint
+        :parts: 1

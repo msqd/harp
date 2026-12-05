@@ -1,5 +1,9 @@
-harp_apps.storage.settings.redis
-================================
+.redis
+======
+
+.. rst-class:: module-path
+
+``harp_apps.storage.settings.redis``
 
 .. automodule:: harp_apps.storage.settings.redis
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.settings.redis
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.settings.redis
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.controllers.default
-========================
+.default
+========
+
+.. rst-class:: module-path
+
+``harp.controllers.default``
 
 .. automodule:: harp.controllers.default
     :members:
@@ -7,3 +11,4 @@ harp.controllers.default
     :show-inheritance:
 
     .. inheritance-diagram:: harp.controllers.default
+        :parts: 1

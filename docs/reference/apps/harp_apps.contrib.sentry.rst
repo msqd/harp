@@ -1,5 +1,9 @@
-Sentry (harp_apps.contrib.sentry)
-=================================
+.sentry
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.contrib.sentry`` – Sentry
 
 .. automodule:: harp_apps.contrib.sentry
     :members:
@@ -7,6 +11,7 @@ Sentry (harp_apps.contrib.sentry)
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.contrib.sentry
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.contrib.sentry.settings
+    .settings <harp_apps.contrib.sentry.settings>

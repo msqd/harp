@@ -1,0 +1,1 @@
+Release guide: the version line is protected by the "Protected branches" ruleset, checked with `gh api repos/msqd/harp/rules/branches/X.Y`, not by classic branch protection; it also says the tag push bypasses the tag-creation ruleset (expected message) and where the PyPI deployment is approved.

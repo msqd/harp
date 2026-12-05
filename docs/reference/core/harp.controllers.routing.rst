@@ -1,5 +1,9 @@
-harp.controllers.routing
-========================
+.routing
+========
+
+.. rst-class:: module-path
+
+``harp.controllers.routing``
 
 .. automodule:: harp.controllers.routing
     :members:
@@ -7,3 +11,4 @@ harp.controllers.routing
     :show-inheritance:
 
     .. inheritance-diagram:: harp.controllers.routing
+        :parts: 1

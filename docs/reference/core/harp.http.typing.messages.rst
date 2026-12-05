@@ -1,5 +1,9 @@
-harp.http.typing.messages
-=========================
+.messages
+=========
+
+.. rst-class:: module-path
+
+``harp.http.typing.messages``
 
 .. automodule:: harp.http.typing.messages
     :members:
@@ -7,3 +11,4 @@ harp.http.typing.messages
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.typing.messages
+        :parts: 1

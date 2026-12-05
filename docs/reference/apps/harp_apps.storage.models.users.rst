@@ -1,5 +1,9 @@
-harp_apps.storage.models.users
-==============================
+.users
+======
+
+.. rst-class:: module-path
+
+``harp_apps.storage.models.users``
 
 .. automodule:: harp_apps.storage.models.users
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.models.users
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.models.users
+        :parts: 1

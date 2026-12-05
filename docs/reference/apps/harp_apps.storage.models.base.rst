@@ -1,5 +1,9 @@
-harp_apps.storage.models.base
-=============================
+.base
+=====
+
+.. rst-class:: module-path
+
+``harp_apps.storage.models.base``
 
 .. automodule:: harp_apps.storage.models.base
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.models.base
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.models.base
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.views.strings
-==================
+.strings
+========
+
+.. rst-class:: module-path
+
+``harp.views.strings``
 
 .. automodule:: harp.views.strings
     :members:
@@ -7,3 +11,4 @@ harp.views.strings
     :show-inheritance:
 
     .. inheritance-diagram:: harp.views.strings
+        :parts: 1

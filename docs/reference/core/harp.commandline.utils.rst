@@ -1,5 +1,9 @@
-harp.commandline.utils
-======================
+.utils
+======
+
+.. rst-class:: module-path
+
+``harp.commandline.utils``
 
 .. automodule:: harp.commandline.utils
     :members:
@@ -7,6 +11,7 @@ harp.commandline.utils
     :show-inheritance:
 
     .. inheritance-diagram:: harp.commandline.utils
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.commandline.utils.manager
+    .manager <harp.commandline.utils.manager>

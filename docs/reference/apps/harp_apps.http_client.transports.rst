@@ -1,5 +1,9 @@
-harp_apps.http_client.transports
-================================
+.transports
+===========
+
+.. rst-class:: module-path
+
+``harp_apps.http_client.transports``
 
 .. automodule:: harp_apps.http_client.transports
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_client.transports
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_client.transports
+        :parts: 1

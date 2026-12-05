@@ -1,5 +1,9 @@
-harp.utils.console
-==================
+.console
+========
+
+.. rst-class:: module-path
+
+``harp.utils.console``
 
 .. automodule:: harp.utils.console
     :members:
@@ -7,3 +11,4 @@ harp.utils.console
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.console
+        :parts: 1

@@ -1,5 +1,9 @@
-harp_apps.metrics.decorators
-============================
+.decorators
+===========
+
+.. rst-class:: module-path
+
+``harp_apps.metrics.decorators``
 
 .. automodule:: harp_apps.metrics.decorators
     :members:
@@ -7,3 +11,4 @@ harp_apps.metrics.decorators
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.metrics.decorators
+        :parts: 1

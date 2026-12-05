@@ -1,5 +1,9 @@
-harp.asgi.bridge.responses
-==========================
+.responses
+==========
+
+.. rst-class:: module-path
+
+``harp.asgi.bridge.responses``
 
 .. automodule:: harp.asgi.bridge.responses
     :members:
@@ -7,3 +11,4 @@ harp.asgi.bridge.responses
     :show-inheritance:
 
     .. inheritance-diagram:: harp.asgi.bridge.responses
+        :parts: 1

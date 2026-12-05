@@ -1,5 +1,9 @@
-harp_apps.dashboard.utils.dates
-===============================
+.dates
+======
+
+.. rst-class:: module-path
+
+``harp_apps.dashboard.utils.dates``
 
 .. automodule:: harp_apps.dashboard.utils.dates
     :members:
@@ -7,3 +11,4 @@ harp_apps.dashboard.utils.dates
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.dashboard.utils.dates
+        :parts: 1

@@ -1,5 +1,9 @@
-harp.config.configurables.stateful
-==================================
+.stateful
+=========
+
+.. rst-class:: module-path
+
+``harp.config.configurables.stateful``
 
 .. automodule:: harp.config.configurables.stateful
     :members:
@@ -7,3 +11,4 @@ harp.config.configurables.stateful
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.configurables.stateful
+        :parts: 1

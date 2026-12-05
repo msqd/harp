@@ -1,5 +1,9 @@
-harp_apps.storage.settings.database
-===================================
+.database
+=========
+
+.. rst-class:: module-path
+
+``harp_apps.storage.settings.database``
 
 .. automodule:: harp_apps.storage.settings.database
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.settings.database
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.settings.database
+        :parts: 1

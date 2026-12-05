@@ -1,5 +1,9 @@
-Settings (harp.settings)
-========================
+.settings
+=========
+
+.. rst-class:: module-path
+
+``harp.settings`` – Settings
 
 .. automodule:: harp.settings
     :members:
@@ -7,3 +11,4 @@ Settings (harp.settings)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.settings
+        :parts: 1

@@ -1,5 +1,9 @@
-HTTP (harp.http)
-================
+.http
+=====
+
+.. rst-class:: module-path
+
+``harp.http`` – HTTP
 
 .. automodule:: harp.http
     :members:
@@ -7,6 +11,7 @@ HTTP (harp.http)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http
+        :parts: 1
 
 Submodules
 ----------
@@ -14,11 +19,11 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.http.bridges
-    harp.http.decompression
-    harp.http.errors
-    harp.http.requests
-    harp.http.responses
-    harp.http.serializers
-    harp.http.typing
-    harp.http.utils
+    .bridges <harp.http.bridges>
+    .decompression <harp.http.decompression>
+    .errors <harp.http.errors>
+    .requests <harp.http.requests>
+    .responses <harp.http.responses>
+    .serializers <harp.http.serializers>
+    .typing <harp.http.typing>
+    .utils <harp.http.utils>

@@ -1,5 +1,9 @@
-harp_apps.proxy.settings.liveness.naive
-=======================================
+.naive
+======
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.settings.liveness.naive``
 
 .. automodule:: harp_apps.proxy.settings.liveness.naive
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.settings.liveness.naive
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.settings.liveness.naive
+        :parts: 1

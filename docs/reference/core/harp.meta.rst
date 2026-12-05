@@ -1,5 +1,9 @@
-Meta (harp.meta)
-================
+.meta
+=====
+
+.. rst-class:: module-path
+
+``harp.meta`` – Meta
 
 .. automodule:: harp.meta
     :members:
@@ -7,3 +11,4 @@ Meta (harp.meta)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.meta
+        :parts: 1

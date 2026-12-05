@@ -1,5 +1,9 @@
-harp.controllers.typing
-=======================
+.typing
+=======
+
+.. rst-class:: module-path
+
+``harp.controllers.typing``
 
 .. automodule:: harp.controllers.typing
     :members:
@@ -7,3 +11,4 @@ harp.controllers.typing
     :show-inheritance:
 
     .. inheritance-diagram:: harp.controllers.typing
+        :parts: 1

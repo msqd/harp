@@ -1,5 +1,9 @@
-harp.http.utils.methods
-=======================
+.methods
+========
+
+.. rst-class:: module-path
+
+``harp.http.utils.methods``
 
 .. automodule:: harp.http.utils.methods
     :members:
@@ -7,3 +11,4 @@ harp.http.utils.methods
     :show-inheritance:
 
     .. inheritance-diagram:: harp.http.utils.methods
+        :parts: 1

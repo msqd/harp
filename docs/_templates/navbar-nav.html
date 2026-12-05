@@ -1,0 +1,57 @@
+{# Header navigation, written by hand: pydata builds it from the root toctree and cuts it at an arbitrary count.
+   The root toctree in index.rst stays, it drives the sidebar and prev/next.
+   A page is in an entry when it is the entry itself or lives under the entry's folder (core/index -> core/*);
+   the API pages under reference/ belong to Reference. #}
+{%- macro in_entry(doc) -%}
+  {%- if not doc.startswith('http') and (pagename == doc or (doc.endswith('/index') and pagename.startswith(doc[:-5])) or (doc == 'core/index' and pagename.startswith('reference/core/')) or (doc == 'apps/index' and pagename.startswith('reference/apps/'))) -%}1{%- endif -%}
+{%- endmacro -%}
+
+{%- macro item(label, doc, extra_class='') -%}
+  {%- set external = doc.startswith('http') -%}
+  <li>
+    <a class="nav-link {{ extra_class }} {{ 'nav-external' if external else 'nav-internal' }}{{ ' current active' if in_entry(doc) }}" href="{{ doc if external else pathto(doc) }}"{{ ' target="_blank" rel="noopener"' if external }}{{ ' aria-current="page"' if pagename == doc }}>{{ label }}</a>
+  </li>
+{%- endmacro -%}
+
+{#- The toggle shows the label of the entry holding the current page, else the generic label; a generic menu (Misc) keeps its label. -#}
+{%- macro dropdown(label, entries, generic=false) -%}
+  {%- set ns = namespace(current=false, label=label) -%}
+  {%- for entry_label, doc in entries %}{% if in_entry(doc) %}{% set ns.current = true %}{% if not generic %}{% set ns.label = entry_label %}{% endif %}{% endif %}{% endfor -%}
+  <li class="nav-item dropdown{{ ' current active' if ns.current }}">
+    <button class="btn dropdown-toggle nav-link" type="button" data-bs-toggle="dropdown" aria-expanded="false">{{ ns.label }}</button>
+    <ul class="dropdown-menu">
+      {%- for entry_label, doc in entries %}
+      {{ item(entry_label, doc, 'dropdown-item') }}
+      {%- endfor %}
+    </ul>
+  </li>
+{%- endmacro -%}
+
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    <li class="nav-item {{ 'current active' if in_entry('start/index') }}">
+      <a class="nav-link nav-internal" href="{{ pathto('start/index') }}">Getting Started</a>
+    </li>
+    {{ dropdown("Guides", [
+      ("Features Guide", "features/index"),
+      ("User's Guide", "user/index"),
+      ("Operator's Guide", "operate/index"),
+      ("Developer's Guide", "develop/index"),
+    ]) }}
+    {{ dropdown("Reference", [
+      ("Core Reference", "core/index"),
+      ("Applications Reference", "apps/index"),
+      ("Configuration Reference", "config/index"),
+      ("Command Line Reference", "commandline/index"),
+    ]) }}
+    {{ dropdown("Contributing", [
+      ("Contributor's Guide", "contribute/index"),
+      ("Issues", "https://github.com/msqd/harp/issues"),
+      ("Repository", "https://github.com/msqd/harp"),
+    ]) }}
+    {{ dropdown("Misc", generic=true, entries=[
+      ("Changelogs", "changelogs/index"),
+      ("FAQ", "faq"),
+    ]) }}
+  </ul>
+</nav>

@@ -1,5 +1,9 @@
-harp_apps.proxy.events
-======================
+.events
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.events``
 
 .. automodule:: harp_apps.proxy.events
     :members:
@@ -7,3 +11,4 @@ harp_apps.proxy.events
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.events
+        :parts: 1

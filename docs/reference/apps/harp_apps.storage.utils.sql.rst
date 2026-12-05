@@ -1,5 +1,9 @@
-harp_apps.storage.utils.sql
-===========================
+.sql
+====
+
+.. rst-class:: module-path
+
+``harp_apps.storage.utils.sql``
 
 .. automodule:: harp_apps.storage.utils.sql
     :members:
@@ -7,3 +11,4 @@ harp_apps.storage.utils.sql
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.storage.utils.sql
+        :parts: 1

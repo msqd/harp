@@ -1,5 +1,9 @@
-harp.utils.json
-===============
+.json
+=====
+
+.. rst-class:: module-path
+
+``harp.utils.json``
 
 .. automodule:: harp.utils.json
     :members:
@@ -7,3 +11,4 @@ harp.utils.json
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.json
+        :parts: 1

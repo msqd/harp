@@ -1,5 +1,9 @@
-Models (harp.models)
-====================
+.models
+=======
+
+.. rst-class:: module-path
+
+``harp.models`` – Models
 
 .. automodule:: harp.models
     :members:
@@ -7,6 +11,7 @@ Models (harp.models)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.models
+        :parts: 1
 
 Submodules
 ----------
@@ -14,8 +19,8 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.models.base
-    harp.models.blobs
-    harp.models.messages
-    harp.models.redaction
-    harp.models.transactions
+    .base <harp.models.base>
+    .blobs <harp.models.blobs>
+    .messages <harp.models.messages>
+    .redaction <harp.models.redaction>
+    .transactions <harp.models.transactions>

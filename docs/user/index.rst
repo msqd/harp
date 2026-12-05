@@ -9,5 +9,5 @@ This guide intends to help **dashboard users** to understand the **user interfac
 
     +------------------------------------+-----------------------------------------------------------------------------+
     | .. figure:: user-guide.jpg         | .. include:: _toc.rst                                                       |
-    |    :alt: HARP Proxy User's Guide   |                                                                             |
+    |    :alt: HARP User's Guide         |                                                                             |
     +------------------------------------+-----------------------------------------------------------------------------+

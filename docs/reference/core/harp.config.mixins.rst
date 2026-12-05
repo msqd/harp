@@ -1,5 +1,9 @@
-harp.config.mixins
-==================
+.mixins
+=======
+
+.. rst-class:: module-path
+
+``harp.config.mixins``
 
 .. automodule:: harp.config.mixins
     :members:
@@ -7,3 +11,4 @@ harp.config.mixins
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config.mixins
+        :parts: 1

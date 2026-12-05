@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "harp-proxy"
-version = "0.13.0.dev0"
+version = "0.14.0.dev0"
 description = "HARP is an API Runtime Proxy, a toolkit to enhance the speed, reliability and observability of external APIs."
 authors = [{ name = "Romain Dorgueil", email = "romain@makersquad.fr" }]
 requires-python = ">=3.13,<3.14"
@@ -48,7 +48,6 @@ dependencies = [
     # environment also depends on, and a cap on it propagates to co-installed
     # packages. We use two frozen names from it (Version, InvalidVersion).
     "packaging>=23.2",
-    "passlib>=1.7,<2",
     # Imported directly (harp_apps.metrics, harp.commandline.server).
     "prometheus-client>=0.20,<1",
     # Capped below 2.13, the last series validated: 2.14.1 breaks model_dump in our serializers (PydanticSerializationError, "index_key").
@@ -66,6 +65,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+argon2 = ["argon2-cffi>=23.1,<26"]
+# Unsupported since 0.13, removed in 0.14.
 mysql = [
     "aiomysql>=0.2,<0.4",
     "cryptography>=50.0,<51",
@@ -90,9 +91,8 @@ dev = [
     "colorama>=0.4,<0.5",
     "cookiecutter>=2.6,<2.7",
     "freezegun>=1.5.5,<2",
-    "furo>=2023.9.10,<2026.0.0",
     "hatchling==1.27.0",
-    "harp-proxy[mysql,postgresql,sentry]",
+    "harp-proxy[argon2,mysql,postgresql,sentry]",
     "honcho>=2.0,<2.1",
     "jscc>=0.3.0,<0.4",
     "jsonpointer>=3.0.0,<4",
@@ -111,7 +111,7 @@ dev = [
     "sphinx-autobuild>=2025.8.25,<2026.0.0",
     "sphinx-click>=6.0.0,<7",
     "sphinx-copybutton>=0.5.2,<0.6",
-    "sphinx-design>=0.6.0,<0.7",
+    "sphinx-design>=0.8.0,<0.9",
     "sphinx-docsearch>=0.0.7,<0.3.2",
     "sphinx-sitemap>=2.6.0,<3",
     "sphinx-tags>=0.4,<0.5",
@@ -120,6 +120,7 @@ dev = [
     "testcontainers[postgres]>=4.7,<4.14",
     "towncrier>=26.9.0",
     "watchfiles>=1.1,<1.3",
+    "makersquad-sphinx-theme==3.9.0",
 ]
 
 [tool.uv]
@@ -127,7 +128,7 @@ default-groups = ["dev"]
 # Keep in sync with the cooldown in .github/dependabot.yml
 exclude-newer = "3 days"
 # GHSA-cx6f-vjhg-g3cc: 21.14.9 to 21.14.12 are vulnerable, 21.14.13 is the fix. Drop once it is 3 days old.
-exclude-newer-package = { virtualenv = false }
+exclude-newer-package = { virtualenv = false, makersquad-sphinx-theme = false }
 # First uv that reads a relative exclude-newer is 0.9.17 (bisected with `uv lock --check`).
 # Older uv cannot even parse this table, so this line documents the floor more than it enforces it.
 required-version = ">=0.9.17"

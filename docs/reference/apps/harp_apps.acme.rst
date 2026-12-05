@@ -1,5 +1,9 @@
-harp_apps.acme
-==============
+.acme
+=====
+
+.. rst-class:: module-path
+
+``harp_apps.acme``
 
 .. automodule:: harp_apps.acme
     :members:
@@ -7,6 +11,7 @@ harp_apps.acme
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.acme
+        :parts: 1
 
 Submodules
 ----------
@@ -14,4 +19,4 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.acme.settings
+    .settings <harp_apps.acme.settings>

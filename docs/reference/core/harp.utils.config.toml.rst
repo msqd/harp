@@ -1,5 +1,9 @@
-harp.utils.config.toml
-======================
+.toml
+=====
+
+.. rst-class:: module-path
+
+``harp.utils.config.toml``
 
 .. automodule:: harp.utils.config.toml
     :members:
@@ -7,3 +11,4 @@ harp.utils.config.toml
     :show-inheritance:
 
     .. inheritance-diagram:: harp.utils.config.toml
+        :parts: 1

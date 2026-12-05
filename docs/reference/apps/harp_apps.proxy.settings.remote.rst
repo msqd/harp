@@ -1,5 +1,9 @@
-harp_apps.proxy.settings.remote
-===============================
+.remote
+=======
+
+.. rst-class:: module-path
+
+``harp_apps.proxy.settings.remote``
 
 .. automodule:: harp_apps.proxy.settings.remote
     :members:
@@ -7,6 +11,7 @@ harp_apps.proxy.settings.remote
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.proxy.settings.remote
+        :parts: 1
 
 Submodules
 ----------
@@ -14,5 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp_apps.proxy.settings.remote.endpoint
-    harp_apps.proxy.settings.remote.probe
+    .endpoint <harp_apps.proxy.settings.remote.endpoint>
+    .probe <harp_apps.proxy.settings.remote.probe>

@@ -1,5 +1,9 @@
-Config (harp.config)
-====================
+.config
+=======
+
+.. rst-class:: module-path
+
+``harp.config`` – Config
 
 .. automodule:: harp.config
     :members:
@@ -7,6 +11,7 @@ Config (harp.config)
     :show-inheritance:
 
     .. inheritance-diagram:: harp.config
+        :parts: 1
 
 Submodules
 ----------
@@ -14,15 +19,15 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
-    harp.config.adapters
-    harp.config.applications
-    harp.config.builders
-    harp.config.configurables
-    harp.config.defaults
-    harp.config.development_only
-    harp.config.events
-    harp.config.example
-    harp.config.examples
-    harp.config.mixins
-    harp.config.secrets
-    harp.config.utils
+    .adapters <harp.config.adapters>
+    .applications <harp.config.applications>
+    .builders <harp.config.builders>
+    .configurables <harp.config.configurables>
+    .defaults <harp.config.defaults>
+    .development_only <harp.config.development_only>
+    .events <harp.config.events>
+    .example <harp.config.example>
+    .examples <harp.config.examples>
+    .mixins <harp.config.mixins>
+    .secrets <harp.config.secrets>
+    .utils <harp.config.utils>

@@ -1,5 +1,9 @@
-harp_apps.http_client.cookies
-=============================
+.cookies
+========
+
+.. rst-class:: module-path
+
+``harp_apps.http_client.cookies``
 
 .. automodule:: harp_apps.http_client.cookies
     :members:
@@ -7,3 +11,4 @@ harp_apps.http_client.cookies
     :show-inheritance:
 
     .. inheritance-diagram:: harp_apps.http_client.cookies
+        :parts: 1
