@@ -7,6 +7,7 @@ from multidict import MultiDict
 
 from harp.http import HttpRequest
 from harp.utils.testing.communicators import ASGICommunicator
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.transactions import TransactionsController
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
@@ -137,3 +138,76 @@ class TestTransactionsControllerThroughASGI(
             "status": {"current": None, "values": ANY},
             "tpdex": {"current": {"min": ANY, "max": ANY}, "values": ANY},
         }
+
+
+class TestTransactionsListFiltersThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """Every list filter, asked of ``GET /api/transactions`` alone (no ``/filters`` call before)."""
+
+    async def endpoints_of(self, client: ASGICommunicator, query: str):
+        response = await client.http_get("/api/transactions/" + query)
+        assert response["status"] == 200
+        body = orjson.loads(response["body"])
+        assert body["total"] == len(body["items"])
+        return sorted(item["endpoint"] for item in body["items"])
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_before_sidebar_loaded(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await self.create_transaction(controller.storage, endpoint="bar")
+
+        assert await self.endpoints_of(client, "?endpoint=foo") == ["foo"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_created_after_sidebar_loaded(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+        await client.http_get("/api/transactions/filters")
+        await self.create_transaction(controller.storage, endpoint="fresh")
+
+        assert await self.endpoints_of(client, "?endpoint=fresh") == ["fresh"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_unknown_endpoint_lists_nothing(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="foo")
+
+        assert await self.endpoints_of(client, "?endpoint=nope") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_method(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="get", extras={"method": "GET"})
+        await self.create_transaction(controller.storage, endpoint="post", extras={"method": "POST"})
+
+        assert await self.endpoints_of(client, "?method=POST") == ["post"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_status(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="ok", extras={"status_class": "2xx"})
+        await self.create_transaction(controller.storage, endpoint="ko", extras={"status_class": "5xx"})
+
+        assert await self.endpoints_of(client, "?status=5xx") == ["ko"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_flag(self, controller, client):
+        starred = await self.create_transaction(controller.storage, endpoint="starred")
+        await self.create_transaction(controller.storage, endpoint="plain")
+        await controller.storage.set_user_flag(transaction_id=starred.id, username="anonymous", flag=1, value=True)
+
+        assert await self.endpoints_of(client, "?flag=favorite") == ["starred"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_tpdex(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="slow", tpdex=10)
+        await self.create_transaction(controller.storage, endpoint="fast", tpdex=90)
+
+        assert await self.endpoints_of(client, "?tpdexmin=50") == ["fast"]
+        assert await self.endpoints_of(client, "?tpdexmax=50") == ["slow"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="needle")
+        await self.create_transaction(controller.storage, endpoint="hay")
+
+        assert await self.endpoints_of(client, "?search=needle") == ["needle"]

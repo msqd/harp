@@ -11,12 +11,14 @@ from harp_apps.storage.models.flags import FLAGS_BY_NAME
 from harp_apps.storage.types import IStorage
 
 from ..filters import (
+    AbstractMinMaxFacet,
     TransactionEndpointFacet,
     TransactionFlagFacet,
     TransactionMethodFacet,
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
+from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
 
 
 @RouterPrefix("/api/transactions")
@@ -26,7 +28,7 @@ class TransactionsController(RoutingController):
         self.facets = {
             facet.name: facet
             for facet in (
-                TransactionEndpointFacet(storage=self.storage),
+                TransactionEndpointFacet(),
                 TransactionMethodFacet(),
                 TransactionStatusFacet(),
                 TransactionFlagFacet(),
@@ -34,15 +36,21 @@ class TransactionsController(RoutingController):
             )
         }
 
+        self.endpoint_counts = EndpointCounts(storage=self.storage)
+
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
-        await self.facets["endpoint"].refresh()
+        await self.endpoint_counts.refresh()
 
-        return json(
-            {name: facet.filter_from_query(request.query) for name, facet in self.facets.items()},
-        )
+        return json({name: self._sidebar_filter(facet, request.query) for name, facet in self.facets.items()})
+
+    def _sidebar_filter(self, facet, query):
+        if isinstance(facet, AbstractMinMaxFacet):
+            return min_max_filter(facet, query)
+        meta = self.endpoint_counts.meta if facet.name == "endpoint" else None
+        return choices_filter(facet, query, meta=meta)
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
@@ -54,7 +62,7 @@ class TransactionsController(RoutingController):
 
         results = await self.storage.get_transaction_list(
             with_messages=True,
-            filters={name: facet.get_filter_from_query(request.query) for name, facet in self.facets.items()},
+            filters={name: facet.parse(request.query) for name, facet in self.facets.items()},
             page=page,
             cursor=cursor,
             username=request.extensions.get("user") or "anonymous",

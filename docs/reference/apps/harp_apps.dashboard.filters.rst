@@ -20,6 +20,7 @@ Submodules
     :maxdepth: 1
 
     .base <harp_apps.dashboard.filters.base>
+    .sidebar <harp_apps.dashboard.filters.sidebar>
     .transaction_endpoint <harp_apps.dashboard.filters.transaction_endpoint>
     .transaction_flag <harp_apps.dashboard.filters.transaction_flag>
     .transaction_method <harp_apps.dashboard.filters.transaction_method>

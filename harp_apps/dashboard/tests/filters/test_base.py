@@ -1,45 +1,39 @@
 from multidict import MultiDict
 
-from harp_apps.dashboard.filters.base import AbstractMinMaxFacet, NonExhaustiveFacet
+from harp_apps.dashboard.filters import (
+    TransactionEndpointFacet,
+    TransactionFlagFacet,
+    TransactionMethodFacet,
+    TransactionStatusFacet,
+    TransactionTpdexFacet,
+)
+from harp_apps.dashboard.filters.base import NonExhaustiveFacet
 
 
 def test_non_exhaustive_facet():
-    facet = NonExhaustiveFacet()
-    assert "NULL" in facet.choices
+    assert "NULL" in NonExhaustiveFacet().choices
 
 
-class TestAbstractMinMaxFacet:
-    facet = AbstractMinMaxFacet()
+class TestParse:
+    def test_endpoint_keeps_any_requested_value(self):
+        query = MultiDict([("endpoint", "foo,bar"), ("endpoint", "baz")])
+        assert sorted(TransactionEndpointFacet().parse(query)) == ["bar", "baz", "foo"]
 
-    def test_values(self):
-        self.facet.meta = {"min": 10, "max": 90}
-        assert self.facet.values == {"min": 10, "max": 90}
+    def test_endpoint_absent(self):
+        assert TransactionEndpointFacet().parse(MultiDict()) is None
 
-    def test_filter(self):
-        result = self.facet.filter(10, 90)
-        assert result == {"values": ["min", "max"], "current": {"min": 10, "max": 90}}
+    def test_method_drops_unknown_values(self):
+        assert TransactionMethodFacet().parse(MultiDict({"method": "GET,NOPE"})) == ["GET"]
 
-    def test_filter_from_query(self):
-        self.facet.name = "test"
-        query = MultiDict({"testmin": "10", "testmax": "90"})
-        result = self.facet.filter_from_query(query)
-        assert result == {
-            "values": ["min", "max"],
-            "current": {"min": 10.0, "max": 90.0},
-        }
+    def test_status_with_only_unknown_values(self):
+        assert TransactionStatusFacet().parse(MultiDict({"status": "nope"})) is None
 
-    def test_get_filter(self):
-        result = self.facet.get_filter(10, 90)
-        assert result == {"min": 10, "max": 90}
+    def test_flag(self):
+        assert TransactionFlagFacet().parse(MultiDict({"flag": "NULL"})) == ["NULL"]
 
-    def test_get_filter_from_query(self):
-        self.facet.name = "test"
-        query = MultiDict({"testmin": "10", "testmax": "90"})
-        result = self.facet.get_filter_from_query(query)
-        assert result == {"min": 10.0, "max": 90.0}
+    def test_tpdex(self):
+        query = MultiDict({"tpdexmin": "10", "tpdexmax": "90"})
+        assert TransactionTpdexFacet().parse(query) == {"min": 10.0, "max": 90.0}
 
-    def test_min_max_from_query(self):
-        self.facet.name = "test"
-        query = MultiDict({"testmin": "10", "testmax": "90"})
-        result = self.facet._min_max_from_query(query)
-        assert result == (10.0, 90.0)
+    def test_tpdex_absent(self):
+        assert TransactionTpdexFacet().parse(MultiDict()) == {"min": None, "max": None}
