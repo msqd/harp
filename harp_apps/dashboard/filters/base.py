@@ -3,6 +3,14 @@ from multidict import MultiDictProxy
 from harp_apps.dashboard.filters.utils import flatten_facet_value, str_to_float_or_none
 
 
+MAX_FACET_VALUES = 100
+"""Most values a choices facet accepts in one request: beyond, storage engines refuse the query."""
+
+
+class TooManyFacetValues(ValueError):
+    """The request asks a facet for more values than :data:`MAX_FACET_VALUES`."""
+
+
 class AbstractFacet:
     """
     A way to filter the transaction list. A facet only reads the request: ``parse(query)`` gives what storage filters
@@ -21,8 +29,14 @@ class AbstractChoicesFacet(AbstractFacet):
 
     exhaustive = True
 
+    def _requested(self, query: MultiDictProxy):
+        """Requested values, comma split, without NUL bytes (PostgreSQL refuses them in text)."""
+        return [value.replace("\x00", "") for value in flatten_facet_value(query.getall(self.name, []))]
+
     def parse(self, query: MultiDictProxy):
-        requested = flatten_facet_value(query.getall(self.name, []))
+        requested = list(dict.fromkeys(value for value in self._requested(query) if value))
+        if len(requested) > MAX_FACET_VALUES:
+            raise TooManyFacetValues(f"Too many values for the {self.name} filter (at most {MAX_FACET_VALUES})")
         if self.choices is not None:
             requested = [value for value in requested if value in self.choices]
         return requested or None

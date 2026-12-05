@@ -26,4 +26,4 @@ def test_non_exhaustive_choices_filter_names_its_fallback():
 def test_min_max_filter():
     payload = min_max_filter(TransactionTpdexFacet(), MultiDict({"tpdexmin": "10"}))
 
-    assert payload == {"values": {"min": None, "max": None}, "current": {"min": 10.0, "max": None}}
+    assert payload == {"values": ["min", "max"], "current": {"min": 10.0, "max": None}}

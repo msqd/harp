@@ -18,6 +18,7 @@ from ..filters import (
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
+from ..filters.base import TooManyFacetValues
 from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
 
 
@@ -44,7 +45,10 @@ class TransactionsController(RoutingController):
     async def filters(self, request: HttpRequest):
         await self.endpoint_counts.refresh()
 
-        return json({name: self._sidebar_filter(facet, request.query) for name, facet in self.facets.items()})
+        try:
+            return json({name: self._sidebar_filter(facet, request.query) for name, facet in self.facets.items()})
+        except TooManyFacetValues as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
 
     def _sidebar_filter(self, facet, query):
         if isinstance(facet, AbstractMinMaxFacet):
@@ -60,9 +64,14 @@ class TransactionsController(RoutingController):
 
         cursor = str(request.query.get("cursor", ""))
 
+        try:
+            filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
+        except TooManyFacetValues as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
+
         results = await self.storage.get_transaction_list(
             with_messages=True,
-            filters={name: facet.parse(request.query) for name, facet in self.facets.items()},
+            filters=filters,
             page=page,
             cursor=cursor,
             username=request.extensions.get("user") or "anonymous",

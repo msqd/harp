@@ -25,7 +25,7 @@ def choices_filter(facet: AbstractChoicesFacet, query: MultiDictProxy, *, meta: 
 
 def min_max_filter(facet: AbstractMinMaxFacet, query: MultiDictProxy):
     return {
-        "values": {"min": None, "max": None},
+        "values": ["min", "max"],
         "current": facet.parse(query),
     }
 

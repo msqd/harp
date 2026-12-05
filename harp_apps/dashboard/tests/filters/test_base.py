@@ -7,7 +7,9 @@ from harp_apps.dashboard.filters import (
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
-from harp_apps.dashboard.filters.base import NonExhaustiveFacet
+from harp_apps.dashboard.filters.base import MAX_FACET_VALUES, NonExhaustiveFacet, TooManyFacetValues
+
+import pytest
 
 
 def test_non_exhaustive_facet():
@@ -37,3 +39,37 @@ class TestParse:
 
     def test_tpdex_absent(self):
         assert TransactionTpdexFacet().parse(MultiDict()) == {"min": None, "max": None}
+
+    def test_nul_bytes_are_stripped(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "a\x00b"})) == ["ab"]
+
+    def test_value_made_only_of_nul_bytes_is_dropped(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "\x00"})) is None
+
+    def test_empty_values_mean_no_filter(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": ""})) is None
+        assert TransactionMethodFacet().parse(MultiDict({"method": ",,"})) is None
+
+    def test_empty_values_are_dropped_among_others(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "foo,,bar"})) == ["foo", "bar"]
+
+    def test_duplicates_are_dropped_keeping_order(self):
+        query = MultiDict([("endpoint", "b,a,b"), ("endpoint", "a"), ("endpoint", "c")])
+        assert TransactionEndpointFacet().parse(query) == ["b", "a", "c"]
+
+    def test_duplicates_do_not_count_toward_the_cap(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": ",".join(["a"] * 1000)})) == ["a"]
+
+    def test_cap_is_accepted(self):
+        values = [f"e{i}" for i in range(MAX_FACET_VALUES)]
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": ",".join(values)})) == values
+
+    def test_beyond_the_cap_is_refused(self):
+        values = [f"e{i}" for i in range(MAX_FACET_VALUES + 1)]
+        with pytest.raises(TooManyFacetValues, match="endpoint"):
+            TransactionEndpointFacet().parse(MultiDict({"endpoint": ",".join(values)}))
+
+    def test_cap_applies_to_every_choices_facet(self):
+        values = [f"e{i}" for i in range(MAX_FACET_VALUES + 1)]
+        with pytest.raises(TooManyFacetValues):
+            TransactionMethodFacet().parse(MultiDict({"method": ",".join(values)}))
