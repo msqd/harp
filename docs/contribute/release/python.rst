@@ -258,6 +258,12 @@ Passed* is green.
     Check that the tagged commit carries the release version (``git show $VERSION:pyproject.toml |
     grep ^version``) before pushing: the workflow rejects a mismatch.
 
+.. note::
+
+    A repository ruleset restricts tag creation: only an administrator's push passes, and git prints
+    ``Bypassed rule violations for refs/tags/X.Y.Z: Cannot create ref due to creations being
+    restricted``. That message is expected.
+
 8. Monitor the Release Workflow
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -311,6 +317,9 @@ The workflow typically takes 10-15 minutes to complete.
     Ask for that approval as soon as *Publish to TestPyPI* is green. Do not approve it yourself, even
     when GitHub offers you the button: the sign-off covers the cut, not this approval, and a version
     published to PyPI cannot be withdrawn.
+
+    The approval is given on the run page: *Review deployments*, ``pypi``, *Approve and deploy*. The
+    Docker release image, the attestations and the GitHub release follow once PyPI is published.
 
 9. Verify the Release
 ~~~~~~~~~~~~~~~~~~~~~~
