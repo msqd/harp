@@ -1,0 +1,1 @@
+``GET /api/transactions`` accepts ``from`` and ``to`` (ISO 8601, naive values being UTC) to list only transactions started in ``[from, to)``.
