@@ -17,6 +17,7 @@ from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import TimeBucket
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
+    FLAGS_BY_TYPE,
     Base,
     BlobsRepository,
     FlagsRepository,
@@ -112,20 +113,25 @@ def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
-    """Keep transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
+def _period_clauses(from_: Optional[datetime], to: Optional[datetime]) -> list:
+    """Conditions keeping transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
+    clauses = []
     if from_ is not None:
-        query = query.filter(SqlTransaction.started_at >= _as_utc(from_))
+        clauses.append(SqlTransaction.started_at >= _as_utc(from_))
     if to is not None:
-        query = query.filter(SqlTransaction.started_at < _as_utc(to))
-    return query
+        clauses.append(SqlTransaction.started_at < _as_utc(to))
+    return clauses
 
 
-def _filter_transactions_based_on_text(query, search_text: str):
+def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
+    return query.filter(*_period_clauses(from_, to))
+
+
+def _text_clause(search_text: str):
     """
-    Keep transactions whose endpoint or any message summary contains ``search_text``, matched literally (``%`` and
-    ``_`` are not wildcards). Messages are tested with ``EXISTS``, not joined, so a transaction is one row however many
-    messages match, and the count and the page apply to transactions.
+    Condition keeping transactions whose endpoint or any message summary contains ``search_text``, matched literally
+    (``%`` and ``_`` are not wildcards). Messages are tested with ``EXISTS``, not joined, so a transaction is one row
+    however many messages match, and the count and the page apply to transactions.
     """
     message_matches = (
         select(SqlMessage.id)
@@ -134,7 +140,11 @@ def _filter_transactions_based_on_text(query, search_text: str):
         )
         .exists()
     )
-    return query.filter(SqlTransaction.endpoint.icontains(search_text, autoescape=True) | message_matches)
+    return SqlTransaction.endpoint.icontains(search_text, autoescape=True) | message_matches
+
+
+def _filter_transactions_based_on_text(query, search_text: str):
+    return query.filter(_text_clause(search_text))
 
 
 class SqlStorage(IStorage):
@@ -270,15 +280,59 @@ class SqlStorage(IStorage):
         return self._worker
 
     @override
-    async def get_facet_meta(self, name):
-        if name == "endpoint":
-            # get transaction count grouped by endpoint
-            async with self.begin() as session:
-                query = select(SqlTransaction.endpoint, func.count()).group_by(SqlTransaction.endpoint)
-                result = await session.execute(query)
-                return {row[0]: row[1] for row in result.fetchall()}
+    async def get_facet_counts(
+        self,
+        *,
+        username: str,
+        text_search: str = "",
+        from_: Optional[datetime] = None,
+        to: Optional[datetime] = None,
+    ) -> dict[str, dict[str, int]]:
+        """
+        Implements :meth:`IStorage.get_facet_counts`: one grouped query per facet, over the transactions matching the
+        search and the period only (facets do not narrow each other).
 
-        raise NotImplementedError(f"Unknown facet: {name}")
+        - endpoint: one pass over ``endpoint`` (indexed) summing the matching rows, so endpoints with no match in scope
+          are still listed, with 0.
+        - method, status: ``count(*) group by`` the indexed ``x_method`` / ``x_status_class``, scoped by the period
+          index.
+        - flag: the user's flags left-joined on ``transaction_id`` (unique index starting by ``user_id`` and
+          ``transaction_id``), grouped by flag type; no flag is ``NULL``.
+        """
+        user = await self.users.find_one_by_username(username)
+        scope = [*_period_clauses(from_, to)]
+        if text_search:
+            scope.append(_text_clause(text_search))
+
+        in_scope = case((and_(*scope), 1), else_=0) if scope else literal(1)
+        queries = {
+            "endpoint": select(SqlTransaction.endpoint, func.sum(in_scope)).group_by(SqlTransaction.endpoint),
+            "method": select(SqlTransaction.x_method, func.count()).where(*scope).group_by(SqlTransaction.x_method),
+            "status": select(SqlTransaction.x_status_class, func.count())
+            .where(*scope)
+            .group_by(SqlTransaction.x_status_class),
+            "flag": select(SqlUserFlag.type, func.count(SqlTransaction.id))
+            .select_from(SqlTransaction)
+            .outerjoin(
+                SqlUserFlag,
+                and_(
+                    SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == (user.id if user else None)
+                ),
+            )
+            .where(*scope)
+            .group_by(SqlUserFlag.type),
+        }
+
+        async with self.begin() as session:
+            rows = {name: (await session.execute(query)).fetchall() for name, query in queries.items()}
+
+        counts = {name: {key: int(total) for key, total in found if key is not None} for name, found in rows.items()}
+        counts["flag"] = {
+            FLAGS_BY_TYPE.get(key, "NULL") if key is not None else "NULL": int(total)
+            for key, total in rows["flag"]
+            if key is None or key in FLAGS_BY_TYPE
+        }
+        return counts
 
     @override
     async def get_transaction_list(

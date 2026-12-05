@@ -19,8 +19,7 @@ from ..filters import (
     TransactionStatusFacet,
     TransactionTpdexFacet,
 )
-from ..filters.base import TooManyFacetValues
-from ..filters.sidebar import EndpointCounts, choices_filter, min_max_filter
+from ..filters.sidebar import choices_filter, min_max_filter
 
 
 def _datetime_from_query(request: HttpRequest, name: str):
@@ -50,24 +49,30 @@ class TransactionsController(RoutingController):
             )
         }
 
-        self.endpoint_counts = EndpointCounts(storage=self.storage)
-
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
-        await self.endpoint_counts.refresh()
-
+        """Facet values with their counts over the search and period of the list, computed for each request."""
         try:
-            return json({name: self._sidebar_filter(facet, request.query) for name, facet in self.facets.items()})
-        except TooManyFacetValues as exc:
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+            for facet in self.facets.values():
+                facet.parse(request.query)
+        except ValueError as exc:  # includes TooManyFacetValues
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
-    def _sidebar_filter(self, facet, query):
+        counts = await self.storage.get_facet_counts(
+            username=request.extensions.get("user") or "anonymous",
+            text_search=request.query.get("search", ""),
+            from_=from_,
+            to=to,
+        )
+        return json({name: self._sidebar_filter(facet, request.query, counts) for name, facet in self.facets.items()})
+
+    def _sidebar_filter(self, facet, query, counts):
         if isinstance(facet, AbstractMinMaxFacet):
             return min_max_filter(facet, query)
-        meta = self.endpoint_counts.meta if facet.name == "endpoint" else None
-        return choices_filter(facet, query, meta=meta)
+        return choices_filter(facet, query, counts=counts[facet.name])
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
