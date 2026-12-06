@@ -133,3 +133,26 @@ def test_keyvalue_format_keeps_tracebacks(monkeypatch, capsys, restore_logging, 
     err = capsys.readouterr().err
     assert "ValueError: boom" in err
     assert "Traceback" in err
+
+
+def _raise_with_secret_local_and_log(logger):
+    secret = "hunter2-SECRET"  # noqa: F841
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        logger.exception("failed")
+
+
+@pytest.mark.parametrize("logger_factory", [lambda: get_logger("harp.test"), lambda: logging.getLogger("foreign.lib")])
+def test_json_tracebacks_never_carry_frame_locals(monkeypatch, capsys, restore_logging, logger_factory):
+    monkeypatch.setenv("LOGGING_FORMAT", "json")
+    structlog.reset_defaults()
+    configure_logging()
+    _raise_with_secret_local_and_log(logger_factory())
+    err = capsys.readouterr().err
+    (exception,) = json.loads(err.splitlines()[-1])["exception"]
+    assert exception["exc_type"] == "ValueError"
+    assert exception["exc_value"] == "boom"
+    assert exception["frames"]
+    assert all("locals" not in frame for frame in exception["frames"])
+    assert "hunter2-SECRET" not in err
