@@ -1,0 +1,1 @@
+Document the circuit breaker options (min_pool_size, break_on, check_after, probe, pools) on the feature page.

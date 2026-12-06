@@ -64,5 +64,39 @@ In this case, the circuit breaker wiill consider as failed all URLs that either 
 a 4xx or 5xx status code. It's generally not a good idea to include 4xx codes here, as it denotes a client error, but if
 you do need it and know what you're doing, you can.
 
+Options
+-------
+
+All options below are set under ``proxy.endpoints[].remote`` (``probe`` and ``pools`` live one level down), and
+documented in the :doc:`proxy settings reference <../apps/proxy/settings>`.
+
+``min_pool_size`` (default ``1``)
+    Minimum number of usable URLs to keep in the pool. A URL is usable when it is ``UP`` or ``CHECKING``. When the
+    ``default`` pool has fewer usable URLs than this, the usable URLs of the ``fallback`` pool join it.
+
+``break_on`` (default ``[network_error, unhandled_exception]``)
+    What counts as a failure for the circuit breaker. Accepted values are ``network_error`` (the HTTP client could not
+    reach the URL: connection errors, timeouts, protocol errors, invalid certificates), ``unhandled_exception`` (any
+    other exception while proxying), ``http_5xx`` (a 5xx response) and ``http_4xx`` (a 4xx response). Any other value is
+    rejected at startup.
+
+``check_after`` (default ``10.0``)
+    Seconds a URL stays ``DOWN`` before it is moved to ``CHECKING`` and receives live traffic again.
+
+``probe``
+    Optional health check, see above. It has no effect unless a liveness algorithm other than ``ignore`` is selected.
+    ``method`` (default ``GET``) and ``path`` (default ``/``, resolved against each URL) select the request,
+    ``headers`` adds request headers, ``interval`` (default ``10.0``) is the delay in seconds between two rounds,
+    ``timeout`` (default ``10.0``) the delay in seconds before a probe request fails, and ``verify`` (default ``true``)
+    whether TLS certificates are verified. A response with a 2xx or 3xx status is a success, anything else (or an
+    error) is a failure. Credentials in a URL are sent to the probe as a Basic ``Authorization`` header, unless
+    ``headers`` already sets one.
+
+``endpoints[].pools`` (default ``[default]``)
+    Pools a URL belongs to, among ``default`` and ``fallback``.
+
+``liveness``
+    Algorithm and thresholds, see above. It can be set on the remote, and overridden on each URL.
+
 The circuit breaker is **disabled** in the default configuration, and should be enabled using a liveness algorithm
 selection (good candidates are ``leaky`` or ``naive``).
