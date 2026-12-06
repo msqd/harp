@@ -26,7 +26,7 @@ def parse_duration(value: str | int) -> int:
 
 
 class UpdateCheckSettings(ApplicationSettingsMixin, Configurable):
-    interval: str | int = Field("24h", description="Time between two checks, like 30m, 24h or 1d.")
+    interval: str | int = Field("24h", description="Time between two checks, like 90m, 24h or 1d, at least 1h.")
 
     url: str = Field(PYPI_URL, description="JSON document listing the releases, in the format of the PyPI JSON API.")
 

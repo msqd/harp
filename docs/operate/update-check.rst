@@ -11,14 +11,15 @@ What is sent
 ::::::::::::
 
 - One ``GET`` request to ``https://pypi.org/pypi/harp-proxy/json`` (the public PyPI listing of HARP releases), every 24
-  hours, the first one right after the server starts.
-- The only headers HARP sets are ``User-Agent: harp-update-check`` and ``Accept-Encoding: identity`` (no compression,
-  so that the size limit holds). httpx, the HTTP client, adds its own ``Host``, ``Accept`` and ``Connection`` headers.
+  hours by default (``interval`` is configurable, 1 hour at least), the first one right after the server starts.
+- The only headers HARP sets are ``User-Agent: harp-update-check`` and ``Accept-Encoding: identity`` (no compression).
+  httpx, the HTTP client, adds its own ``Host``, ``Accept`` and ``Connection`` headers.
   No version, no instance identifier, no configuration, no body, no query string, no cookie.
 - Like any HTTP client, it needs to open a connection, so PyPI sees the IP address the request leaves from. It honours
   the ``HTTPS_PROXY`` and ``NO_PROXY`` environment variables: use them to send it through your egress proxy.
 - The timeout is 3 seconds and bounds the whole check, however slowly the server answers. There is no retry, and the
-  response is read up to 1 MiB.
+  response is read up to 1 MiB, as sent: it is never decompressed, and a response that still declares a
+  ``Content-Encoding`` fails the check.
 
 When the request fails (offline, timeout, invalid answer), HARP logs it at ``DEBUG`` level, keeps the last good result,
 and carries on: the proxy is never affected.

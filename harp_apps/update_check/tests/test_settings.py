@@ -44,3 +44,18 @@ def test_interval_error_names_the_setting():
 
 def test_interval_of_one_hour_is_accepted():
     assert UpdateCheckSettings(interval="1h").interval_seconds == 3600
+
+
+def test_interval_description_offers_no_refused_value():
+    description = UpdateCheckSettings.model_fields["interval"].description
+    assert "30m" not in description
+    assert "1h" in description
+
+
+def test_environment_variables_are_not_configuration():
+    """Renaming one side only would bring back the --strict abort, as the variable would be read as an application."""
+    from harp.config.builders.configuration import NOT_CONFIGURATION_VARIABLES
+    from harp_apps.update_check.service import ENV_DISABLE, ENV_DISTRIBUTION
+
+    for name in (ENV_DISABLE, ENV_DISTRIBUTION):
+        assert name.removeprefix("HARP_").lower() in NOT_CONFIGURATION_VARIABLES

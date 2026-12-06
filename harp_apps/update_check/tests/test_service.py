@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import logging
 from datetime import UTC, datetime
 
@@ -170,10 +171,11 @@ async def test_client_has_three_seconds_timeout_and_honours_proxy_environment(mo
         httpx.Response(200, json={"releases": "nope"}),
         httpx.Response(500),
         httpx.Response(200, content=b"x" * (1024 * 1024 + 1)),
+        httpx.Response(200, content=gzip.compress(b'{"releases": {}}'), headers={"Content-Encoding": "gzip"}),
         httpx.ConnectError("offline"),
         httpx.ReadTimeout("slow"),
     ],
-    ids=["invalid-json", "not-an-object", "bad-releases", "http-500", "over-1MiB", "offline", "timeout"],
+    ids=["invalid-json", "not-an-object", "bad-releases", "http-500", "over-1MiB", "gzip-anyway", "offline", "timeout"],
 )
 async def test_failures_keep_last_result_log_debug_and_stay_silent(pypi_mock, caplog, failure):
     check = make("0.13.0")

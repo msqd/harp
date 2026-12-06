@@ -78,11 +78,13 @@ def _stable_versions(document) -> list[Version]:
 
 
 async def _fetch(client: httpx.AsyncClient, url: str):
-    """The JSON document at url, reading no more than MAX_BODY_SIZE bytes."""
+    """The JSON document at url, reading no more than MAX_BODY_SIZE raw bytes, never decompressed."""
     body = bytearray()
     async with client.stream("GET", url) as response:
         response.raise_for_status()
-        async for chunk in response.aiter_bytes():
+        if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+            raise InvalidReleases("unexpected content encoding")
+        async for chunk in response.aiter_raw():
             body += chunk
             if len(body) > MAX_BODY_SIZE:
                 raise InvalidReleases("body too large")
@@ -130,7 +132,8 @@ class UpdateCheck:
         if not self.enabled:
             return
         try:
-            # Identity encoding: the size cap counts bytes after decompression, a compressed bomb would bypass it.
+            # We ask for identity and read raw bytes: a server answering compressed anyway fails the check, so the
+            # size cap always counts bytes as sent and nothing is ever decompressed.
             headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
             async with asyncio.timeout(OVERALL_TIMEOUT):
                 async with httpx.AsyncClient(timeout=TIMEOUT, trust_env=True, headers=headers) as client:
