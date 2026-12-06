@@ -27,6 +27,10 @@ def unsampled() -> float:
     return REGISTRY.get_sample_value("harp_storage_unsampled_total") or 0.0
 
 
+def dropped_transactions() -> float:
+    return REGISTRY.get_sample_value("harp_dropped_total", {"kind": "transactions"}) or 0.0
+
+
 class TestSamplingSettings:
     def test_defaults_store_everything(self):
         settings = StorageSettings()
@@ -109,6 +113,22 @@ class TestSamplingWorker:
         worker = make_worker(SamplingSettings(rate=1, endpoints={"quiet": 0}))
         assert await run_transaction(worker, make_transaction("quiet")) == 0
         assert await run_transaction(worker, make_transaction("loud")) > 0
+        await worker.close()
+
+    async def test_rule_skipped_transaction_is_not_counted_as_unsampled(self):
+        worker = make_worker(SamplingSettings(rate=0))
+        before = unsampled()
+        assert await run_transaction(worker, make_transaction(markers=[SKIP_STORAGE])) == 0
+        assert unsampled() == before
+        await worker.close()
+
+    async def test_transaction_shed_under_pressure_is_dropped_not_unsampled(self):
+        worker = make_worker(SamplingSettings(rate=0))
+        worker._held_since[4] = worker.clock() - 100
+        before_unsampled, before_dropped = unsampled(), dropped_transactions()
+        assert await run_transaction(worker, make_transaction()) == 0
+        assert unsampled() == before_unsampled
+        assert dropped_transactions() == before_dropped + 1
         await worker.close()
 
     async def test_skip_storage_rule_still_skips_a_sampled_transaction(self):
