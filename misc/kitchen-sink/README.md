@@ -169,12 +169,37 @@ USERS=100 SPAWN_RATE=20 ./start_locust.sh
 
 Access the Locust UI at http://localhost:8089
 
+## Metrics and Dashboard
+
+`docker compose` also starts Prometheus and Grafana. HARP runs with the `metrics` application (`--enable metrics`) and
+serves its metrics, without authentication, on port 9100 (`dashboard.metrics_port` in `etc/proxy.yml`): that one HARP
+instance, serving `proxy1` and `proxy2`, is Prometheus' only scrape target. Prometheus also loads the shipped alert
+rules, `../prometheus/alerts.yml`.
+
+Open http://localhost:3000: the **HARP kitchen-sink** dashboard is the home page, no login (Grafana is read-only and
+anonymous, and Prometheus and Grafana only listen on `127.0.0.1`). It shows, per endpoint, the request rate, latency
+(p50, p95, p99), 5xx error rate and upstream requests, plus the urls available in each pool.
+
+To see the failover on it:
+
+```bash
+./down.sh api1 api2    # proxy1: its default pool drops to 0, its upstream requests move to the fallback pool
+./up.sh api1 api2      # back to normal
+```
+
+While `api1` and `api2` are up, the panel "Upstream requests while the default pool is empty" stays at 0: no fallback
+traffic. It reads the pool gauge, as HARP counts upstream requests per endpoint, not per url.
+
+Prometheus has its own UI at http://localhost:9090 (targets, rules, alerts).
+
 ## Configuration Files
 
 - `etc/proxy.yml` - HARP configuration for local/uvx modes (uses localhost:8001-8004)
 - `etc/proxy.docker.yml` - HARP configuration for Docker mode (uses Docker DNS: api1, api2, etc.)
 - `etc/rules.yml` - Proxy rules engine configuration
 - `etc/http_client.yml` - HTTP client settings
+- `prometheus/` - Prometheus configuration and scrape target (`targets.yml` for local and uvx modes, `targets.docker.yml` for docker mode)
+- `grafana/` - provisioned datasource and the dashboard (`grafana/dashboards/harp.json`)
 
 ## Access Points
 
@@ -188,6 +213,8 @@ Access the Locust UI at http://localhost:8089
 | api3 | http://localhost:8003 | Backend httpbin service |
 | api4 | http://localhost:8004 | Backend httpbin service |
 | Locust | http://localhost:8089 | Load testing UI |
+| Prometheus | http://localhost:9090 | Scrapes HARP (metrics on :9100), loads the alert rules |
+| Grafana | http://localhost:3000 | "HARP kitchen-sink" dashboard (no login) |
 
 ## Requirements
 
