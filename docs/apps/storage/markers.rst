@@ -140,7 +140,7 @@ Upstream Markers
 
 .. versionadded:: 0.14
 
-Set by the proxy when the upstream breaks the connection after its response started, before the end of the body. The
+Set by the proxy when the upstream breaks the connection after its response started, before the end of the body. A read timeout mid-body (the upstream stalled and HARP gave up) sets it too. The
 client got the status and the headers, then a body cut short, so the transaction keeps exactly that: the status, the
 response headers and the body received (up to the recording cap), not an error response. It is graded by TPDEX like a
 completed transaction. The failure counts for the endpoint's liveness as a ``network_error`` under ``break_on``, and

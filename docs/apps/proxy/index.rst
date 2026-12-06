@@ -222,7 +222,7 @@ The transaction ends once the body has been sent, so its duration, and the :doc:
 computed from it, cover the whole exchange including the transfer to the client. When the client goes away before the
 end of the body, HARP stops reading the upstream and releases its connection at once, and the transaction is recorded
 with the body read until then and the ``client-disconnected`` marker. When
-the upstream's connection breaks halfway through a body (a network error), the client's response has already started, so
+the upstream's connection breaks halfway through a body (a network error, a read timeout included: the upstream stalled and HARP gave up), the client's response has already started, so
 it is cut short, and the transaction is recorded as the client saw it (status, headers and the body received) with the
 ``upstream-disconnected`` marker, as one warning line. The cut shows differently per protocol: on HTTP/1.1 the
 connection is closed at once, leaving a truncated chunked body the client notices; on HTTP/2 the stream is not reset
