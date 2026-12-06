@@ -49,6 +49,7 @@ class BaseLiveness(Stateful[TSettings]):
         """Change the status to UP if it is not already UP, returns whether the state changed."""
         if subject.status != UP:
             self.reset_failure_reasons(subject)
+            self.reset(subject)
             subject.status = UP
             return True
         return False

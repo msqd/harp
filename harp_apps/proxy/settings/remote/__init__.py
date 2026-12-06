@@ -179,7 +179,7 @@ class Remote(Stateful[RemoteSettings]):
                     pending.cancel()
                     del endpoint._delayed_set_checking
                 continue
-            if pending or not is_event_loop_running():
+            if (pending and not pending.done()) or not is_event_loop_running():
                 continue
 
             async def delayed_set_checking(url=url, endpoint=endpoint):
@@ -203,15 +203,22 @@ class Remote(Stateful[RemoteSettings]):
         finally:
             self._current_pool.rotate(-1)
 
+    def is_break_status(self, status: int) -> bool:
+        """Whether a response with this http status code is a failure for the circuit breaker (see ``break_on``)."""
+        return ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
+            "http_4xx" in self.settings.break_on and 400 <= status < 500
+        )
+
     def notify_url_status(self, url, status):
         """
         Take into account a http status code to update the status of the url. Behaviour differs depending on the
         instance configuration (some considers 5xx as down, some ignores non-network errors).
         """
-        if ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
-            "http_4xx" in self.settings.break_on and 400 <= status < 500
-        ):
+        if self.is_break_status(status):
             changed = self[url].failure(f"HTTP_{status}")
+        elif self[url].status == DOWN:
+            # A response in flight when the endpoint went DOWN does not bring it back: check_after (or a probe) does.
+            changed = False
         else:
             changed = self[url].success()
         if changed:

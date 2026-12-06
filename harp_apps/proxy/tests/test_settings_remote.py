@@ -248,6 +248,74 @@ class TestRemoteStateful(BaseConfigurableTest):
         with pytest.raises(AttributeError, match="my own bug"):
             Remote.from_settings_dict({"endpoints": [{"url": "http://example.com", "liveness": {"type": "naive"}}]})
 
+    @pytest.mark.parametrize(
+        "liveness", [{"type": "naive"}, {"type": "leaky", "threshold": 3, "rate": 100.0}], ids=["naive", "leaky"]
+    )
+    async def test_live_success_leaves_a_down_endpoint_down(self, liveness):
+        """A response that was in flight when the endpoint went DOWN does not bring it back: check_after does."""
+        remote = Remote.from_settings_dict(
+            {"endpoints": [{"url": "http://example.com"}], "liveness": liveness, "break_on": ["http_5xx"]}
+        )
+        endpoint = remote["http://example.com"]
+        remote.set_up("http://example.com")
+        while endpoint.status != DOWN:
+            remote.notify_url_status("http://example.com", 503)
+        recovery = endpoint._delayed_set_checking
+
+        await asyncio.sleep(0.02)
+        remote.notify_url_status("http://example.com", 200)
+
+        assert endpoint.status == DOWN
+        assert remote.current_pool == []
+        assert endpoint._delayed_set_checking is recovery
+        assert not recovery.done()
+
+    def test_recovery_is_scheduled_again_once_the_previous_task_is_gone(self):
+        """A recovery task that ended without running (its event loop closed) does not block the next one."""
+        remote = Remote.from_settings_dict(
+            {"endpoints": [{"url": "http://example.com"}], "liveness": {"type": "naive"}, "check_after": 0.05}
+        )
+
+        async def go_down():
+            remote.set_down("http://example.com")
+
+        async def refresh_and_wait():
+            remote.refresh()
+            await asyncio.sleep(0.2)
+
+        asyncio.run(go_down())
+        asyncio.run(refresh_and_wait())
+
+        assert remote["http://example.com"].status == CHECKING
+
+    def test_leaky_success_and_failure_sequence(self):
+        """Leaky: failures fill the bucket, a success under the threshold closes a half-open endpoint and empties it."""
+        remote = Remote.from_settings_dict(
+            {
+                "endpoints": [{"url": "http://example.com"}],
+                "liveness": {"type": "leaky", "threshold": 3, "rate": 0.0},
+                "break_on": ["http_5xx"],
+            }
+        )
+        endpoint = remote["http://example.com"]
+        assert endpoint.status == CHECKING
+
+        remote.notify_url_status("http://example.com", 503)
+        remote.notify_url_status("http://example.com", 503)
+        assert endpoint.status == CHECKING
+
+        remote.notify_url_status("http://example.com", 200)
+        assert endpoint.status == UP
+
+        # the bucket was emptied on the return to UP: one failure does not trip it again
+        remote.notify_url_status("http://example.com", 503)
+        remote.notify_url_status("http://example.com", 503)
+        assert endpoint.status == UP
+
+        remote.notify_url_status("http://example.com", 503)
+        assert endpoint.status == DOWN
+        assert remote.current_pool == []
+
     @respx.mock
     async def test_basic_probe(self):
         remote = self.create(

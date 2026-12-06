@@ -98,22 +98,27 @@ class UpstreamResponseStream(AsyncByteStream):
     """The body of an upstream response, decoded, read as it arrives. Closing it releases the upstream connection.
 
     Decoding expands at most a bounded step at a time, so a small compressed body cannot swell in memory.
+
+    ``on_complete`` is called once the body has been read to its end without error.
     """
 
-    def __init__(self, response: Response):
+    def __init__(self, response: Response, *, on_complete: Optional[Callable[[], None]] = None):
         self._response = response
+        self._on_complete = on_complete
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         if self._response.is_stream_consumed:  # already read whole by a filter
             async for chunk in self._response.aiter_bytes():
                 yield chunk
-            return
-        decoder = BoundedDecoder(self._response.headers.get("content-encoding"))
-        async for raw in self._response.aiter_raw():
-            for chunk in decoder.decode(raw):
+        else:
+            decoder = BoundedDecoder(self._response.headers.get("content-encoding"))
+            async for raw in self._response.aiter_raw():
+                for chunk in decoder.decode(raw):
+                    yield chunk
+            for chunk in decoder.flush():
                 yield chunk
-        for chunk in decoder.flush():
-            yield chunk
+        if self._on_complete is not None:
+            self._on_complete()
 
     async def aclose(self) -> None:
         await self._response.aclose()
