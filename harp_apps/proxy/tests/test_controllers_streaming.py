@@ -303,6 +303,8 @@ async def test_a_response_without_a_body_ends_the_transaction(method, status):
     await send_through_asgi(await controller(HttpRequest(method=method)))
 
     assert dispatcher.ids()[-1] == EVENT_TRANSACTION_ENDED
+    (_, ended) = dispatcher.events[-1]
+    assert ended.transaction.ttfb == ended.transaction.elapsed
 
 
 @respx.mock

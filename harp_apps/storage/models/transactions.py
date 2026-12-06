@@ -35,6 +35,7 @@ class Transaction(Base):
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), index=True)
     finished_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     elapsed: Mapped[float] = mapped_column(Float(), nullable=True)
+    ttfb: Mapped[float] = mapped_column(Float(), nullable=True)
     tpdex: Mapped[int] = mapped_column(Integer(), nullable=True)
     x_method: Mapped[str] = mapped_column(String(16), nullable=True, index=True)
     x_status_class: Mapped[str] = mapped_column(String(3), nullable=True, index=True)
@@ -71,6 +72,7 @@ class Transaction(Base):
             started_at=self.started_at.replace(tzinfo=UTC),
             finished_at=(self.finished_at.replace(tzinfo=UTC) if self.finished_at else self.finished_at),
             elapsed=self.elapsed,
+            ttfb=self.ttfb,
             tpdex=self.tpdex,
             extras=dict(
                 method=self.x_method,
