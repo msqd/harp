@@ -119,6 +119,32 @@ Captured message bodies (``/api/blobs/{id}``) are served with ``Content-Disposit
 a page of the dashboard.
 
 
+Filtering transactions by tag
+-----------------------------
+
+Transactions carry tags (``key`` to ``value``). ``GET /api/transactions`` filters on them with ``tag=key:value``,
+repeated: the pair is split on the first ``:``, so a value may hold colons (``tag=target:http://host:80``) and a comma
+belongs to the value. Several values of one key match any of them, different keys must all match, and the filter
+combines with the other filters, ``search``, ``from`` and ``to``.
+
+.. code-block:: shell
+
+    $ curl 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
+
+A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, or more than 100 pairs, is
+answered ``400``. A key or value holding a NUL byte matches nothing.
+
+``GET /api/transactions/filters`` returns a ``tags`` facet: per key, the 20 most frequent values with their counts, most
+frequent first (ties by value), counted over the same ``search``, ``from`` and ``to`` as the other facets, transactions
+in progress left out, and not narrowed by the selected filters. ``current`` holds the ``{key: [values]}`` asked for.
+Values beyond the top 20 of a key are not listed, but ``tag=key:value`` still filters on them.
+
+.. code-block:: json
+
+    {"tags": {"values": {"client": [{"name": "acme", "count": 12}, {"name": "globex", "count": 3}]},
+              "current": {"client": ["acme"]}}}
+
+
 Dev Server
 ----------
 

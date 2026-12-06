@@ -5,6 +5,7 @@ from harp_apps.dashboard.filters import (
     TransactionFlagFacet,
     TransactionMethodFacet,
     TransactionStatusFacet,
+    TransactionTagFacet,
     TransactionTpdexFacet,
 )
 from harp_apps.dashboard.filters.base import MAX_FACET_VALUES, NonExhaustiveFacet, TooManyFacetValues
@@ -70,3 +71,35 @@ class TestParse:
         values = [f"e{i}" for i in range(MAX_FACET_VALUES + 1)]
         with pytest.raises(TooManyFacetValues):
             TransactionMethodFacet().parse(MultiDict({"method": ",".join(values)}))
+
+
+class TestTagFacetParse:
+    def test_absent(self):
+        assert TransactionTagFacet().parse(MultiDict()) is None
+
+    def test_groups_values_by_key(self):
+        query = MultiDict([("tag", "client:acme"), ("tag", "env:prod"), ("tag", "client:globex")])
+        assert TransactionTagFacet().parse(query) == {"client": ["acme", "globex"], "env": ["prod"]}
+
+    def test_splits_on_the_first_colon_only(self):
+        assert TransactionTagFacet().parse(MultiDict({"tag": "url:http://host:80"})) == {"url": ["http://host:80"]}
+
+    def test_commas_belong_to_the_value(self):
+        assert TransactionTagFacet().parse(MultiDict({"tag": "region:eu,us"})) == {"region": ["eu,us"]}
+
+    def test_duplicates_and_empty_parameters_are_dropped(self):
+        query = MultiDict([("tag", "a:b"), ("tag", "a:b"), ("tag", "")])
+        assert TransactionTagFacet().parse(query) == {"a": ["b"]}
+
+    def test_nul_bytes_are_kept_for_storage_to_decide(self):
+        assert TransactionTagFacet().parse(MultiDict({"tag": "a\x00:b"})) == {"a\x00": ["b"]}
+
+    @pytest.mark.parametrize("pair", ["nocolon", ":value"])
+    def test_malformed_pair_is_refused(self, pair):
+        with pytest.raises(ValueError, match="tag"):
+            TransactionTagFacet().parse(MultiDict({"tag": pair}))
+
+    def test_too_many_pairs_are_refused(self):
+        query = MultiDict([("tag", f"k:{index}") for index in range(MAX_FACET_VALUES + 1)])
+        with pytest.raises(TooManyFacetValues):
+            TransactionTagFacet().parse(query)

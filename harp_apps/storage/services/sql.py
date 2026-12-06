@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import String, and_, case, cast, delete, func, literal, null, or_, select, text, union_all
+from sqlalchemy import String, and_, case, cast, delete, false, func, literal, null, or_, select, text, union_all
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
@@ -32,10 +32,13 @@ from harp_apps.storage.models import (
     TagsRepository,
     TagValuesRepository,
 )
+from harp_apps.storage.models import Tag as SqlTag
+from harp_apps.storage.models import TagValue as SqlTagValue
 from harp_apps.storage.models import Transaction as SqlTransaction
 from harp_apps.storage.models import (
     TransactionsRepository,
 )
+from harp_apps.storage.models.transactions import transaction_tag_values_association_table
 from harp_apps.storage.models import User as SqlUser
 from harp_apps.storage.models import UserFlag as SqlUserFlag
 from harp_apps.storage.models import (
@@ -111,6 +114,36 @@ def _filter_query_for_user_flags(query, values, /, *, user_id):
     return query
 
 
+TAG_FACET_MAX_VALUES = 20
+"""Values listed per tag key in the tags facet, the most frequent first."""
+
+
+def _filter_tags(query, tags: Optional[dict[str, list[str]]]):
+    """
+    Keep transactions carrying, for every key of ``tags``, any of its values. Each key is an ``EXISTS`` over the
+    association (primary key ``(transaction_id, value_id)``) joined to the unique ``(tag_id, value)`` and ``tags.name``
+    rows, so a transaction stays one row and no index is needed. A key or value holding a NUL byte can match no stored
+    tag: the value is dropped, and a key left with no value matches nothing, it never widens the filter.
+    """
+    for key, values in (tags or {}).items():
+        values = valid_identifiers(values) if valid_identifiers([key]) else []
+        if not values:
+            return query.filter(false())
+        query = query.filter(
+            select(literal(1))
+            .select_from(transaction_tag_values_association_table)
+            .join(SqlTagValue, SqlTagValue.id == transaction_tag_values_association_table.c.value_id)
+            .join(SqlTag, SqlTag.id == SqlTagValue.tag_id)
+            .where(
+                transaction_tag_values_association_table.c.transaction_id == SqlTransaction.id,
+                SqlTag.name == key,
+                SqlTagValue.value.in_(values),
+            )
+            .exists()
+        )
+    return query
+
+
 def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -163,10 +196,8 @@ def _filter_transactions_based_on_text(query, search_text: str):
     return query.filter(_text_clause(search_text))
 
 
-def _facet_counts_statement(
-    user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime], now: Optional[datetime] = None
-):
-    """The single ``UNION ALL`` statement behind :meth:`SqlStorage.get_facet_counts` (pure, nothing is executed)."""
+def _in_scope(text_search: str, from_: Optional[datetime], to: Optional[datetime], now: Optional[datetime] = None):
+    """The CTE of the transactions the list shows before its facet filters: the scope of every facet count."""
     scope = [*_period_clauses(from_, to), ~_in_progress_clause(now or datetime.now(UTC))]
     if text_search:
         scope.append(_text_clause(text_search))
@@ -182,6 +213,14 @@ def _facet_counts_statement(
     elif sqlite3.sqlite_version_info >= (3, 35):
         # SQLite inlines a CTE into each UNION ALL branch unless told otherwise (keyword since 3.35.0)
         in_scope = in_scope.prefix_with("MATERIALIZED", dialect="sqlite")
+    return in_scope
+
+
+def _facet_counts_statement(
+    user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime], now: Optional[datetime] = None
+):
+    """The single ``UNION ALL`` statement behind :meth:`SqlStorage.get_facet_counts` (pure, nothing is executed)."""
+    in_scope = _in_scope(text_search, from_, to, now)
     flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == user_id)
     grouped = union_all(
         *(
@@ -197,6 +236,37 @@ def _facet_counts_statement(
         .group_by(SqlUserFlag.type),
     )
     return grouped
+
+
+def _tag_counts_statement(
+    text_search: str, from_: Optional[datetime], to: Optional[datetime], now: Optional[datetime] = None
+):
+    """
+    Counts of the scope per tag key and value, the :data:`TAG_FACET_MAX_VALUES` most frequent per key (ties by value).
+    Ranked in SQL (``row_number`` per key), so a key with many values never ships them all.
+    """
+    in_scope = _in_scope(text_search, from_, to, now)
+    association = transaction_tag_values_association_table
+    counted = (
+        select(SqlTag.name.label("key"), SqlTagValue.value.label("value"), func.count().label("total"))
+        .select_from(in_scope)
+        .join(association, association.c.transaction_id == in_scope.c.id)
+        .join(SqlTagValue, SqlTagValue.id == association.c.value_id)
+        .join(SqlTag, SqlTag.id == SqlTagValue.tag_id)
+        .group_by(SqlTag.name, SqlTagValue.value)
+        .subquery("counted")
+    )
+    ranked = select(
+        counted,
+        func.row_number()
+        .over(partition_by=counted.c.key, order_by=(counted.c.total.desc(), counted.c.value))
+        .label("rank"),
+    ).subquery("ranked")
+    return (
+        select(ranked.c.key, ranked.c.value, ranked.c.total)
+        .where(ranked.c.rank <= TAG_FACET_MAX_VALUES)
+        .order_by(ranked.c.key, ranked.c.rank)
+    )
 
 
 class SqlStorage(IStorage):
@@ -353,6 +423,8 @@ class SqlStorage(IStorage):
         - method, status: the scope grouped by ``x_method`` / ``x_status_class``.
         - flag: the scope left-joined to the user's flags on ``transaction_id``, grouped by flag type; no flag is
           ``NULL``.
+        - tags: per tag key, the :data:`TAG_FACET_MAX_VALUES` most frequent values over the same scope (a second
+          statement, as the ranking cannot sit in the ``UNION ALL``), most frequent first.
         """
         user = await self.users.find_one_by_username(username)
         grouped = _facet_counts_statement(user.id if user else None, text_search, from_, to, now)
@@ -360,13 +432,17 @@ class SqlStorage(IStorage):
         async with self.begin() as session:
             endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()
             rows = (await session.execute(grouped)).all()
+            tag_rows = (await session.execute(_tag_counts_statement(text_search, from_, to, now))).all()
 
         counts = {
             "endpoint": dict.fromkeys((e for e in endpoints if e is not None), 0),
             "method": {},
             "status": {},
             "flag": {},
+            "tags": {},
         }
+        for key, value, total in tag_rows:
+            counts["tags"].setdefault(key, {})[value] = int(total)
         for name, key, total in rows:
             if name == "flag":
                 key = "NULL" if key is None else FLAGS_BY_TYPE.get(int(key))
@@ -415,6 +491,7 @@ class SqlStorage(IStorage):
             query = _filter_query(query, "status", filters.get("status", None))
             query = _filter_query_for_user_flags(query, filters.get("flag", None), user_id=user.id)
             query = _numerical_filter_query(query, "tpdex", filters.get("tpdex", None))
+            query = _filter_tags(query, filters.get("tag", None))
 
         query = _filter_period(query, from_, to)
 

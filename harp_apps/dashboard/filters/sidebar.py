@@ -6,6 +6,7 @@ the request.
 from multidict import MultiDictProxy
 
 from .base import AbstractChoicesFacet, AbstractMinMaxFacet, NonExhaustiveFacet
+from .transaction_tag import TransactionTagFacet
 
 
 def choices_filter(facet: AbstractChoicesFacet, query: MultiDictProxy, *, counts: dict[str, int] | None = None):
@@ -26,5 +27,18 @@ def choices_filter(facet: AbstractChoicesFacet, query: MultiDictProxy, *, counts
 def min_max_filter(facet: AbstractMinMaxFacet, query: MultiDictProxy):
     return {
         "values": ["min", "max"],
+        "current": facet.parse(query),
+    }
+
+
+def tag_filter(facet: TransactionTagFacet, query: MultiDictProxy, *, counts: dict[str, dict[str, int]]):
+    """
+    The tags facet as the sidebar shows it: per tag key, its most frequent values with their counts (highest first, as
+    storage ranks them), and the ``{key: [values]}`` currently selected.
+    """
+    return {
+        "values": {
+            key: [{"name": name, "count": count} for name, count in values.items()] for key, values in counts.items()
+        },
         "current": facet.parse(query),
     }
