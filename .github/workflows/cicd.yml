@@ -165,6 +165,22 @@ jobs:
       - name: zizmor (if this fails, run `uvx zizmor@1.14.2 --offline .github` locally)
         run: uvx zizmor@1.14.2 --offline .github
 
+  check-alert-rules:
+    name: Check Alert Rules
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: promtool check rules
+        run: >
+          docker run --rm --entrypoint promtool -v "$PWD/misc/prometheus:/rules:ro"
+          prom/prometheus:v3.5.0 check rules /rules/alerts.yml
+
   # Fails a pull request that adds a dependency with a high or critical advisory (runtime scope only).
   dependency-review:
     name: Dependency Review
@@ -762,6 +778,7 @@ jobs:
       - lint-frontend
       - check-types
       - lint-workflows
+      - check-alert-rules
       - dependency-review
       - audit-python
       - audit-frontend

@@ -131,6 +131,31 @@ are the configured endpoint urls above, without credentials, query or fragment.
 Additionally, a few python-related metrics and info are available, check the metrics endpoint.
 
 
+Lifecycle state
+:::::::::::::::
+
+``harp_state`` is an enum with the states ``setup``, ``up``, ``teardown`` and ``down``. It reads ``setup`` while the
+configuration is loaded and the system built, ``up`` only once the ports are bound (a port already taken leaves it on
+``setup``), ``teardown`` as soon as a shutdown is requested and ``down`` when the process exits. The label is named
+after the metric: ``harp_state{harp_state="up"}``.
+
+
+Alert rules
+:::::::::::
+
+``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
+with no url available, an endpoint going ``DOWN`` repeatedly, storage shedding, a high storage backlog and a high ratio
+of ``5xx`` responses. Add it to ``rule_files`` and adjust the thresholds to your traffic:
+
+.. code-block:: yaml
+
+    rule_files:
+      - /etc/prometheus/harp-alerts.yml
+
+The endpoint alert reads ``harp_proxy_pool_size == 0`` rather than ``harp_proxy_endpoint_up == 0``, see above. Routing
+the alerts is up to your Alertmanager. Check the file with ``promtool check rules``.
+
+
 Scrape configuration
 :::::::::::::::::::::
 

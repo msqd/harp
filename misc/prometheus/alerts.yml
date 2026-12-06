@@ -1,0 +1,61 @@
+# Prometheus alert rules for HARP. Validate with: promtool check rules misc/prometheus/alerts.yml
+# Routing and receivers belong to your Alertmanager configuration.
+groups:
+  - name: harp
+    rules:
+      - alert: HarpNotServing
+        # Setup never finished, or the process is tearing down, while it is still scraped.
+        expr: harp_state{harp_state="up"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HARP is not serving ({{ $labels.instance }})"
+          description: "harp_state has not been 'up' for 5 minutes."
+
+      - alert: HarpEndpointDown
+        # Not on harp_proxy_endpoint_up == 0: an idle endpoint reads 0 while CHECKING.
+        expr: harp_proxy_pool_size{pool="default"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Endpoint {{ $labels.endpoint }} has no url available"
+          description: "Every url of the default pool of endpoint {{ $labels.endpoint }} has been DOWN for 1 minute."
+
+      - alert: HarpEndpointFlapping
+        expr: sum by (endpoint, url) (increase(harp_proxy_endpoint_state_changes_total{to="DOWN"}[10m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Endpoint {{ $labels.endpoint }} went DOWN several times"
+          description: "{{ $labels.url }} went DOWN {{ $value }} times in 10 minutes."
+
+      - alert: HarpStorageShedding
+        expr: sum by (kind) (rate(harp_dropped_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "HARP is shedding {{ $labels.kind }} from storage"
+          description: "The storage queue is backed up: {{ $labels.kind }} are not being stored."
+
+      - alert: HarpStorageBacklogHigh
+        # Bodies start being shed at 100 jobs: warn before.
+        expr: harp_async_worker_queue_backlog > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HARP storage queue backlog is high ({{ $labels.instance }})"
+          description: "The storage queue has held more than 50 jobs for 5 minutes."
+
+      - alert: HarpHigh5xxRatio
+        expr: |
+          sum(rate(harp_controller_responses_total{status=~"5.."}[5m]))
+            / sum(rate(harp_controller_responses_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of HARP responses are 5xx"
+          description: "{{ $value | humanizePercentage }} of responses were 5xx over the last 5 minutes."
