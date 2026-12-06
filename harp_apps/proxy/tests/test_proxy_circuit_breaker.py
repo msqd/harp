@@ -145,15 +145,15 @@ async def test_do_not_break_if_break_on_explicitely_set(status):
     endpoint = remote[BASE_URL]
 
     controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
-    initial_status = endpoint.status
+    assert endpoint.status == CHECKING
 
     response = await controller(HttpRequest())
     assert response.status == status
-    assert endpoint.status == initial_status
+    assert endpoint.status == UP
 
     response = await controller(HttpRequest())
     assert response.status == status
-    assert endpoint.status == initial_status
+    assert endpoint.status == UP
 
 
 @respx.mock
