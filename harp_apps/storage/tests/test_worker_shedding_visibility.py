@@ -41,6 +41,12 @@ class Clock:
         self.now += seconds
 
 
+@pytest.fixture(autouse=True)
+def no_idle_tick(monkeypatch):
+    """The idle tick fires on real time: tests drive the hooks themselves, so it must not interleave."""
+    monkeypatch.setattr(StorageAsyncWorkerQueue, "idle_interval", None)
+
+
 @pytest.fixture
 def clock():
     return Clock()
