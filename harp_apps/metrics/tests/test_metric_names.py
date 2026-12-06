@@ -47,6 +47,7 @@ NEW_NAMES = (
     "harp_storage_blobs_orphans",
     "harp_storage_messages",
     "harp_storage_transactions",
+    "harp_update_available",
 )
 
 

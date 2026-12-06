@@ -66,6 +66,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -80,6 +81,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -98,6 +100,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -112,6 +115,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -124,6 +128,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -136,6 +141,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -148,6 +154,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -162,6 +169,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -177,6 +185,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -189,6 +198,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -208,6 +218,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -221,6 +232,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -233,6 +245,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -251,6 +264,7 @@
         - url: https://httpbin.org/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -274,6 +288,7 @@
         - url: https://api1.example.com/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -293,6 +308,7 @@
         - url: https://api1.example.com/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -325,6 +341,7 @@
           path: /healthz
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -348,6 +365,7 @@
         - url: https://api-adresse.data.gouv.fr/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -377,6 +395,7 @@
           url: https://api4.example.com/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -403,6 +422,7 @@
         min_pool_size: 2
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -432,6 +452,7 @@
           path: /health
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -451,6 +472,7 @@
         - url: https://api2.example.com/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -479,6 +501,7 @@
         probe: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -497,6 +520,7 @@
         - url: https://swapi.dev/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -518,6 +542,7 @@
           \   request.headers['Via'] = 'Ferrata'"
         on_response: response.headers['X-Signature'] = 'Best regards, Joe.'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -536,6 +561,7 @@
       '*':
         on_request: request.headers['X-Region'] = 'any'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -552,6 +578,7 @@
         on_request: request.headers['X-Trail'] = request.headers.get('X-Trail', '')
           + ',E'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -575,6 +602,7 @@
         on_request: request.headers['X-Trail'] = request.headers.get('X-Trail', '')
           + ',B'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -594,6 +622,7 @@
       POST /orders:
         on_request: request.headers['X-Write'] = 'order'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -611,6 +640,7 @@
       GET *:
         on_remote_*: logger.info('remote exchange for %s', request.url)
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -629,6 +659,7 @@
       GET /*:
         on_remote_response: response.headers['Cache-Control'] = 'max-age=3600'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -647,6 +678,7 @@
       GET /*:
         on_remote_response: response.headers['Cache-Control'] = 'max-age=3600'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -660,6 +692,7 @@
   rules: {}
   storage:
     url: postgresql+asyncpg://user:***@localhost:5432/harp
+  update_check: {}
   
   '''
 # ---
@@ -675,6 +708,7 @@
     blobs:
       type: redis
     redis: {}
+  update_check: {}
   
   '''
 # ---
@@ -687,6 +721,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -700,6 +735,7 @@
   rules: {}
   storage:
     url: sqlite+aiosqlite:///harp.db
+  update_check: {}
   
   '''
 # ---
@@ -713,6 +749,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard:
     auth:
       type: basic
@@ -731,6 +768,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -744,6 +782,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -752,6 +791,7 @@
   rules: {}
   storage:
     url: postgresql+asyncpg://harp:***@127.0.0.1/harp
+  update_check: {}
   
   '''
 # ---
@@ -765,6 +805,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -778,6 +819,7 @@
         - url: http://httpbin.org/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -791,6 +833,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -818,6 +861,7 @@
         - url: http://httpbin.org/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -831,6 +875,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -859,6 +904,7 @@
           verify: false
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -872,6 +918,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -946,6 +993,7 @@
         - url: https://registry.yarnpkg.com/
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -959,6 +1007,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -971,6 +1020,7 @@
   
           response = HttpResponse("I''m a teapot.", status=418)'
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -984,6 +1034,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -991,6 +1042,7 @@
   proxy: {}
   rules: {}
   storage: {}
+  update_check: {}
   
   '''
 # ---
@@ -1004,6 +1056,7 @@
   - harp_apps.dashboard
   - harp_apps.janitor
   - harp_apps.rules
+  - harp_apps.update_check
   dashboard: {}
   http_cache: {}
   http_client: {}
@@ -1012,6 +1065,7 @@
   rules: {}
   storage:
     url: sqlite+aiosqlite:///harp.db
+  update_check: {}
   
   '''
 # ---
