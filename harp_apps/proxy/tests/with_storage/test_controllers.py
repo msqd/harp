@@ -86,7 +86,7 @@ class TestHttpProxyController(HttpProxyControllerTestFixtureMixin, DispatcherTes
         # check output and side effects
         assert endpoint.called and endpoint.call_count == 1
         assert response.status == 200
-        assert response.headers == {}
+        assert list(response.headers) == ["x-request-id"]
         assert response.body == b"Hello."
 
     @respx.mock
@@ -119,7 +119,7 @@ class TestHttpProxyController(HttpProxyControllerTestFixtureMixin, DispatcherTes
 
         # check we got a valid response
         assert response.status == 200
-        assert response.headers == {}
+        assert list(response.headers) == ["x-request-id"]
         assert response.body == b"Hello."
 
     @respx.mock
