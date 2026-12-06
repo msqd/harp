@@ -1,0 +1,1 @@
+A transaction whose upstream breaks mid-body is recorded with the status, headers and partial body the client received, marked ``upstream-disconnected``, instead of an error without response.
