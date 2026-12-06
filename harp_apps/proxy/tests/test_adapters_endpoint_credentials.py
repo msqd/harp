@@ -45,8 +45,8 @@ async def test_credentials_are_absent_from_recorded_remote_url():
         adapter = HttpClientProxyAdapter(client)
         request = HttpRequest(method="GET", path="/x", headers={}, body=b"")
         await request.aread()
-        adapter._build_request(request, "http://user:secret@example.com:8080/x?a=1")
+        remote = adapter._build_request(request, "http://user:secret@example.com:8080/x?a=1")
 
     assert request.extensions["remote_url"] == "http://example.com:8080/x?a=1"
     assert "authorization" not in request.headers
-    assert request.headers["host"] == "example.com:8080"
+    assert remote.headers["host"] == "example.com:8080"
