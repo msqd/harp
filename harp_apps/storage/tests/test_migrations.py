@@ -27,3 +27,26 @@ async def test_ttfb_column_is_added_and_dropped_by_its_migration(sql_engine):
 
     assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
     assert "ttfb" in await transaction_columns()
+
+
+async def _tag_value_index_columns(sql_engine):
+    async with sql_engine.connect() as conn:
+        indexes = await conn.run_sync(lambda sync: inspect(sync).get_indexes("trans_tag_values"))
+    return [index["column_names"] for index in indexes]
+
+
+async def test_tag_values_are_indexed_by_value_then_transaction(sql_engine):
+    assert ["value_id", "transaction_id"] in await _tag_value_index_columns(sql_engine)
+
+
+async def test_tag_value_index_is_added_and_dropped_by_its_migration(sql_engine):
+    if sql_engine.dialect.name == "sqlite":
+        pytest.skip("sqlite schema is created from the models, not by alembic")
+
+    url = sql_engine.url.render_as_string(hide_password=False)
+
+    assert (await run_cli_migrate_command(url, operation="down", revision="d7a3f19c6e58")).exit_code == 0
+    assert ["value_id", "transaction_id"] not in await _tag_value_index_columns(sql_engine)
+
+    assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
+    assert ["value_id", "transaction_id"] in await _tag_value_index_columns(sql_engine)

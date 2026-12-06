@@ -1,7 +1,20 @@
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, List
 
-from sqlalchemy import TIMESTAMP, Boolean, Column, Float, ForeignKey, Integer, String, Table, Text, exists, insert
+from sqlalchemy import (
+    TIMESTAMP,
+    Boolean,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Table,
+    Text,
+    exists,
+    insert,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship, selectinload
 
 from harp.models.transactions import Transaction as TransactionModel
@@ -23,6 +36,8 @@ transaction_tag_values_association_table = Table(
         primary_key=True,
     ),
     Column("value_id", ForeignKey("tag_values.id", ondelete="CASCADE"), primary_key=True),
+    # The primary key serves "transaction -> values"; this one serves "value -> transactions" (tag filters).
+    Index("ix_trans_tag_values_value_id_transaction_id", "value_id", "transaction_id"),
 )
 
 

@@ -1,0 +1,1 @@
+Tag filters run faster: new index on ``trans_tag_values(value_id, transaction_id)``. On PostgreSQL the upgrade builds it, and writes to that table wait during the build (about 1 s per million rows; only another instance still writing to the same database is affected). Existing SQLite files get the index only through ``harp-proxy db:reset``.
