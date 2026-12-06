@@ -30,4 +30,4 @@ kind (``transactions``, ``messages``, ``bodies``)::
     {"datetime": "2026-12-06T12:00:00Z", "count": 41, ..., "partial": true, "dropped": {"bodies": 3, "transactions": 1}}
 
 The drop counts are global: they flag the bucket whatever the ``endpoint`` filter. The flag is read from the stored drop
-counts, so it survives a restart of HARP. Drops of the last seconds before a crash may be missing.
+counts, so it survives a restart of HARP. After a crash, the drops since the last completed write are missing: up to a minute of them, plus the time the queue takes to drain under pressure.

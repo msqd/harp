@@ -61,8 +61,9 @@ class IStorage(Protocol):
         self, *, endpoint: str | None, time_bucket: str, start_datetime: datetime
     ) -> list[TransactionsGroupedByTimeBucket]: ...
 
-    async def record_dropped(self, counts: dict[str, int], *, at: datetime):
-        """Persists what the storage worker dropped under pressure, per kind, as ``storage.dropped.<kind>`` metrics."""
+    async def record_dropped(self, batches: dict[datetime, dict[str, int]]):
+        """Persists what the storage worker dropped under pressure, as ``storage.dropped.<kind>`` metric values stamped
+        with the key of each batch (counts per kind), in one transaction: all of it or none."""
         ...
 
     async def dropped_by_time_bucket(

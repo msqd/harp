@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 
 from harp.utils.testing.databases import parametrize_with_database_urls
 from harp_apps.storage.models import MetricValue
@@ -18,7 +20,7 @@ async def count_values(sql_storage: SqlStorage) -> int:
 class TestDropped:
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_counts_are_stored_as_storage_dropped_metrics(self, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3, "transactions": 1}, at=T0)
+        await sql_storage.record_dropped({T0: {"bodies": 3, "transactions": 1}})
 
         assert await count_values(sql_storage) == 2
         assert (await sql_storage.metrics.find_one({"name": "storage.dropped.bodies"})).name == "storage.dropped.bodies"
@@ -28,9 +30,9 @@ class TestDropped:
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_counts_are_summed_per_bucket(self, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3}, at=T0 + timedelta(minutes=1))
-        await sql_storage.record_dropped({"bodies": 2, "messages": 1}, at=T0 + timedelta(minutes=30))
-        await sql_storage.record_dropped({"bodies": 5}, at=T0 + timedelta(hours=1))
+        await sql_storage.record_dropped({T0 + timedelta(minutes=1): {"bodies": 3}})
+        await sql_storage.record_dropped({T0 + timedelta(minutes=30): {"bodies": 2, "messages": 1}})
+        await sql_storage.record_dropped({T0 + timedelta(hours=1): {"bodies": 5}})
 
         result = await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=HOUR_BEFORE)
 
@@ -38,7 +40,7 @@ class TestDropped:
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_drops_before_the_start_are_left_out(self, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3}, at=T0 - timedelta(days=2))
+        await sql_storage.record_dropped({T0 - timedelta(days=2): {"bodies": 3}})
 
         assert await sql_storage.dropped_by_time_bucket(time_bucket="day", start_datetime=T0 - timedelta(days=1)) == {}
 
@@ -50,6 +52,26 @@ class TestDropped:
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_nothing_is_written_without_counts(self, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({}, at=T0)
+        await sql_storage.record_dropped({})
 
         assert await count_values(sql_storage) == 0
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_a_batch_is_written_whole_or_not_at_all(self, sql_storage: SqlStorage):
+        # a stale row makes the second value of the batch fail
+        await sql_storage.metrics.insert_values({"storage.dropped.messages": 9}, at=T0)
+        batch = {T0: {"bodies": 1, "messages": 1}}
+
+        with pytest.raises(IntegrityError):
+            await sql_storage.record_dropped(batch)
+
+        assert await count_values(sql_storage) == 1  # the stale row alone
+
+        async with sql_storage.session_factory() as session:
+            await session.execute(delete(MetricValue))
+            await session.commit()
+        await sql_storage.record_dropped(batch)
+
+        assert await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=HOUR_BEFORE) == {
+            T0: {"bodies": 1, "messages": 1}
+        }

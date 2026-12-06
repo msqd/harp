@@ -401,8 +401,8 @@ def recorded(worker):
     """The ``(counts, at)`` calls the worker made to persist its drops."""
     calls = []
 
-    async def record_dropped(counts, *, at):
-        calls.append((counts, at))
+    async def record_dropped(batches):
+        calls.extend((counts, at) for at, counts in batches.items())
 
     worker.storage.record_dropped = record_dropped
     return calls
@@ -503,8 +503,8 @@ async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock)
     outcomes = [RuntimeError("db down"), None]
     seen = []
 
-    async def record_dropped(counts, *, at):
-        seen.append(counts)
+    async def record_dropped(batches):
+        seen.append(list(batches.values()))
         if (outcome := outcomes.pop(0)) is not None:
             raise outcome
 
@@ -514,7 +514,7 @@ async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock)
     worker._shed("bodies")
     await worker.flush_dropped()
 
-    assert seen == [{"bodies": 1}, {"bodies": 2}]
+    assert seen == [[{"bodies": 1}], [{"bodies": 2}]]
 
 
 async def test_storage_shutdown_persists_the_pending_batch(worker, clock, recorded):
@@ -530,3 +530,37 @@ async def test_storage_shutdown_persists_the_pending_batch(worker, clock, record
     await on_shutdown(MagicMock(provider=provider))
 
     assert [counts for counts, _ in recorded] == [{"bodies": 1}, {"bodies": 1}]
+
+
+async def test_drops_are_filed_in_the_hour_they_happened(worker, recorded):
+    with freezegun.freeze_time("2026-12-01 10:59:30"):
+        worker._shed("bodies")
+    with freezegun.freeze_time("2026-12-01 11:00:10"):
+        worker._shed("bodies")
+        worker._shed("messages")
+
+    await worker.flush_dropped()
+
+    assert recorded == [
+        ({"bodies": 1}, datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC)),
+        ({"bodies": 1, "messages": 1}, datetime(2026, 12, 1, 11, 0, 10, tzinfo=UTC)),
+    ]
+
+
+async def test_a_failed_persist_keeps_each_hour_apart(worker):
+    seen = []
+
+    async def record_dropped(batches):
+        seen.append(dict(batches))
+        if len(seen) == 1:
+            raise RuntimeError("db down")
+
+    worker.storage.record_dropped = record_dropped
+    with freezegun.freeze_time("2026-12-01 10:59:30"):
+        worker._shed("bodies")
+    with freezegun.freeze_time("2026-12-01 11:00:10"):
+        worker._shed("bodies")
+    await worker.flush_dropped()
+    await worker.flush_dropped()
+
+    assert seen[1] == seen[0]

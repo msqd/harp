@@ -70,8 +70,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self.seen = set()
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
         self._last_shed_warning_at = None
-        self._unpersisted = dict.fromkeys(DROPPED_KINDS, 0)
-        self._unpersisted_at = None
+        #: Drops not persisted yet, by UTC hour: ``{hour: (time of the last drop, counts per kind)}``.
+        self._unpersisted: dict[datetime, tuple[datetime, dict[str, int]]] = {}
         self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
@@ -90,8 +90,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """Counts a dropped item and, at most once per interval, logs what was dropped since the last warning."""
         DROPPED_COUNTER.labels(kind).inc()
         self._dropped_since_warning[kind] += 1
-        self._unpersisted[kind] += 1
-        self._unpersisted_at = datetime.now(UTC)
+        self._keep_unpersisted(datetime.now(UTC), {kind: 1})
 
         now = self.clock()
         if self._last_shed_warning_at is not None and now - self._last_shed_warning_at < self.shed_warning_interval:
@@ -121,39 +120,43 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         The job goes straight to the queue, past the shedding: it is the record of what shedding dropped.
         """
-        if not any(self._unpersisted.values()):
+        if not self._unpersisted:
             return
         now = self.clock()
         if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
             return
         self._last_persist_at = now
-        counts, at = self._take_unpersisted()
+        batches = self._take_unpersisted()
 
         async def persist():
-            await self._persist(counts, at)
+            await self._persist(batches)
 
         self._queue.put_nowait((persist, True))
 
     async def flush_dropped(self):
         """Persists the drops not persisted yet, whatever the interval: for shutdown."""
-        if any(self._unpersisted.values()):
-            await self._persist(*self._take_unpersisted())
+        if self._unpersisted:
+            await self._persist(self._take_unpersisted())
 
-    def _take_unpersisted(self):
-        counts = {kind: count for kind, count in self._unpersisted.items() if count}
-        at = self._unpersisted_at
-        self._unpersisted = dict.fromkeys(DROPPED_KINDS, 0)
-        self._unpersisted_at = None
-        return counts, at
+    def _keep_unpersisted(self, at: datetime, counts: dict[str, int]):
+        """Adds drops to the hour of ``at``. The hour keeps the latest ``at``: the metric value is stamped inside it."""
+        hour = at.replace(minute=0, second=0, microsecond=0)
+        kept_at, kept = self._unpersisted.get(hour, (at, {}))
+        merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
+        self._unpersisted[hour] = (max(kept_at, at), merged)
 
-    async def _persist(self, counts: dict[str, int], at: datetime):
+    def _take_unpersisted(self) -> dict[datetime, dict[str, int]]:
+        batches = {at: counts for at, counts in self._unpersisted.values()}
+        self._unpersisted = {}
+        return batches
+
+    async def _persist(self, batches: dict[datetime, dict[str, int]]):
         try:
-            await self.storage.record_dropped(counts, at=at)
+            await self.storage.record_dropped(batches)
         except Exception as exc:
             logger.exception(f"Could not persist the drop counts, they will be retried: {exc}")
-            for kind, count in counts.items():
-                self._unpersisted[kind] += count
-            self._unpersisted_at = max(filter(None, (self._unpersisted_at, at)))
+            for at, counts in batches.items():
+                self._keep_unpersisted(at, counts)
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())

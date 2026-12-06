@@ -112,8 +112,8 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_buckets_holding_drops_are_partial_with_their_counts(self, controller, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3, "transactions": 1}, at=self.NOW - timedelta(minutes=10))
-        await sql_storage.record_dropped({"messages": 2}, at=self.NOW - timedelta(hours=5))
+        await sql_storage.record_dropped({self.NOW - timedelta(minutes=10): {"bodies": 3, "transactions": 1}})
+        await sql_storage.record_dropped({self.NOW - timedelta(hours=5): {"messages": 2}})
 
         buckets = (await self.overview(controller))["transactions"]
 
@@ -128,7 +128,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_a_bucket_with_stored_transactions_and_drops_is_partial(self, controller, sql_storage: SqlStorage):
         await self.create_transaction(sql_storage, started_at=self.NOW - timedelta(minutes=5))
-        await sql_storage.record_dropped({"transactions": 4}, at=self.NOW - timedelta(minutes=2))
+        await sql_storage.record_dropped({self.NOW - timedelta(minutes=2): {"transactions": 4}})
 
         bucket = (await self.overview(controller))["transactions"][-1]
 
@@ -145,13 +145,24 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_drops_older_than_the_range_are_left_out(self, controller, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3}, at=self.NOW - timedelta(days=3))
+        await sql_storage.record_dropped({self.NOW - timedelta(days=3): {"bodies": 3}})
 
         assert not any(b["partial"] for b in (await self.overview(controller))["transactions"])
 
     @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_the_endpoint_filter_leaves_the_flag_global(self, controller, sql_storage: SqlStorage):
+        await self.create_transaction(sql_storage, endpoint="a", started_at=self.NOW - timedelta(hours=3))
+        await sql_storage.record_dropped({self.NOW - timedelta(minutes=10): {"bodies": 3}})
+        request = Mock(spec=HttpRequest, query=MultiDict(endpoint="a", timeRange="24h"))
+
+        with freezegun.freeze_time(self.NOW):
+            response = await controller.get_overview_data(request)
+
+        assert [b["dropped"] for b in response["transactions"] if b["partial"]] == [{"bodies": 3}]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_the_flag_survives_a_restart(self, controller, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3}, at=self.NOW - timedelta(minutes=10))
+        await sql_storage.record_dropped({self.NOW - timedelta(minutes=10): {"bodies": 3}})
         before = await self.overview(controller)
 
         after = await self.overview(OverviewController(storage=sql_storage, handle_errors=False))
@@ -161,7 +172,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_daily_buckets_flag_the_day(self, controller, sql_storage: SqlStorage):
-        await sql_storage.record_dropped({"bodies": 3}, at=self.NOW - timedelta(days=2, hours=1))
+        await sql_storage.record_dropped({self.NOW - timedelta(days=2, hours=1): {"bodies": 3}})
 
         buckets = (await self.overview(controller, "7d"))["transactions"]
 

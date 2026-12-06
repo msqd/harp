@@ -498,10 +498,23 @@ class SqlStorage(IStorage):
                 for row in result.fetchall()
             ]
 
-    async def record_dropped(self, counts: dict[str, int], *, at: datetime):
-        if not counts:
-            return
-        await self.metrics.insert_values({f"{DROPPED_METRIC_PREFIX}{kind}": n for kind, n in counts.items()}, at=at)
+    async def record_dropped(self, batches: dict[datetime, dict[str, int]]):
+        """Writes all the values of all the batches in one transaction: all of them or none."""
+        async with self.session_factory() as session:
+            # Metrics first: creating one commits the session, which must not carry a half-written batch.
+            kinds = {kind for counts in batches.values() for kind in counts}
+            metric_ids = {
+                kind: (
+                    await self.metrics.find_or_create_one({"name": f"{DROPPED_METRIC_PREFIX}{kind}"}, session=session)
+                ).id
+                for kind in sorted(kinds)
+            }
+            session.add_all(
+                MetricValue(metric_id=metric_ids[kind], value=count, created_at=at)
+                for at, counts in batches.items()
+                for kind, count in counts.items()
+            )
+            await session.commit()
 
     async def dropped_by_time_bucket(
         self, *, time_bucket: str, start_datetime: datetime | None = None
