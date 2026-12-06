@@ -888,7 +888,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiohttp", specifier = ">=3.13,<4" },
+    { name = "aiohttp", specifier = ">=3.14.4,<4" },
     { name = "aiosqlite", specifier = ">=0.20,<0.22" },
     { name = "alembic", specifier = ">=1.17,<2" },
     { name = "argon2-cffi", marker = "extra == 'argon2'", specifier = ">=23.1,<26" },
@@ -918,7 +918,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.45,<3" },
     { name = "structlog", specifier = ">=25,<27" },
     { name = "svix-ksuid", specifier = ">=0.6,<0.7" },
-    { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.22.1,<0.23" },
+    { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.22.1,<0.24" },
     { name = "whistle", specifier = ">=2.0.1,<3" },
 ]
 provides-extras = ["argon2", "postgresql", "sentry"]

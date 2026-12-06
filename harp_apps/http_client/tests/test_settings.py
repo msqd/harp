@@ -86,6 +86,14 @@ class TestHttpClientSettings(BaseHttpClientSettingsTest):
         assert f"{loop_type.__module__}.{loop_type.__qualname__}" in events[0]
         assert "harp_apps.http_client.aiohttp_transport.AiohttpTransport" in events[0]
 
+    async def test_the_client_is_closed_when_the_system_is_disposed(self):
+        system = await self.create_system(self.create())
+        http_client = system.provider.get("http_client")
+
+        await system.dispose()
+
+        assert http_client.is_closed
+
     async def test_with_custom_transport(self):
         """Test http_client with custom transport."""
         settings = self.create(

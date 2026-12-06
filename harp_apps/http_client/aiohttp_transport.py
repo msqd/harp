@@ -1,4 +1,5 @@
 import asyncio
+import os
 import ssl
 from typing import AsyncIterator, Optional, Union
 
@@ -6,6 +7,7 @@ import aiohttp
 import certifi
 import httpx
 from aiohttp import hdrs
+from multidict import CIMultiDict
 
 from harp.utils.bytes import HEADER_ENCODING
 
@@ -13,8 +15,18 @@ from harp.utils.bytes import HEADER_ENCODING
 DEFAULT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=None, keepalive_expiry=5.0)
 
 
+#: What aiohttp's parser accepts of a response head. Its defaults (8190 bytes a line or field, 128 headers) refuse
+#: responses httpx takes (h11 allows a 16 KiB head, whatever the number of headers).
+MAX_LINE_SIZE = MAX_FIELD_SIZE = 32768
+MAX_HEADERS = 10000
+
+
 def _translate(exc: BaseException, request: httpx.Request) -> httpx.TransportError:
     """The httpx exception the proxy knows how to answer for, for what aiohttp raised."""
+    if isinstance(exc, aiohttp.http_exceptions.HttpProcessingError):  # also a body broken mid-way
+        return httpx.RemoteProtocolError(str(exc) or type(exc).__name__, request=request)
+    if isinstance(exc, ValueError) and not isinstance(exc, aiohttp.ClientError):  # request preparation refused
+        return httpx.LocalProtocolError(str(exc) or type(exc).__name__, request=request)
     if isinstance(exc, aiohttp.ConnectionTimeoutError):
         return httpx.ConnectTimeout(str(exc), request=request)
     if isinstance(exc, (asyncio.TimeoutError, aiohttp.ServerTimeoutError)):
@@ -34,10 +46,19 @@ class _ResponseStream(httpx.AsyncByteStream):
         self._request = request
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
+        # The read timeout bounds each wait for a chunk: aiohttp's own does not fire when its parser stalls on a
+        # malformed chunk, which would hold the request and its pool slot forever.
+        read_timeout = self._request.extensions.get("timeout", {}).get("read")
+        chunks = self._response.content.iter_any().__aiter__()
         try:
-            async for chunk in self._response.content.iter_any():
+            while True:
+                try:
+                    async with asyncio.timeout(read_timeout):
+                        chunk = await anext(chunks)
+                except StopAsyncIteration:
+                    return
                 yield chunk
-        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
             raise _translate(exc, self._request) from exc
 
     async def aclose(self) -> None:
@@ -47,6 +68,17 @@ class _ResponseStream(httpx.AsyncByteStream):
 HTTPX_ONLY_ARGUMENTS = ("cert", "proxy", "uds", "local_address", "socket_options", "trust_env")
 
 _WAY_OUT = " Set `http_client.transport.type: httpx.AsyncHTTPTransport` to keep httpx's transport."
+
+
+def _trusted_certificates() -> ssl.SSLContext:
+    """What httpx trusts for `verify: true`: `SSL_CERT_FILE`, else `SSL_CERT_DIR`, else certifi."""
+    if cafile := os.environ.get("SSL_CERT_FILE"):
+        if os.path.isfile(cafile):
+            return ssl.create_default_context(cafile=cafile)
+    if capath := os.environ.get("SSL_CERT_DIR"):
+        if os.path.isdir(capath):
+            return ssl.create_default_context(capath=capath)
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 class AiohttpTransport(httpx.AsyncBaseTransport):
@@ -89,7 +121,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         if httpx_only:
             raise TypeError(f"Unexpected arguments: {', '.join(httpx_only)}.")
         if verify is True:
-            verify = ssl.create_default_context(cafile=certifi.where())  # what httpx trusts
+            verify = _trusted_certificates()
         self._verify = verify
         self._limits = limits
         self._session: Optional[aiohttp.ClientSession] = None
@@ -97,7 +129,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
     def _get_session(self) -> aiohttp.ClientSession:
         # Created on first use: it must belong to the running loop, which the service container does not know.
         if self._session is None:
-            self._session = aiohttp.ClientSession(
+            session = aiohttp.ClientSession(
                 connector=aiohttp.TCPConnector(
                     limit=self._limits.max_connections or 0,
                     keepalive_timeout=self._limits.keepalive_expiry or 0,
@@ -105,8 +137,15 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 ),
                 cookie_jar=aiohttp.DummyCookieJar(),
                 auto_decompress=False,
+                max_line_size=MAX_LINE_SIZE,
+                max_field_size=MAX_FIELD_SIZE,
+                max_headers=MAX_HEADERS,
                 skip_auto_headers=(hdrs.ACCEPT, hdrs.ACCEPT_ENCODING, hdrs.USER_AGENT, hdrs.CONTENT_TYPE),
             )
+            # aiohttp's own merge keeps one of the headers repeated in different casings (`X-A`, `x-a`): hand them over
+            # as given. Set on the instance, as subclassing a session is discouraged by aiohttp.
+            session._prepare_headers = lambda headers: CIMultiDict(headers or ())
+            self._session = session
         return self._session
 
     @staticmethod
@@ -122,11 +161,11 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         chunked = "transfer-encoding" in request.headers
         body = request.stream if chunked else await request.aread()
-        headers = [
-            (name.decode(HEADER_ENCODING), value.decode(HEADER_ENCODING))
-            for name, value in request.headers.raw
-            if not (chunked and name.lower() == b"transfer-encoding")  # aiohttp sets it when asked to chunk
-        ]
+        # Built by hand: aiohttp merges what it is given as a list or a dict, and duplicates in other casings are lost.
+        headers = CIMultiDict()
+        for name, value in request.headers.raw:
+            if not (chunked and name.lower() == b"transfer-encoding"):  # aiohttp sets it when asked to chunk
+                headers.add(name.decode(HEADER_ENCODING), value.decode(HEADER_ENCODING))
         try:
             response = await self._get_session().request(
                 request.method,
@@ -137,7 +176,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 allow_redirects=False,
                 timeout=self._timeout(request),
             )
-        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
             raise _translate(exc, request) from exc
 
         return httpx.Response(

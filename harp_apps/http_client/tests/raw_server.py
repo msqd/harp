@@ -14,9 +14,18 @@ class RawServer:
     connections opened and the most requests in flight at once.
     """
 
-    def __init__(self, *replies: bytes, delay: float = 0, close: bool = False, reset: bool = False, ssl_context=None):
+    def __init__(
+        self,
+        *replies: bytes | tuple[bytes, ...],
+        delay: float = 0,
+        part_pause: float = 0.2,
+        close: bool = False,
+        reset: bool = False,
+        ssl_context=None,
+    ):
         self.replies = list(replies) or [OK]
         self.delay = delay
+        self.part_pause = part_pause
         self.close = close
         self.reset = reset
         self.ssl_context = ssl_context
@@ -60,11 +69,15 @@ class RawServer:
                         sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                         break
                     reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-                    writer.write(reply)
-                    await writer.drain()
+                    parts = (reply,) if isinstance(reply, bytes) else reply  # a tuple is sent in pieces, paused
+                    for index, part in enumerate(parts):
+                        if index:
+                            await asyncio.sleep(self.part_pause)
+                        writer.write(part)
+                        await writer.drain()
                 finally:
                     self.in_flight -= 1
-                if self.close or not reply:
+                if self.close or not any(parts):
                     break
         except (asyncio.IncompleteReadError, ConnectionError, ssl.SSLError):
             pass

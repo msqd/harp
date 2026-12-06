@@ -3,7 +3,7 @@ from os.path import dirname
 from pathlib import Path
 
 from harp import get_logger
-from harp.config import Application, OnBindEvent
+from harp.config import Application, OnBindEvent, OnShutdownEvent
 
 from .settings import HttpClientSettings
 
@@ -27,8 +27,14 @@ async def on_bind(event: OnBindEvent):
     )
 
 
+async def on_shutdown(event: OnShutdownEvent):
+    # Closes the transport too: aiohttp warns about every unclosed session.
+    await event.provider.get("http_client").aclose()
+
+
 application = Application(
     dependencies=[],
     on_bind=on_bind,
+    on_shutdown=on_shutdown,
     settings_type=HttpClientSettings,
 )

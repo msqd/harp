@@ -83,8 +83,10 @@ The common arguments are ``verify``, ``retries`` and ``limits`` (``httpx.Limits`
 transport honours them or refuses them at startup. The aiohttp one refuses ``retries`` above 0,
 ``limits.max_keepalive_connections``, a ``verify`` that is neither a boolean nor an ``ssl.SSLContext`` (a CA path),
 ``http2``, ``http1: false``, ``cert``, ``proxy``, ``uds``, ``local_address``, ``socket_options`` and ``trust_env``, with
-a message naming ``httpx.AsyncHTTPTransport``. ``verify: true`` trusts certifi, like httpx. The ``write`` timeout is not
-applied and responses always report HTTP/1.1.
+a message naming ``httpx.AsyncHTTPTransport``. ``verify: true`` trusts what httpx trusts: ``SSL_CERT_FILE``, else ``SSL_CERT_DIR``, else
+certifi. The ``write`` timeout is not applied, the upstream connection is HTTP/1.1 only (responses always report
+HTTP/1.1), and response parsing is stricter than httpx's: a response with both ``Content-Length`` and
+``Transfer-Encoding``, or a 204 with a body, answers 502. The ``read`` timeout bounds each wait for a chunk of the body.
 
 The startup log names the upstream transport and the event loop in use.
 

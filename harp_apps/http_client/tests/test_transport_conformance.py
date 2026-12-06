@@ -257,7 +257,7 @@ async def test_body_cut_short_is_a_remote_protocol_error(transport):
 
 
 @pytest.fixture
-def tls(tmp_path):
+def tls_certificate(tmp_path):
     key, certificate = tmp_path / "key.pem", tmp_path / "cert.pem"
     subprocess.run(
         ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1"]
@@ -265,6 +265,12 @@ def tls(tmp_path):
         check=True,
         capture_output=True,
     )
+    return key, certificate
+
+
+@pytest.fixture
+def tls(tls_certificate):
+    key, certificate = tls_certificate
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate, key)
     return context
@@ -274,6 +280,37 @@ async def test_certificate_is_verified_by_default(transport, tls):
     async with RawServer(ssl_context=tls) as server:
         with pytest.raises(httpx.ConnectError):
             await send(transport, get(server.url))
+
+
+async def test_ssl_cert_file_is_trusted_like_httpx_does(transport_type, tls, tls_certificate, monkeypatch):
+    monkeypatch.setenv("SSL_CERT_FILE", str(tls_certificate[1]))
+    transport = transport_class(transport_type)()  # built after the environment is set, as httpx reads it then
+    try:
+        async with RawServer(ssl_context=tls) as server:
+            response, raw = await send(transport, get(server.url))
+    finally:
+        await transport.aclose()
+    assert (response.status_code, raw) == (200, b"ok")
+
+
+async def test_ssl_cert_dir_is_trusted_like_httpx_does(transport_type, tls, tls_certificate, tmp_path, monkeypatch):
+    certificates = tmp_path / "certs"
+    certificates.mkdir()
+    subject_hash = subprocess.run(
+        ["openssl", "x509", "-noout", "-subject_hash", "-in", str(tls_certificate[1])],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    (certificates / f"{subject_hash}.0").write_bytes(tls_certificate[1].read_bytes())
+    monkeypatch.setenv("SSL_CERT_DIR", str(certificates))
+    transport = transport_class(transport_type)()
+    try:
+        async with RawServer(ssl_context=tls) as server:
+            response, raw = await send(transport, get(server.url))
+    finally:
+        await transport.aclose()
+    assert (response.status_code, raw) == (200, b"ok")
 
 
 async def test_verification_can_be_turned_off(make_transport, tls):
@@ -378,3 +415,60 @@ async def test_connection_refused_is_classified_as_a_network_error_by_the_proxy(
     with pytest.raises(httpx.TransportError) as caught:
         await send(transport, get("http://127.0.0.1:1"))
     assert _get_base_network_error_type(type(caught.value)) is not None
+
+
+# --- what the proxy must survive from real upstreams -----------------------------------------------------------------
+
+
+def test_the_c_parser_is_tested(monkeypatch):
+    """The malformed-chunk behaviour below differs with aiohttp's pure Python parser: test the one that ships."""
+    import os
+
+    assert not os.environ.get("AIOHTTP_NO_EXTENSIONS")
+
+
+async def test_malformed_chunk_ends_as_a_mid_body_failure_within_the_read_timeout(transport):
+    reply = (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n", b"zz\r\nxx\r\n0\r\n\r\n")
+    timeout = {"read": 1, "connect": 1, "write": 1, "pool": 1}
+    async with RawServer(reply, close=True) as server:
+        with pytest.raises(httpx.TransportError):
+            await asyncio.wait_for(send(transport, get(server.url, extensions={"timeout": timeout})), 4)
+
+
+async def test_a_large_header_is_accepted(transport):
+    reply = b"HTTP/1.1 200 OK\r\nSet-Cookie: session=" + b"x" * 15000 + b"\r\nContent-Length: 2\r\n\r\nok"
+    async with RawServer(reply) as server:
+        response, raw = await send(transport, get(server.url))
+    assert (len(response.headers["set-cookie"]), raw) == (15008, b"ok")
+
+
+async def test_many_headers_are_accepted(transport):
+    headers = b"".join(b"X-%d: v\r\n" % i for i in range(300))
+    async with RawServer(b"HTTP/1.1 200 OK\r\n" + headers + b"Content-Length: 2\r\n\r\nok") as server:
+        response, raw = await send(transport, get(server.url))
+    assert (len(response.headers), raw) == (301, b"ok")
+
+
+async def test_request_headers_repeated_with_different_casing_are_all_sent(transport):
+    headers = [("host", "stub"), ("X-Dup", "1"), ("x-dup", "2"), ("X-DUP", "3")]
+    async with RawServer() as server:
+        await send(transport, get(server.url, headers=headers))
+    assert server.requests[0].split(b"\r\n")[1:5] == [b"host: stub", b"X-Dup: 1", b"x-dup: 2", b"X-DUP: 3"]
+
+
+async def test_a_header_that_cannot_be_sent_is_a_transport_error(transport):
+    async with RawServer() as server:
+        request = get(server.url, headers=[("host", "stub"), ("x-bad", "a\r\nInjected: 1")])
+        with pytest.raises(httpx.TransportError):
+            await send(transport, request)
+    assert server.requests == []
+
+
+def test_aiohttp_processing_errors_are_translated_as_protocol_errors():
+    import aiohttp
+
+    from harp_apps.http_client.aiohttp_transport import _translate
+
+    error = _translate(aiohttp.http_exceptions.TransferEncodingError("bad chunk"), get("http://x"))
+
+    assert isinstance(error, httpx.RemoteProtocolError)
