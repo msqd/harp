@@ -9,7 +9,7 @@ from harp.models.transactions import Transaction
 from harp.settings import PAGE_SIZE
 from harp.views.json import json
 from harp_apps.storage.models.flags import FLAGS_BY_NAME
-from harp_apps.storage.types import IStorage
+from harp_apps.storage.types import InvalidCursor, IStorage
 
 from ..filters import (
     AbstractMinMaxFacet,
@@ -76,9 +76,10 @@ class TransactionsController(RoutingController):
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
-        page = int(request.query.get("page", 1))
-        if page < 1:
-            page = 1
+        try:
+            page = max(int(request.query.get("page", 1)), 1)
+        except ValueError:
+            return JsonHttpResponse({"error": "Invalid 'page': expected an integer"}, status=400)
 
         cursor = str(request.query.get("cursor", ""))
 
@@ -88,16 +89,19 @@ class TransactionsController(RoutingController):
         except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
-        results = await self.storage.get_transaction_list(
-            with_messages=True,
-            filters=filters,
-            page=page,
-            cursor=cursor,
-            username=request.extensions.get("user") or "anonymous",
-            text_search=request.query.get("search", ""),
-            from_=from_,
-            to=to,
-        )
+        try:
+            results = await self.storage.get_transaction_list(
+                with_messages=True,
+                filters=filters,
+                page=page,
+                cursor=cursor,
+                username=request.extensions.get("user") or "anonymous",
+                text_search=request.query.get("search", ""),
+                from_=from_,
+                to=to,
+            )
+        except InvalidCursor as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
 
         return json(
             {
