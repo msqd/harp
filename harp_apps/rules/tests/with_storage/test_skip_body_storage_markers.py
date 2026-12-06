@@ -370,11 +370,9 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         transactions = await sql_storage.get_transaction_list(username="anonymous", with_messages=True)
         assert len(transactions) == 1
 
-        # Verify only request message was stored (response was skipped)
-        assert len(transactions[0].messages) == 1
+        # Verify only the request side was stored (response was skipped)
+        assert [msg.kind for msg in transactions[0].messages] == ["request", "forwarded-request"]
         request_msg = transactions[0].messages[0]
-
-        # Verify it's the request message
         assert request_msg.kind == "request"
         assert request_msg.headers is not None
         assert request_msg.body is not None

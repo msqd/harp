@@ -56,6 +56,9 @@ UNSAMPLED_COUNTER = Counter(
 DROPPED_KINDS = ("transactions", "messages", "bodies")
 
 #: Backlog size (queued jobs) at which each pressure level starts. A request is about 8 jobs.
+#: Message kinds that carry the caller's request: its markers (skip, no-store) apply to them alike.
+REQUEST_SIDE_KINDS = ("request", "forwarded-request")
+
 PRESSURE_LEVELS = {level: 10**level for level in range(1, 5)}
 
 # Expose every series at 0 from startup, so alerts and rate() never face a missing series.
@@ -287,14 +290,14 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         markers = event.transaction.markers
         if "no-store" not in _cache_control_directives(event.message):
             return
-        if event.message.kind == "request":
+        if event.message.kind in REQUEST_SIDE_KINDS:
             markers.update((NO_STORE_REQUEST, NO_STORE_RESPONSE))
         elif event.message.kind == "response":
             markers.add(NO_STORE_RESPONSE)
 
     @staticmethod
     def _is_no_store(event: HttpMessageEvent) -> bool:
-        wanted = NO_STORE_REQUEST if event.message.kind == "request" else NO_STORE_RESPONSE
+        wanted = NO_STORE_REQUEST if event.message.kind in REQUEST_SIDE_KINDS else NO_STORE_RESPONSE
         return wanted in event.transaction.markers
 
     async def on_transaction_message(self, event: HttpMessageEvent):
@@ -310,7 +313,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip this entire message
         skip_message = (
-            event.message.kind == "request"
+            event.message.kind in REQUEST_SIDE_KINDS
             and SKIP_REQUEST_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_STORAGE in event.transaction.markers
@@ -339,7 +342,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip headers
         skip_headers = (
-            event.message.kind == "request"
+            event.message.kind in REQUEST_SIDE_KINDS
             and SKIP_REQUEST_HEADERS_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_HEADERS_STORAGE in event.transaction.markers
@@ -360,7 +363,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip body
         skip_body = (
-            event.message.kind == "request"
+            event.message.kind == "forwarded-request"
+            or event.message.kind == "request"
             and SKIP_REQUEST_BODY_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_BODY_STORAGE in event.transaction.markers

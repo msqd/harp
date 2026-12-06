@@ -21,7 +21,7 @@ Redacted values are replaced in every copy HARP keeps:
 
 - the **request summary** (``GET /oauth/token?client_secret=REDACTED``): the value of each named query parameter, every
   occurrence, the name stays;
-- the **headers** of each request and response message: the whole value, every occurrence, the name stays. ``Bearer xyz``
+- the **headers** of each request, forwarded request and response message: the whole value, every occurrence, the name stays. ``Bearer xyz``
   becomes ``REDACTED``, and a ``Cookie`` or ``Set-Cookie`` value is replaced whole, cookie names included;
 - the **headers of the cache entry**, under the conditions below.
 

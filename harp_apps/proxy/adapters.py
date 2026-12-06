@@ -1,7 +1,7 @@
 import time
 from base64 import b64encode
 from ipaddress import IPv4Network, IPv6Network, ip_address
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, Optional, Sequence
 from urllib.parse import unquote, urlparse
 
 from httpx import AsyncClient, Request, Response
@@ -74,16 +74,26 @@ class HttpClientProxyAdapter:
         self.user_agent = self.user_agent or self._get_default_user_agent()
         self.extensions = extensions or {}
 
-    async def send(self, request: HttpRequest, url: str, *, transaction: Optional[Transaction] = None) -> Response:
+    async def send(
+        self,
+        request: HttpRequest,
+        url: str,
+        *,
+        transaction: Optional[Transaction] = None,
+        on_forward: Optional[Callable[[Request], Awaitable[None]]] = None,
+    ) -> Response:
         """
         Send the HTTP request using the provided URL.
 
         :param request: The HttpRequest object to be sent.
         :param url: The URL to which the request is sent.
         :param transaction: The transaction the request belongs to, whose redaction and markers the cache applies.
+        :param on_forward: Called with the upstream request, built and about to be sent, whatever comes of the send.
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
         request = self._build_request(request, url, transaction=transaction)
+        if on_forward is not None:
+            await on_forward(request)
         response = await self.http_client.send(request, stream=True)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
 

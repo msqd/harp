@@ -13,10 +13,19 @@ from urllib.parse import unquote_to_bytes, urlencode, urlsplit
 from whistle import IAsyncEventDispatcher
 
 from harp import get_logger
-from harp.http import BaseHttpMessage, ClientDisconnected, HttpError, HttpRequest, HttpResponse, RejectedRequest
+from harp.http import (
+    BaseHttpMessage,
+    ClientDisconnected,
+    ForwardedHttpRequest,
+    HttpError,
+    HttpRequest,
+    HttpResponse,
+    RejectedRequest,
+)
 from harp.http.utils import HOP_BY_HOP_HEADERS, hop_by_hop_names, parse_cache_control
 from harp.models import Transaction
 from harp.utils.api import api
+from harp.utils.bytes import header_str
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp.utils.tpdex import tpdex
 from harp.settings import (
@@ -334,7 +343,19 @@ class HttpProxyController(AbstractHttpProxyController):
         :param full_url: The full URL to which the request is forwarded.
         :return: The HTTP response received from the remote server, its body streamed from the remote as it is read.
         """
-        response = await self.proxy.send(context.request, full_url, transaction=transaction)
+
+        async def record_forwarded(remote_request) -> None:
+            forwarded = ForwardedHttpRequest(
+                method=remote_request.method,
+                path=remote_request.url.path,
+                query=remote_request.url.params.multi_items(),
+                headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
+            )
+            await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, forwarded))
+
+        response = await self.proxy.send(
+            context.request, full_url, transaction=transaction, on_forward=record_forwarded
+        )
 
         # Our cache answers this in the response extensions, and the adapter copies that answer into
         # `X-Cache` for the client's benefit. Reading the header back here instead would take the
@@ -543,6 +564,8 @@ class HttpProxyController(AbstractHttpProxyController):
         for name in _connection_named_headers(request.headers):
             request.headers.popall(name, None)
         request.headers.popall("connection", None)
+
+        request.received_headers = CIMultiDict(request.headers)
 
         # create the context, an event that will be passed through the transaction lifecycle.
         context = ProxyFilterEvent(

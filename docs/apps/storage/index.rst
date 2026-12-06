@@ -58,6 +58,12 @@ backends for blobs).
 Core storage
 ::::::::::::
 
+Each transaction stores the messages it carried. The ``request`` message holds the headers as the client sent them,
+before any rule ran. When HARP sends the request to a remote, a ``forwarded-request`` message holds the headers it
+sent: the ``Host`` and ``User-Agent`` it set, forwarding headers, endpoint credentials, headers set by rules. It has
+headers and no body, follows the same redaction and ``no-store`` rules as the request, and is absent when no remote was
+reached (no remote available, or a rule answered).
+
 The core storage leverages `SQLAlchemy <https://www.sqlalchemy.org/>`_ to store the transactions in a SQL database.
 
 HARP works with the following SQL databases. ``storage.url`` accepts only these schemes (``postgresql``,

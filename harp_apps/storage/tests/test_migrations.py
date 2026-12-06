@@ -50,3 +50,26 @@ async def test_tag_value_index_is_added_and_dropped_by_its_migration(sql_engine)
 
     assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
     assert ["value_id", "transaction_id"] in await _tag_value_index_columns(sql_engine)
+
+
+async def _message_kind_length(sql_engine):
+    async with sql_engine.connect() as conn:
+        columns = await conn.run_sync(lambda sync: inspect(sync).get_columns("messages"))
+    return next(column["type"].length for column in columns if column["name"] == "kind")
+
+
+async def test_message_kind_holds_forwarded_request(sql_engine):
+    assert await _message_kind_length(sql_engine) >= len("forwarded-request")
+
+
+async def test_message_kind_widening_is_applied_and_reverted_by_its_migration(sql_engine):
+    if sql_engine.dialect.name == "sqlite":
+        pytest.skip("sqlite schema is created from the models, not by alembic")
+
+    url = sql_engine.url.render_as_string(hide_password=False)
+
+    assert (await run_cli_migrate_command(url, operation="down", revision="e4b8a60d3f19")).exit_code == 0
+    assert await _message_kind_length(sql_engine) == 10
+
+    assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
+    assert await _message_kind_length(sql_engine) >= len("forwarded-request")
