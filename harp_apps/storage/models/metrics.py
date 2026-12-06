@@ -35,8 +35,8 @@ class MetricsRepository(Repository[Metric]):
         self.values = MetricValuesRepository(session_factory)
 
     @with_session
-    async def insert_values(self, values: dict, /, session):
-        now = datetime.now(UTC)
+    async def insert_values(self, values: dict, /, session, *, at: datetime | None = None):
+        now = at or datetime.now(UTC)
         for name, value in values.items():
             metric = await self.find_or_create_one({"name": name}, session=session)
             await self.values.create(
