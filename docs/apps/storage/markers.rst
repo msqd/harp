@@ -25,6 +25,7 @@ Prefix          Cause                                           Markers
 ``client-``     The client went away                            ``client-disconnected``
 ``upstream-``   The upstream went away                          ``upstream-disconnected``
 ``no-store-``   A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
+(none)          The transaction never finished                  ``abandoned``
 ==============  ==============================================  ==========================================================
 
 The storage worker sets the ``shed-`` markers when it drops the messages or bodies of a transaction because
@@ -145,6 +146,27 @@ client got the status and the headers, then a body cut short, so the transaction
 response headers and the body received (up to the recording cap), not an error response. It is graded by TPDEX like a
 completed transaction. The failure counts for the endpoint's liveness as a ``network_error`` under ``break_on``, and
 is logged as one warning line.  The marker is returned by the transaction API.
+
+Abandoned Marker
+----------------
+
+``abandoned``
+~~~~~~~~~~~~~
+
+.. versionadded:: 0.14
+
+Added by the transaction API, never stored, to a transaction that has no end and started at least 5 minutes ago, in
+the list and in the detail. Causes:
+
+- the process that served it crashed;
+- storage dropped its end under load;
+- a long-lived response (server-sent events, long polling) has been open for more than 5 minutes: it is listed
+  ``abandoned`` while still running.
+
+A younger unfinished transaction is in progress: ``GET /api/transactions`` leaves it out of ``items`` and ``total`` and
+returns the count of those as ``inProgress``, under the same filters, search and period, on every page. The filter
+counts leave them out too. The abandoned transaction is listed with its partial data and is not counted in
+``inProgress``, so a crashed row never counts as in progress forever.
 
 No-store Markers
 ----------------

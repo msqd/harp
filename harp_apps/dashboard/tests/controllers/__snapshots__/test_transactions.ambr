@@ -156,6 +156,7 @@
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
@@ -179,6 +180,7 @@
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
@@ -202,6 +204,7 @@
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
@@ -225,6 +228,7 @@
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
@@ -237,6 +241,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-redis]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -250,6 +255,7 @@
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
@@ -301,6 +307,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-sql]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -314,6 +321,7 @@
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
@@ -365,6 +373,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-redis]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -378,6 +387,7 @@
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
@@ -429,6 +439,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-sql]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -442,6 +453,7 @@
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),

@@ -82,5 +82,16 @@ class TestSystemControllerStorageCounts(
     @parametrize_with_settings(EMPTY)
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("sql")
-    async def test_period_defaults_to_the_janitor_default(self, controller: SystemController):
-        assert (await self._get_storage(controller))["period"] == 600
+    async def test_period_is_null_without_janitor(self, controller: SystemController):
+        assert (await self._get_storage(controller))["period"] is None
+
+    @parametrize_with_settings(EMPTY)
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_dropped_metrics_are_not_sampled_counts(self, controller: SystemController, sql_storage):
+        await self._insert_sample(sql_storage, {"storage.transactions": 1, "storage.dropped.foo": 5}, SAMPLED_AT)
+
+        payload = await self._get_storage(controller)
+
+        assert set(payload["counts"]) == {"transactions"}
+        assert set(payload["sampled_at"]) == {"transactions"}

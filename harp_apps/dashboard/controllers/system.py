@@ -11,8 +11,8 @@ from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, Ro
 from harp.http import HttpRequest, HttpResponse, JsonHttpResponse
 from harp.typedefs.global_settings import GlobalSettings
 from harp.views.json import json
-from harp_apps.janitor.settings import JanitorSettings
-from harp_apps.storage.models import MetricValue
+from harp_apps.storage.constants import DROPPED_METRIC_PREFIX
+from harp_apps.storage.models import Metric, MetricValue
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IStorage
 from harp_apps.update_check.service import UpdateCheck
@@ -121,7 +121,12 @@ class SystemController(RoutingController):
             MetricValue,
         ).subquery()
         v = aliased(MetricValue, subquery)
-        query = select(v).where(subquery.c.rank == 1).options(joinedload(v.metric))
+        query = (
+            select(v)
+            .join(v.metric)
+            .where(subquery.c.rank == 1, ~Metric.name.startswith(DROPPED_METRIC_PREFIX))
+            .options(joinedload(v.metric))
+        )
 
         async with self.storage.session_factory() as session:
             result = (await session.execute(query)).scalars().all()
@@ -131,7 +136,7 @@ class SystemController(RoutingController):
                 "settings": asdict(self.settings.get("storage", {}), secure=True, mode="python"),
                 "counts": {value.metric.name.split(".", 1)[-1]: value.value for value in result},
                 "sampled_at": {value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
-                "period": self.settings.get("janitor", JanitorSettings()).period,
+                "period": janitor.period if (janitor := self.settings.get("janitor")) else None,
             }
         )
 
