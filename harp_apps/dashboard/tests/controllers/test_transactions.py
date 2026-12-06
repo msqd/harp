@@ -209,6 +209,13 @@ class TestTransactionsFilterCountsThroughASGI(
         assert self.counts(payload, "endpoint") == {"/": 2}
 
     @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search_with_nul_byte(self, controller, client):
+        await self.at(controller.storage, endpoint="ab")
+        await self.at(controller.storage, endpoint="other")
+
+        assert self.counts(await self.filters(client, "search=a%00b"), "endpoint") == {"ab": 1, "other": 0}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_invalid_range_is_a_client_error(self, controller, client):
         response = await client.http_get("/api/transactions/filters?from=nope")
 
@@ -318,6 +325,13 @@ class TestTransactionsListFiltersThroughASGI(
         await self.create_transaction(controller.storage, endpoint="hay")
 
         assert await self.endpoints_of(client, "?search=needle") == ["needle"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search_with_nul_byte(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="ab")
+        await self.create_transaction(controller.storage, endpoint="other")
+
+        assert await self.endpoints_of(client, "?search=a%00b") == ["ab"]
 
 
 class TestTransactionsJsonThroughASGI(

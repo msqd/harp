@@ -131,8 +131,10 @@ def _text_clause(search_text: str):
     """
     Condition keeping transactions whose endpoint or any message summary contains ``search_text``, matched literally
     (``%`` and ``_`` are not wildcards). Messages are tested with ``EXISTS``, not joined, so a transaction is one row
-    however many messages match, and the count and the page apply to transactions.
+    however many messages match, and the count and the page apply to transactions. NUL bytes are dropped: PostgreSQL
+    refuses them in text.
     """
+    search_text = search_text.replace("\x00", "")
     message_matches = (
         select(SqlMessage.id)
         .where(
