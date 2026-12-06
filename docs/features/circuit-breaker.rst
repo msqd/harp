@@ -28,9 +28,10 @@ If no URLs are available in the active pool, the proxy returns a 503 error code 
 After ``check_after`` seconds, whatever made the URL unavailable, the circuit breaker moves it to the half-open state
 (``CHECKING``) by itself. This is an intermediate state where the URL receives live traffic again, and its failure
 history is forgotten. Each response that is not a failure (not matched by ``break_on``) counts as a success for the
-liveness algorithm: once ``success_threshold`` successes are reached the circuit breaker closes and the URL is added
-back to the active pool, while a failure (as soon as ``failure_threshold`` is reached) reopens it, for another
-``check_after`` delay. A URL whose upstream keeps failing never goes back up.
+liveness algorithm. With ``naive`` or ``leaky``, once ``success_threshold`` successes are reached the circuit breaker
+closes and the URL is added back to the active pool, while a failure (as soon as ``failure_threshold`` is reached)
+reopens it, for another ``check_after`` delay. With the default ``ignore`` liveness, which tracks no score, a single
+success closes it. A URL whose upstream keeps failing never goes back up.
 
 To reduce the amount of errors passing through, it is possible to setup a probe that will run on a regular basis to
 verify the health status of all endpoints. Please note that even URLs that are not in the active pool are probed,

@@ -31,8 +31,7 @@ async def test_basic(liveness_type):
     response = await controller(HttpRequest())
 
     assert response.status == 200
-    # under the ignore default (unset or inherit), live traffic never changes the state
-    assert remote[BASE_URL].status == (CHECKING if liveness_type in (None, "ignore", "inherit") else UP)
+    assert remote[BASE_URL].status == UP
 
 
 @respx.mock
@@ -245,3 +244,40 @@ async def test_upstream_that_keeps_failing_never_goes_up():
         assert remote[BASE_URL].status == DOWN
         await asyncio.sleep(0.15)
         assert remote[BASE_URL].status == CHECKING
+
+
+@respx.mock
+@pytest.mark.parametrize("liveness", [None, {"type": "ignore"}, {"type": "inherit"}])
+async def test_ignore_liveness_down_endpoint_recovers_on_a_success(liveness):
+    respx.get(BASE_URL).mock(return_value=httpx.Response(200))
+    remote = Remote.from_settings_dict(
+        {
+            **({"liveness": liveness} if liveness is not None else {}),
+            "endpoints": [{"url": BASE_URL}],
+            "check_after": 0.05,
+        }
+    )
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
+
+    remote.set_down(BASE_URL)
+    assert remote[BASE_URL].status == DOWN
+    await asyncio.sleep(0.2)
+    assert remote[BASE_URL].status == CHECKING
+
+    assert (await controller(HttpRequest())).status == 200
+    assert remote[BASE_URL].status == UP
+
+
+@respx.mock
+async def test_ignore_liveness_leaves_an_up_endpoint_untouched():
+    route = respx.get(BASE_URL).mock(return_value=httpx.Response(200))
+    remote = Remote.from_settings_dict({"endpoints": [{"url": BASE_URL}], "break_on": ["http_5xx", "network_error"]})
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
+    remote.set_up(BASE_URL)
+
+    await controller(HttpRequest())
+    assert remote[BASE_URL].status == UP
+
+    route.mock(return_value=httpx.Response(500))
+    await controller(HttpRequest())
+    assert remote[BASE_URL].status == UP
