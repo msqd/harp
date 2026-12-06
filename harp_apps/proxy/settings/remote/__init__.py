@@ -10,6 +10,7 @@ from harp import get_logger
 from harp.config import Configurable, Stateful
 from harp.utils.background import is_event_loop_running
 from harp.utils.urls import normalize_url
+from harp_apps.proxy.adapters import strip_credentials
 from harp_apps.metrics.constants import PROXY_ENDPOINT_STATE_CHANGES, PROXY_ENDPOINT_UP, PROXY_POOL_SIZE
 from harp_apps.proxy.constants import (
     ALL_BREAK_ON_VALUES,
@@ -184,13 +185,13 @@ class Remote(Stateful[RemoteSettings]):
     def _expose_metrics(self):
         """Publish the state of each url and the size of each pool, counting the transitions since last time.
 
-        Labels come from the configuration only: the endpoint name, its urls, the two pool names."""
+        Labels come from the configuration only: the endpoint name, its urls without credentials, the two pool names."""
         if self.name is None:
             return
         if self._exposed_states is None:
             self._exposed_states = {}
-        for url, endpoint in self._endpoints.items():
-            url = str(endpoint.settings.url)
+        for endpoint in self._endpoints.values():
+            url = strip_credentials(str(endpoint.settings.url))
             previous = self._exposed_states.get(url)
             if previous is not None and previous != endpoint.status:
                 PROXY_ENDPOINT_STATE_CHANGES.labels(

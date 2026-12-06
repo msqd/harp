@@ -3,7 +3,7 @@
 import itertools
 
 import pytest
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, generate_latest
 
 from harp_apps.proxy.settings.endpoint import Endpoint, EndpointSettings
 from harp_apps.proxy.settings.remote import Remote, RemoteSettings
@@ -135,3 +135,17 @@ def test_a_remote_without_a_name_exposes_nothing():
     Remote(settings=RemoteSettings(endpoints=[{"url": "http://anon.test/"}]))
 
     assert up_endpoints() == before
+
+
+def test_url_labels_never_carry_credentials(name):
+    remote = make_remote(name, endpoints=[{"url": "http://user:s3cret@c.test/"}])
+
+    remote.set_up("http://user:s3cret@c.test/")
+    remote.set_down("http://user:s3cret@c.test/")
+
+    scraped = generate_latest().decode()
+    assert "s3cret" not in scraped
+    assert "user:" not in scraped
+    assert "@c.test" not in scraped
+    assert up(name, "http://c.test/") == 0
+    assert changes(name, "http://c.test/", "UP", "DOWN") == 1

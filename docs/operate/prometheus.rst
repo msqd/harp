@@ -94,7 +94,8 @@ Metrics at the http client level (the innermost layer, when the proxy controller
   Labels: ``name``, ``method``, ``exception`` (the exception type).
 
 Metrics about the state of the endpoints. ``endpoint`` is the endpoint name and ``url`` one of the urls of its remote,
-both from the configuration: an endpoint or url that is not configured has no series.
+both from the configuration: an endpoint or url that is not configured has no series. ``url`` labels never carry
+credentials: the ``user:password@`` part of a configured url is dropped.
 
 * ``harp_proxy_endpoint_up``, a gauge that is ``1`` when the url is ``UP``, ``0`` when it is ``DOWN`` or ``CHECKING``.
   It follows every change of state: liveness, probe, dashboard or the end of ``check_after``.
