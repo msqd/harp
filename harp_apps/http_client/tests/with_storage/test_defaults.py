@@ -40,6 +40,7 @@ class TestDefaultsWithStorage(BaseTestDefaultsWith):
             "migrate": ANY,
             "url": ANY,
             "redis": None,
+            "sampling": {"rate": 1.0, "endpoints": {}},
         }
 
         assert type(system.provider.get(IBlobStorage)).__name__ == "SqlBlobStorage"

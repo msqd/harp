@@ -1,3 +1,4 @@
+import random
 from datetime import UTC
 from functools import partial
 
@@ -35,6 +36,8 @@ from harp_apps.storage.constants import (
 )
 from harp_apps.storage.models import Message as SqlMessage
 from harp_apps.storage.models import Transaction as SqlTransaction
+from harp_apps.storage.settings import StorageSettings
+from harp_apps.storage.settings.sampling import SamplingSettings
 from harp_apps.storage.types import IBlobStorage, IStorage
 
 logger = get_logger(__name__)
@@ -43,6 +46,11 @@ DROPPED_COUNTER = Counter(
     "harp_dropped",
     "Items the storage worker did not store because of queue pressure, by kind.",
     ["kind"],
+)
+
+UNSAMPLED_COUNTER = Counter(
+    "harp_storage_unsampled",
+    "Transactions the storage worker did not store because the sampling rate left them out.",
 )
 
 DROPPED_KINDS = ("transactions", "messages", "bodies")
@@ -61,7 +69,17 @@ def _cache_control_directives(message) -> set[str]:
 
 
 class StorageAsyncWorkerQueue(AsyncWorkerQueue):
-    def __init__(self, engine: AsyncEngine, storage: IStorage, blob_storage: IBlobStorage):
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        storage: IStorage,
+        blob_storage: IBlobStorage,
+        settings: StorageSettings = None,
+        *,
+        rng: random.Random = None,
+    ):
+        self.sampling = settings.sampling if settings else SamplingSettings()
+        self.rng = rng or random.Random()
         self.engine = engine
         self.storage = storage
         self.blob_storage = blob_storage
@@ -150,6 +168,11 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             event.transaction.markers.add(SKIP_STORAGE)
             self._shed("transactions")
 
+        if SKIP_STORAGE not in event.transaction.markers and not self._is_sampled(event):
+            # Decided once, here: the marker makes the message and end handlers skip the whole transaction too.
+            event.transaction.markers.add(SKIP_STORAGE)
+            UNSAMPLED_COUNTER.inc()
+
         if SKIP_STORAGE in event.transaction.markers:
             return
 
@@ -161,6 +184,9 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Schedule
         await self.push(create_transaction)
+
+    def _is_sampled(self, event: TransactionEvent) -> bool:
+        return self.rng.random() < self.sampling.rate_for(event.transaction.endpoint)
 
     @staticmethod
     def _mark_no_store(event: HttpMessageEvent):
