@@ -1,0 +1,1 @@
+The ``harp_dropped_total{kind="headers"}`` series and the ``shed-headers`` marker are removed: headers were never shed. Alerts or panels pinned to that series must change.
