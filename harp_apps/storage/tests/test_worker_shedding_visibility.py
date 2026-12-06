@@ -332,3 +332,64 @@ async def test_warned_counts_sum_to_the_counter_increase(worker, stall, caplog, 
     for kind in DROPPED_KINDS:
         assert warned_counts(caplog, kind) == dropped(kind) - before[kind]
     assert sum(dropped(k) - before[k] for k in DROPPED_KINDS) == 7
+
+
+async def test_pending_batch_is_reported_by_steady_jobs_once_the_interval_elapsed(worker, stall, clock, caplog):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            await start(worker, new_transaction())  # one warns right away, two stay pending
+        release.set()
+        await worker.wait_until_empty()
+        assert warned_counts(caplog, "transactions") == 1
+
+        # The proxy stays busy: a job every second, never idle, and no further drop.
+        async def noop():
+            pass
+
+        for _ in range(int(worker.shed_warning_interval)):
+            clock.advance(1)
+            await worker.push(noop)
+            await worker.wait_until_empty()
+
+    assert warned_counts(caplog, "transactions") == 3
+
+
+async def test_final_batch_warning_says_so(worker, backlog, caplog):
+    await backlog(10_000)
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):
+            await start(worker, new_transaction())
+        worker.on_idle()
+
+    final = [r.getMessage() for r in caplog.records if "final batch" in r.getMessage()]
+    assert len(final) == 1
+    assert "transactions=1" in final[0]
+    assert "backlog" not in final[0]
+
+
+async def test_storage_shutdown_reports_the_pending_batch(worker, stall, clock, caplog):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    storage = AsyncMock()
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else storage
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(4):
+            await start(worker, new_transaction())
+        assert warned_counts(caplog, "transactions") == 1
+        release.set()
+        await on_shutdown(MagicMock(provider=provider))
+
+    assert warned_counts(caplog, "transactions") == 4
+    storage.finalize.assert_awaited_once()

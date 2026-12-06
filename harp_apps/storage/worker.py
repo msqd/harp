@@ -91,14 +91,27 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         self._warn_shed(now)
 
-    def on_idle(self):
-        """Reports the drops no warning covered yet: the last batch, which no later drop will trigger."""
-        if any(self._dropped_since_warning.values()):
-            self._warn_shed(self.clock())
+    def after_job(self):
+        """Reports the pending drops once a warning interval has elapsed, so a proxy that never idles still does."""
+        last = self._last_shed_warning_at
+        if last is not None and self.clock() - last >= self.shed_warning_interval:
+            self.flush_shed_warning()
 
-    def _warn_shed(self, now: float):
+    def on_idle(self):
+        """Reports the pending drops: the last batch, which no later drop will trigger."""
+        self.flush_shed_warning()
+
+    def flush_shed_warning(self):
+        """Reports the drops no warning covered yet, as the final batch."""
+        if any(self._dropped_since_warning.values()):
+            self._warn_shed(self.clock(), final=True)
+
+    def _warn_shed(self, now: float, *, final: bool = False):
         counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())
-        logger.warning(f"Storage under pressure (backlog ~{self._backlog}), dropped since last warning: {counts}")
+        if final:
+            logger.warning(f"Storage final batch of drops since last warning: {counts}")
+        else:
+            logger.warning(f"Storage under pressure (backlog ~{self._backlog}), dropped since last warning: {counts}")
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
         self._last_shed_warning_at = now
 

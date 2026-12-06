@@ -32,7 +32,7 @@ class AsyncWorkerQueue:
             try:
                 item, ignore_errors = await asyncio.wait_for(self._queue.get(), self.idle_interval)
             except TimeoutError:
-                self.on_idle()
+                self._call_hook(self.on_idle)
                 continue
             except RuntimeError:
                 # queue is closed
@@ -46,6 +46,17 @@ class AsyncWorkerQueue:
                 self._queue.task_done()
                 # Measure after each job: the backlog drains without any push.
                 self.cleanup()
+                self._call_hook(self.after_job)
+
+    def _call_hook(self, hook):
+        """Runs a hook; its failure is logged, never allowed to kill the consumer."""
+        try:
+            hook()
+        except Exception as e:
+            logger.exception(f"Error in {hook.__name__} of the worker queue: {e}")
+
+    def after_job(self):
+        """Called after each job, once the backlog is measured."""
 
     def on_idle(self):
         """Called each time the consumer has waited :attr:`idle_interval` seconds without a job."""
@@ -72,7 +83,7 @@ class AsyncWorkerQueue:
     async def close(self):
         self._running = False
         await self.wait_until_empty()
-        self.on_idle()
+        self._call_hook(self.on_idle)
 
 
 def is_event_loop_running() -> bool:

@@ -1,1 +1,1 @@
-Storage shedding: drop the unreachable ``headers`` shed kind (``shed-headers`` marker, ``harp_dropped_total{kind="headers"}``), and report the last batch of dropped items when the worker goes idle or stops.
+Storage shedding: the last batch of dropped items is reported as a final batch once 10 seconds have passed since the previous warning (checked after every job, so a busy proxy reports it too), when the worker has been idle for 10 seconds, or at shutdown. An error raised by the worker's idle report no longer kills its consumer.
