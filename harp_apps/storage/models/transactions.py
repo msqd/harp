@@ -36,7 +36,7 @@ transaction_tag_values_association_table = Table(
         primary_key=True,
     ),
     Column("value_id", ForeignKey("tag_values.id", ondelete="CASCADE"), primary_key=True),
-    # The primary key serves "transaction -> values"; this one serves "value -> transactions" (tag filters, facets).
+    # The primary key serves "transaction -> values"; this one serves "value -> transactions" (tag filters).
     Index("ix_trans_tag_values_value_id_transaction_id", "value_id", "transaction_id"),
 )
 
