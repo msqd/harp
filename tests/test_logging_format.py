@@ -13,12 +13,13 @@ from harp._logging import InvalidLoggingFormat, build_logging_config, configure_
 
 
 @pytest.fixture
-def restore_logging():
+def restore_logging(monkeypatch):
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
     yield
     root.handlers[:] = handlers
     root.setLevel(level)
+    monkeypatch.delenv("LOGGING_FORMAT", raising=False)
     structlog.reset_defaults()
     configure_logging()
 
@@ -85,3 +86,50 @@ def test_kitchen_sink_sets_no_unread_log_level_variable():
 def test_ruff_enforces_lazy_logging_rules():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["ruff"]["lint"]
     assert "G" in config["extend-select"]
+
+
+def test_empty_format_is_treated_as_unset(monkeypatch):
+    monkeypatch.setenv("LOGGING_FORMAT", "")
+    assert build_logging_config()["handlers"]["console"]["formatter"] == "pretty"
+
+
+def _raise_and_log(logger):
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        logger.exception("failed")
+
+
+def test_json_format_keeps_native_tracebacks(monkeypatch, capsys, restore_logging):
+    monkeypatch.setenv("LOGGING_FORMAT", "json")
+    structlog.reset_defaults()
+    configure_logging()
+    _raise_and_log(get_logger("harp.test"))
+    record = json.loads(capsys.readouterr().err.splitlines()[-1])
+    (exception,) = record["exception"]
+    assert exception["exc_type"] == "ValueError"
+    assert exception["exc_value"] == "boom"
+    assert exception["frames"]
+
+
+def test_json_format_keeps_stdlib_tracebacks(monkeypatch, capsys, restore_logging):
+    monkeypatch.setenv("LOGGING_FORMAT", "json")
+    structlog.reset_defaults()
+    configure_logging()
+    _raise_and_log(logging.getLogger("foreign.lib"))
+    record = json.loads(capsys.readouterr().err.splitlines()[-1])
+    (exception,) = record["exception"]
+    assert exception["exc_type"] == "ValueError"
+    assert exception["exc_value"] == "boom"
+    assert exception["frames"]
+
+
+@pytest.mark.parametrize("logger_factory", [lambda: get_logger("harp.test"), lambda: logging.getLogger("foreign.lib")])
+def test_keyvalue_format_keeps_tracebacks(monkeypatch, capsys, restore_logging, logger_factory):
+    monkeypatch.setenv("LOGGING_FORMAT", "keyvalue")
+    structlog.reset_defaults()
+    configure_logging()
+    _raise_and_log(logger_factory())
+    err = capsys.readouterr().err
+    assert "ValueError: boom" in err
+    assert "Traceback" in err

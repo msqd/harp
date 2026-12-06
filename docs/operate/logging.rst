@@ -96,7 +96,7 @@ HARP provides a ``get_logger`` function to obtain loggers in your code:
     logger.info("message", key="value")
 
 Pass values as fields, never interpolated in the message (``logger.info("user logged in", user=name)``, not an
-f-string): the message stays constant, the values stay searchable, and nothing is formatted when the level is disabled.
+f-string): the message stays constant and the values stay searchable. A disabled call still builds its fields, so keep them cheap.
 Ruff's ``G`` rules enforce this. Never put a secret in a field.
 
 The ``get_logger`` function normalizes logger names by:

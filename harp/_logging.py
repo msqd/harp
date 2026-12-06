@@ -24,7 +24,11 @@ processors = [
 LOGGING_FORMATTERS = {
     "json": {
         "()": structlog.stdlib.ProcessorFormatter,
-        "processor": structlog.processors.JSONRenderer(),
+        "processors": [
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.dict_tracebacks,
+            structlog.processors.JSONRenderer(),
+        ],
         "foreign_pre_chain": shared_processors,
     },
     "plain": {
@@ -44,7 +48,11 @@ LOGGING_FORMATTERS = {
     },
     "keyvalue": {
         "()": structlog.stdlib.ProcessorFormatter,
-        "processor": structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event", "logger"]),
+        "processors": [
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.format_exc_info,
+            structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event", "logger"]),
+        ],
         "foreign_pre_chain": shared_processors,
     },
 }
@@ -57,7 +65,7 @@ class InvalidLoggingFormat(ValueError):
 
 
 def _get_logging_format() -> str:
-    name = os.environ.get("LOGGING_FORMAT", DEFAULT_LOGGING_FORMAT)
+    name = os.environ.get("LOGGING_FORMAT") or DEFAULT_LOGGING_FORMAT
     if name not in LOGGING_FORMATTERS:
         raise InvalidLoggingFormat(
             f"Invalid LOGGING_FORMAT {name!r}, accepted values: {', '.join(sorted(LOGGING_FORMATTERS))}."
