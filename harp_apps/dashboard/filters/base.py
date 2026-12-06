@@ -1,5 +1,6 @@
 from multidict import MultiDictProxy
 
+from harp_apps.storage.utils.sql import without_nul
 from harp_apps.dashboard.filters.utils import flatten_facet_value, str_to_float_or_none
 
 
@@ -31,7 +32,7 @@ class AbstractChoicesFacet(AbstractFacet):
 
     def _requested(self, query: MultiDictProxy):
         """Requested values, comma split, without NUL bytes (PostgreSQL refuses them in text)."""
-        return [value.replace("\x00", "") for value in flatten_facet_value(query.getall(self.name, []))]
+        return [without_nul(value) for value in flatten_facet_value(query.getall(self.name, []))]
 
     def parse(self, query: MultiDictProxy):
         requested = list(dict.fromkeys(value for value in self._requested(query) if value))

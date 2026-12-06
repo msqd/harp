@@ -334,6 +334,36 @@ class TestTransactionsListFiltersThroughASGI(
         assert await self.endpoints_of(client, "?search=a%00b") == ["ab"]
 
 
+class TestTransactionsNulBytesThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """User text reaching a query never answers 500, whatever the backend."""
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_cursor_with_nul_byte(self, controller, client):
+        await self.create_transaction(controller.storage, id="ab", endpoint="ab")
+
+        response = await client.http_get("/api/transactions/?page=2&cursor=a%00b")
+
+        assert response["status"] == 200
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_get_with_nul_byte_in_id(self, controller, client):
+        await self.create_transaction(controller.storage, id="ab", endpoint="ab")
+
+        response = await client.http_get("/api/transactions/a%00b")
+
+        assert response["status"] in (200, 404)
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_page_not_a_number_answers_400(self, controller, client):
+        response = await client.http_get("/api/transactions/?page=abc")
+
+        assert response["status"] == 400
+
+
 class TestTransactionsJsonThroughASGI(
     TransactionsControllerTestFixtureMixin,
     StorageTestFixtureMixin,

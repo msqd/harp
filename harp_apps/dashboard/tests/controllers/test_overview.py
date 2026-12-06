@@ -9,6 +9,7 @@ from multidict import MultiDict
 
 from harp.http import HttpRequest
 from harp.utils.testing.communicators import ASGICommunicator
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.overview import OverviewController, time_bucket_for_range
 from harp_apps.storage.services.sql import SqlStorage
@@ -125,3 +126,19 @@ class TestOverviewControllerThroughASGI(
             "errors": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
             "transactions": {"data": Any24IntegerValues, "period": "day", "rate": "3"},
         }
+
+
+class TestOverviewControllerNulByteThroughASGI(
+    OverviewControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_endpoint_with_nul_byte(self, client: ASGICommunicator, sql_storage: SqlStorage):
+        await self.create_transaction(sql_storage, endpoint="ab")
+
+        with_nul = await client.http_get("/api/overview/?endpoint=a%00b")
+        without = await client.http_get("/api/overview/?endpoint=ab")
+
+        assert with_nul["status"] == 200
+        assert orjson.loads(with_nul["body"])["transactions"] == orjson.loads(without["body"])["transactions"]

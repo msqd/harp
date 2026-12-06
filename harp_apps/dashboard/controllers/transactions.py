@@ -76,9 +76,10 @@ class TransactionsController(RoutingController):
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
-        page = int(request.query.get("page", 1))
-        if page < 1:
-            page = 1
+        try:
+            page = max(int(request.query.get("page", 1)), 1)
+        except ValueError:
+            return JsonHttpResponse({"error": "Invalid 'page': expected an integer"}, status=400)
 
         cursor = str(request.query.get("cursor", ""))
 

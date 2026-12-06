@@ -3,6 +3,11 @@ from operator import itemgetter
 from sqlalchemy import text
 
 
+def without_nul(value: str) -> str:
+    """User text for a query, without NUL bytes: PostgreSQL refuses them in text, SQLite keeps them."""
+    return value.replace("\x00", "")
+
+
 async def run_sql(engine, sql, *, autocommit=True):
     if isinstance(sql, str):
         sql = text(sql)
