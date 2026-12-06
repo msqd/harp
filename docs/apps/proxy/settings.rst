@@ -74,8 +74,9 @@ Implementation (python): :class:`RemoteProbeSettings <harp_apps.proxy.settings.R
 ...liveness
 -----------
 
-Can be set at the remote enpoint level or at the remote level. If all levels are set to inherit, will use a naive
-implementation by default.
+Can be set at the remote enpoint level or at the remote level. If all levels are set to inherit, the default is
+``ignore``: the circuit breaker is opt-in, and ``probe`` and ``break_on`` never change the state of an endpoint until
+you select ``naive`` or ``leaky``. A probe changes nothing under that default.
 
 Implementation (python): :class:`BaseLivenessSettings <harp_apps.proxy.settings.liveness.base.BaseLivenessSettings>`
 

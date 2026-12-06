@@ -62,12 +62,13 @@ Healthchecks probes
 
 .. versionadded:: 0.7
 
-The health of the remote servers will be assessed based on the responses received. If the error rate is too high, the
-server will be marked as unhealthy and removed from the pool. If the pool lacks sufficient remotes, fallback servers
-will be added to the active pool.
+When a liveness algorithm is selected (``naive`` or ``leaky``, the default ``ignore`` is opt-out of this), the health of
+the remote servers is assessed based on the responses received. If the error rate is too high, the server will be marked
+as unhealthy and removed from the pool. If the pool lacks sufficient remotes, fallback servers will be added to the
+active pool.
 
 To customize this default behavior, you can add a healthcheck probe to regularly request a specific URL to evaluate the
-remote service's health.
+remote service's health. Under the default ``ignore`` liveness, a probe changes nothing.
 
 .. literalinclude:: ../apps/proxy/examples/pooled-healthcheck.yml
     :language: yaml

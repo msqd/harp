@@ -7,7 +7,7 @@ from httpx import ConnectTimeout
 
 from harp.config.asdict import asdict
 from harp.utils.testing.config import BaseConfigurableTest
-from harp_apps.proxy.constants import CHECKING
+from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp_apps.proxy.settings.remote import Remote, RemoteSettings
 
 
@@ -162,6 +162,91 @@ class TestRemoteStateful(BaseConfigurableTest):
 
         assert [task.exception() for task in delayed if not task.cancelled()] == [None]
         assert remote["http://example.com"].status == CHECKING
+
+    async def test_liveness_down_returns_to_checking_after_check_after(self):
+        remote = Remote.from_settings_dict(
+            {
+                "endpoints": [{"url": "http://example.com"}],
+                "liveness": {"type": "naive"},
+                "break_on": ["http_5xx"],
+                "check_after": 0.05,
+            }
+        )
+        remote.notify_url_status("http://example.com", 500)
+        assert remote["http://example.com"].status == DOWN
+
+        await asyncio.sleep(0.2)
+
+        assert remote["http://example.com"].status == CHECKING
+        assert remote.get_url() == "http://example.com/"
+
+    async def test_down_stays_down_until_check_after(self):
+        remote = Remote.from_settings_dict(
+            {
+                "endpoints": [{"url": "http://example.com"}],
+                "liveness": {"type": "naive"},
+                "break_on": ["http_5xx"],
+                "check_after": 10,
+            }
+        )
+        remote.notify_url_status("http://example.com", 500)
+        await asyncio.sleep(0.05)
+        assert remote["http://example.com"].status == DOWN
+
+    @pytest.mark.parametrize(
+        "liveness", [{"type": "naive", "failure_threshold": 2}, {"type": "leaky", "threshold": 1.5}]
+    )
+    @pytest.mark.parametrize("returning", ["set_checking", "set_up"])
+    def test_failure_score_resets_on_return(self, liveness, returning):
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://example.com"}], "liveness": liveness})
+        endpoint = remote["http://example.com"]
+        endpoint.failure("A")
+        endpoint.failure("B")
+        assert endpoint.status == DOWN
+
+        getattr(remote, returning)("http://example.com")
+        assert endpoint.status in (CHECKING, UP)
+
+        endpoint.failure("C")
+        assert endpoint.status != DOWN
+
+    def test_success_resets_failure_score(self):
+        remote = Remote.from_settings_dict(
+            {
+                "endpoints": [{"url": "http://example.com"}],
+                "liveness": {"type": "naive", "failure_threshold": 2},
+                "break_on": ["http_5xx"],
+            }
+        )
+        endpoint = remote["http://example.com"]
+        remote.notify_url_status("http://example.com", 500)
+        remote.notify_url_status("http://example.com", 200)
+        remote.notify_url_status("http://example.com", 500)
+        assert endpoint.status != DOWN
+
+    def test_checking_to_up_honours_success_threshold(self):
+        remote = Remote.from_settings_dict(
+            {
+                "endpoints": [{"url": "http://example.com"}],
+                "liveness": {"type": "naive", "success_threshold": 2},
+            }
+        )
+        remote.notify_url_status("http://example.com", 200)
+        assert remote["http://example.com"].status == CHECKING
+        remote.notify_url_status("http://example.com", 200)
+        assert remote["http://example.com"].status == UP
+
+    def test_liveness_attribute_error_is_reported_as_itself(self, monkeypatch):
+        from harp_apps.proxy.settings.liveness import NaiveLivenessSettings
+
+        def broken(self):
+            raise AttributeError("my own bug")
+
+        monkeypatch.setattr(NaiveLivenessSettings, "build_impl", broken)
+        with pytest.raises(AttributeError, match="my own bug"):
+            Remote.from_settings_dict({"endpoints": [{"url": "http://example.com"}], "liveness": {"type": "naive"}})
+        with pytest.raises(AttributeError, match="my own bug"):
+            Remote.from_settings_dict({"endpoints": [{"url": "http://example.com", "liveness": {"type": "naive"}}]})
 
     @respx.mock
     async def test_basic_probe(self):

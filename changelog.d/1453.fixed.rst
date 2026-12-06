@@ -1,0 +1,1 @@
+Proxy liveness: live responses now count as successes (and failures) for the liveness algorithm, a DOWN endpoint returns to CHECKING after ``check_after`` whatever took it down, the failure score resets on a return to UP or CHECKING, ``success_threshold`` is honoured on CHECKING to UP, and a liveness bug raising ``AttributeError`` is no longer reported as an unsupported type.

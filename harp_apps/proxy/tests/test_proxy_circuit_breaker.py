@@ -1,9 +1,11 @@
+import asyncio
+
 import httpx
 import pytest
 import respx
 
 from harp.http import HttpRequest
-from harp_apps.proxy.constants import DOWN, UP
+from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.settings.remote import Remote
 
@@ -29,7 +31,8 @@ async def test_basic(liveness_type):
     response = await controller(HttpRequest())
 
     assert response.status == 200
-    assert remote[BASE_URL].status == UP
+    # under the ignore default (unset or inherit), live traffic never changes the state
+    assert remote[BASE_URL].status == (CHECKING if liveness_type in (None, "ignore", "inherit") else UP)
 
 
 @respx.mock
@@ -43,35 +46,45 @@ async def test_break_on_5xx(status, is_http_server_error_a_down_signal):
     This requires a liveness implementation to be configured, as the default is now to "ignore".
 
     """
-    respx.get(BASE_URL).mock(return_value=httpx.Response(status))
+    route = respx.get(BASE_URL).mock(return_value=httpx.Response(status))
 
     remote = Remote.from_settings_dict(
         {
             "liveness": {"type": "naive"},
             "endpoints": [{"url": BASE_URL}],
             "break_on": (["http_5xx", "network_error"] if is_http_server_error_a_down_signal else ["network_error"]),
+            "check_after": 0.05,
         }
     )
     endpoint = remote[BASE_URL]
 
     controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
-    initial_status = endpoint.status
 
     response = await controller(HttpRequest())
     if is_http_server_error_a_down_signal:
         assert response.status == status
         assert endpoint.status == DOWN
     else:
+        # not a break signal: an ordinary response, a success for the liveness
         assert response.status == status
-        assert endpoint.status == initial_status
+        assert endpoint.status == UP
 
     response = await controller(HttpRequest())
     if is_http_server_error_a_down_signal:
         assert response.status == 503
         assert endpoint.status == DOWN
+
+        # the upstream heals: the URL comes back by itself, after check_after, on the next live success
+        route.mock(return_value=httpx.Response(200))
+        await asyncio.sleep(0.2)
+        assert endpoint.status == CHECKING
+        response = await controller(HttpRequest())
+        assert response.status == 200
+        assert endpoint.status == UP
     else:
+        # not a break signal: an ordinary response, a success for the liveness
         assert response.status == status
-        assert endpoint.status == initial_status
+        assert endpoint.status == UP
 
 
 @respx.mock
@@ -95,23 +108,24 @@ async def test_break_on_4xx_if_configured(status, is_client_error_a_down_signal)
     endpoint = remote[BASE_URL]
 
     controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
-    initial_status = endpoint.status
 
     response = await controller(HttpRequest())
     if is_client_error_a_down_signal:
         assert response.status == status
         assert endpoint.status == DOWN
     else:
+        # not a break signal: an ordinary response, a success for the liveness
         assert response.status == status
-        assert endpoint.status == initial_status
+        assert endpoint.status == UP
 
     response = await controller(HttpRequest())
     if is_client_error_a_down_signal:
         assert response.status == 503
         assert endpoint.status == DOWN
     else:
+        # not a break signal: an ordinary response, a success for the liveness
         assert response.status == status
-        assert endpoint.status == initial_status
+        assert endpoint.status == UP
 
 
 @respx.mock
@@ -177,3 +191,57 @@ async def test_break_on_network_error(error, error_status):
     response = await controller(HttpRequest())
     assert response.status == 503
     assert endpoint.status == DOWN
+
+
+def _flaky_remote(**liveness):
+    return Remote.from_settings_dict(
+        {
+            "liveness": {"type": "naive", **liveness},
+            "endpoints": [{"url": BASE_URL}],
+            "break_on": ["http_5xx", "network_error"],
+            "check_after": 0.05,
+        }
+    )
+
+
+@respx.mock
+async def test_down_endpoint_recovers_through_live_traffic():
+    route = respx.get(BASE_URL).mock(return_value=httpx.Response(500))
+    remote = _flaky_remote()
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
+
+    assert (await controller(HttpRequest())).status == 500
+    assert remote[BASE_URL].status == DOWN
+    assert (await controller(HttpRequest())).status == 503
+
+    route.mock(return_value=httpx.Response(200))
+    await asyncio.sleep(0.2)
+    assert remote[BASE_URL].status == CHECKING
+
+    assert (await controller(HttpRequest())).status == 200
+    assert remote[BASE_URL].status == UP
+
+
+@respx.mock
+async def test_checking_to_up_honours_success_threshold():
+    respx.get(BASE_URL).mock(return_value=httpx.Response(200))
+    remote = _flaky_remote(success_threshold=2)
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
+
+    await controller(HttpRequest())
+    assert remote[BASE_URL].status == CHECKING
+    await controller(HttpRequest())
+    assert remote[BASE_URL].status == UP
+
+
+@respx.mock
+async def test_upstream_that_keeps_failing_never_goes_up():
+    respx.get(BASE_URL).mock(return_value=httpx.Response(500))
+    remote = _flaky_remote()
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient())
+
+    for _ in range(3):
+        await controller(HttpRequest())
+        assert remote[BASE_URL].status == DOWN
+        await asyncio.sleep(0.15)
+        assert remote[BASE_URL].status == CHECKING

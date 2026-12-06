@@ -28,7 +28,6 @@ from .adapters import HttpClientProxyAdapter, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
-    CHECKING,
     ERR_BAD_REQUEST_MESSAGE,
     ERR_BAD_REQUEST_STATUS_CODE,
     ERR_BAD_REQUEST_VERBOSE_MESSAGE,
@@ -313,10 +312,6 @@ class HttpProxyController(AbstractHttpProxyController):
         # answer from a public channel: an upstream behind a CDN sets `X-Cache` for its own cache
         # (CloudFront, Fastly and Varnish all do), and its hit would be recorded as ours.
         is_response_from_cache = bool(response.extensions.get("hishel_from_cache"))
-
-        # If the remote URL is in CHECKING status and the response is successful, set it up
-        if self.remote[base_url].status == CHECKING and 200 <= response.status_code < 400:
-            self.remote.set_up(base_url)
 
         self.debug(
             f"◀◀ {response.status_code} {response.reason_phrase}{' (cached)' if is_response_from_cache else ''}",
