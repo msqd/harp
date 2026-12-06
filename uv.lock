@@ -725,7 +725,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28,<0.29" },
     { name = "hypercorn", specifier = ">=0.17,<0.18" },
     { name = "multidict", specifier = ">=6.9.1,<7" },
-    { name = "orjson", specifier = ">=3.11.5,<4" },
+    { name = "orjson", specifier = ">=3.11.6,<4" },
     { name = "packaging", specifier = ">=23.2" },
     { name = "prometheus-client", specifier = ">=0.20,<1" },
     { name = "pydantic", specifier = ">=2.12,<3" },
