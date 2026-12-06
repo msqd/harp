@@ -162,23 +162,17 @@ class TestIgnoreLiveness:
         assert subject.status == DOWN
 
     def do_test_endpoint_ignore_state_changes(self, endpoint: RemoteEndpoint):
-        initial_status = endpoint.status
+        assert endpoint.status == CHECKING
 
-        state_changed = endpoint.success()
-        assert state_changed is False
-        assert endpoint.status == initial_status
+        # no score is tracked: one success is enough to close a half-open endpoint
+        assert endpoint.success() is True
+        assert endpoint.status == UP
 
-        state_changed = endpoint.success()
-        assert state_changed is False
-        assert endpoint.status == initial_status
-
-        state_changed = endpoint.failure("WOOPS")
-        assert state_changed is False
-        assert endpoint.status == initial_status
-
-        state_changed = endpoint.success()
-        assert state_changed is False
-        assert endpoint.status == initial_status
+        # past that, nothing changes the status
+        assert endpoint.success() is False
+        assert endpoint.failure("WOOPS") is False
+        assert endpoint.success() is False
+        assert endpoint.status == UP
 
     def test_with_remote_endpoint(self):
         liveness = self.create_liveness()

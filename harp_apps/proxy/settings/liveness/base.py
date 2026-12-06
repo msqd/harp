@@ -33,6 +33,9 @@ class BaseLiveness(Stateful[TSettings]):
     def failure(self, subject: LivenessSubject, reason: Optional[str] = None) -> bool:
         raise NotImplementedError()
 
+    def reset(self, subject: LivenessSubject):
+        """Forget the accumulated failures of the subject, called when it returns to UP or CHECKING."""
+
     def reset_failure_reasons(self, subject: LivenessSubject):
         subject.failure_reasons = None
 
@@ -46,6 +49,7 @@ class BaseLiveness(Stateful[TSettings]):
         """Change the status to UP if it is not already UP, returns whether the state changed."""
         if subject.status != UP:
             self.reset_failure_reasons(subject)
+            self.reset(subject)
             subject.status = UP
             return True
         return False

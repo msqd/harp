@@ -44,6 +44,10 @@ class LeakyBucketLiveness(BaseLiveness[LeakyBucketLivenessSettings]):
         return getattr(subject, _attr)
 
     @override
+    def reset(self, subject: LivenessSubject):
+        self.get_state_of(subject).current = 0.0
+
+    @override
     def success(self, subject: LivenessSubject) -> bool:
         state = self.get_state_of(subject)
         state.leak(self.settings.rate)
