@@ -90,11 +90,26 @@ def test_main_passes_when_no_cap_excludes_latest(tmp_path, monkeypatch):
 WORKFLOW = (ROOT / ".github" / "workflows" / "upper-bounds.yml").read_text()
 
 
-def test_workflow_runs_on_schedule_only_with_read_permission():
+def test_workflow_runs_on_schedule_and_on_pyproject_changes_with_read_permission():
     assert re.search(r"^on:\n  schedule:\n", WORKFLOW, re.M)
-    assert "push:" not in WORKFLOW and "pull_request" not in WORKFLOW
+    assert "push:" not in WORKFLOW
+    assert re.search(r"^  pull_request:\n    paths:\n      - pyproject.toml\n", WORKFLOW, re.M)
     assert re.search(r"^permissions:\n  contents: read\n", WORKFLOW, re.M)
     assert "write" not in WORKFLOW
+
+
+def test_upper_bounds_job_skips_pull_requests():
+    job = WORKFLOW.split("  upper-bounds:\n")[1].split("\n  lower-bounds:\n")[0]
+
+    assert "if: github.event_name != 'pull_request'" in job
+
+
+def test_lower_bounds_job_installs_the_floors_and_runs_the_backend_suite_on_python_3_13():
+    job = WORKFLOW.split("\n  lower-bounds:\n")[1]
+
+    assert "UV_PYTHON: '3.13'" in job
+    assert "uv sync --resolution lowest-direct --all-extras" in job
+    assert "pytest" in job and "not subprocess" in job
 
 
 def test_workflow_actions_are_pinned_to_a_sha():
