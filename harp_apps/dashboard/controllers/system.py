@@ -14,6 +14,7 @@ from harp.views.json import json
 from harp_apps.storage.models import MetricValue
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IStorage
+from harp_apps.update_check.service import UpdateCheck
 
 from ..utils.dependencies import get_python_dependencies, parse_dependencies
 from .models.system import SystemPutProxyInput
@@ -29,12 +30,14 @@ class SystemController(RoutingController):
         storage: IStorage,
         settings: GlobalSettings,
         resolver: ProxyControllerResolver,
+        update_check: UpdateCheck = None,
         handle_errors=True,
         router=None,
     ):
         self.settings = settings
         self.storage: SqlStorage = cast(SqlStorage, storage)
         self.resolver = resolver
+        self.update_check = update_check
 
         self._dependencies = None
 
@@ -50,6 +53,7 @@ class SystemController(RoutingController):
                 "revision": __revision__,
                 "user": user,
                 "development_only_settings": development_only_settings(self.settings),
+                "update": self.update_check.as_dict() if self.update_check else UpdateCheck.disabled_dict(),
             }
         )
 

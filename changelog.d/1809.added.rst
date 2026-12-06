@@ -1,0 +1,1 @@
+The new `update_check` application (on by default) logs when a newer stable release of HARP exists on PyPI and reports it in `GET /api/system` and the `harp_update_available` metric. It sends one anonymous request a day: turn it off with `update_check.enabled: false` or `HARP_NO_UPDATE_CHECK=1`.

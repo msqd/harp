@@ -12,3 +12,4 @@ The **Configuration Reference** contains the exhaustive reference of all setting
     Proxy <../apps/proxy/settings>
     Rules <../apps/rules/settings>
     Storage <../apps/storage/settings>
+    Update Check <../apps/update_check/settings>
