@@ -2,7 +2,7 @@ import ast
 import operator
 from typing import Any, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from harp.typedefs import NotSet
 from harp.utils.config import yaml
@@ -13,6 +13,9 @@ class BaseReference(BaseModel):
     Base class for references. Mostly there to add some interface documentation.
 
     """
+    # Validation errors name the offending field, never the value: a secret in a service definition must not reach
+    # the logs.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     def __init__(self, /, **data: Any) -> None:  # type: ignore
         """Create a new model by parsing and validating input data from keyword arguments.
