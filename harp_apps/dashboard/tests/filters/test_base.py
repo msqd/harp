@@ -40,11 +40,8 @@ class TestParse:
     def test_tpdex_absent(self):
         assert TransactionTpdexFacet().parse(MultiDict()) == {"min": None, "max": None}
 
-    def test_nul_bytes_are_stripped(self):
-        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "a\x00b"})) == ["ab"]
-
-    def test_value_made_only_of_nul_bytes_is_dropped(self):
-        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "\x00"})) is None
+    def test_nul_bytes_are_kept(self):
+        assert TransactionEndpointFacet().parse(MultiDict({"endpoint": "a\x00b"})) == ["a\x00b"]
 
     def test_empty_values_mean_no_filter(self):
         assert TransactionEndpointFacet().parse(MultiDict({"endpoint": ""})) is None

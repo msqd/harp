@@ -1,0 +1,1 @@
+Dashboard API: a NUL byte in the transaction search text is dropped, and in an id, cursor or endpoint it matches nothing (404, 400 for the cursor, empty result) instead of answering 500 on PostgreSQL; a non-numeric ``page`` answers 400.

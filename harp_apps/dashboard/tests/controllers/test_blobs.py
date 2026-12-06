@@ -1,6 +1,7 @@
 import pytest
 
 from harp.utils.testing.communicators import ASGICommunicator
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.blobs import BlobsController
 from harp_apps.storage.models import Blob
@@ -66,3 +67,11 @@ class TestBlobsControllerThroughASGI(
 
         assert response["status"] == 404
         assert response["headers"] == ((b"content-type", b"text/plain"),)
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_get_with_nul_byte_in_id_is_not_found(self, client: ASGICommunicator, blob_storage: IBlobStorage):
+        await blob_storage.put(Blob(id="ab", data=b"hello"))
+
+        response = await client.http_get("/api/blobs/a%00b")
+
+        assert response["status"] == 404
