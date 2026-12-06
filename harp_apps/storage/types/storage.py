@@ -30,9 +30,12 @@ class IStorage(Protocol):
         text_search: str = "",
         from_: datetime | None = None,
         to: datetime | None = None,
+        now: datetime | None = None,
     ):
         """Find transactions, newest first, using optional filters, for example to be displayed in the dashboard.
-        ``from_`` (included) and ``to`` (excluded) bound the start time."""
+        ``from_`` (included) and ``to`` (excluded) bound the start time. Transactions in progress at ``now`` (unfinished
+        and younger than 5 minutes) are not listed: ``meta["in_progress"]`` counts them under the same filters, search
+        and period, whatever the cursor. Older unfinished ones are listed, marked ``abandoned``."""
         ...
 
     async def get_transaction(
@@ -40,8 +43,9 @@ class IStorage(Protocol):
         id: str,
         *,
         username: str,
+        now: datetime | None = None,
     ):
-        """Find a transaction, by id."""
+        """Find a transaction, by id. An unfinished one older than 5 minutes at ``now`` is marked ``abandoned``."""
         ...
 
     async def get_facet_counts(
@@ -51,9 +55,11 @@ class IStorage(Protocol):
         text_search: str = "",
         from_: datetime | None = None,
         to: datetime | None = None,
+        now: datetime | None = None,
     ) -> dict[str, dict[str, int]]:
         """Transaction counts per value for the endpoint, method, status and flag facets (flags of ``username``), over
-        the transactions matching ``text_search`` and started in ``[from_, to)``. Facets do not narrow each other. Never
+        the transactions matching ``text_search`` and started in ``[from_, to)``, those in progress at ``now`` left out
+        as in the list. Facets do not narrow each other. Never
         cached: the counts belong to one query."""
         ...
 
