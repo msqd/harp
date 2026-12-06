@@ -34,7 +34,8 @@ class Stateful(BaseConfigurable, Generic[TSettings]):
     @field_serializer("settings", when_used="json")
     @classmethod
     def __serialize_settings(cls, settings: TSettings):
-        BaseType = type(settings).__mro__[type(settings).__mro__.index(Configurable) - 1]
+        mro = type(settings).__mro__
+        BaseType = mro[max(mro.index(Configurable) - 1, 0)]
         return BaseType.model_construct(
             **{name: getattr(settings, name) for name in BaseType.model_fields}
         ).model_dump()
