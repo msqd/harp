@@ -280,6 +280,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         transaction_data = {
             "finished_at": event.transaction.finished_at.astimezone(UTC),
             "elapsed": event.transaction.elapsed,
+            "ttfb": event.transaction.ttfb,
             "tpdex": event.transaction.tpdex,
             "x_status_class": event.transaction.extras.get("status_class"),
             "x_cached": encode_cache_flag(event.transaction.extras.get("cached")),

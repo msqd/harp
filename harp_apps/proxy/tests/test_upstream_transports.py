@@ -17,7 +17,9 @@ from harp_apps.http_cache.transports import AsyncCacheTransport
 from harp_apps.http_client.tests.raw_server import RawServer
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
 from harp_apps.proxy.constants import CHECKING, DOWN, UP
+from harp.utils.tpdex import tpdex
 from harp_apps.proxy.controllers import HttpProxyController
+from harp_apps.proxy.events import EVENT_TRANSACTION_ENDED
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
 
@@ -33,7 +35,9 @@ async def transport(request):
     await transport.aclose()
 
 
-def controller_for(url, transport, *, timeout=5.0, client=None, **remote_settings) -> HttpProxyController:
+def controller_for(
+    url, transport, *, timeout=5.0, client=None, dispatcher=None, **remote_settings
+) -> HttpProxyController:
     remote = Remote.from_settings_dict(
         {
             "liveness": {"type": "naive"},
@@ -43,7 +47,19 @@ def controller_for(url, transport, *, timeout=5.0, client=None, **remote_setting
         }
     )
     client = client or httpx.AsyncClient(transport=transport, timeout=timeout)
-    return HttpProxyController(remote, http_client=client, name="api")
+    return HttpProxyController(remote, http_client=client, dispatcher=dispatcher, name="api")
+
+
+class EndedTransactions:
+    """Keeps the transactions a controller ends."""
+
+    def __init__(self):
+        self.ended = []
+
+    async def adispatch(self, event_id, event=None):
+        if event_id == EVENT_TRANSACTION_ENDED:
+            self.ended.append(event.transaction)
+        return event
 
 
 async def read_all(response: HttpResponse) -> bytes:
@@ -168,3 +184,51 @@ async def test_concurrent_misses_are_one_upstream_fetch(transport):
 
         assert bodies == [b"fresh"] * 5
         assert len(server.requests) == 1
+
+
+# A head and a first chunk, then (after the server's pause) the rest of the body.
+STREAMED_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n",
+    b"6\r\nsecond\r\n0\r\n\r\n",
+)
+SSE_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 12\r\n\r\ndata: one\n\n",
+    b"x\n",
+)
+LENGTH_KNOWN_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\nfirst",
+    b"second",
+)
+
+
+async def serve_and_end(transport, *replies):
+    dispatcher = EndedTransactions()
+    async with RawServer(*replies, part_pause=0.5) as server:
+        controller = controller_for(server.url, transport, dispatcher=dispatcher)
+        await read_all(await controller(HttpRequest()))
+    (transaction,) = dispatcher.ended
+    return transaction
+
+
+async def test_streamed_response_is_graded_on_time_to_first_byte(transport):
+    transaction = await serve_and_end(transport, STREAMED_SLOWLY)
+
+    assert transaction.elapsed >= 500
+    assert transaction.ttfb < 250
+    assert transaction.tpdex == tpdex(transaction.ttfb)
+
+
+async def test_event_stream_is_graded_on_time_to_first_byte_even_with_a_length(transport):
+    transaction = await serve_and_end(transport, SSE_SLOWLY)
+
+    assert transaction.elapsed >= 500
+    assert transaction.ttfb < 250
+    assert transaction.tpdex == tpdex(transaction.ttfb)
+
+
+async def test_response_with_a_length_is_graded_on_time_to_last_byte(transport):
+    transaction = await serve_and_end(transport, LENGTH_KNOWN_SLOWLY)
+
+    assert transaction.ttfb < 250
+    assert transaction.elapsed >= 500
+    assert transaction.tpdex == tpdex(transaction.elapsed)

@@ -1,5 +1,5 @@
 import asyncio
-from time import monotonic
+from time import monotonic, time
 from typing import AsyncIterator, Awaitable, Callable, Optional
 
 from httpx import AsyncByteStream, Response
@@ -148,6 +148,12 @@ class RecordingStream(AsyncByteStream):
         self._size = 0
         self._exhausted = False
         self._ended = False
+        self._first_byte_at: Optional[float] = None
+
+    @property
+    def first_byte_at(self) -> Optional[float]:
+        """Timestamp at which the first byte of the body went out to the reader, or ``None`` if none did."""
+        return self._first_byte_at
 
     @property
     def recorded(self) -> bytes:
@@ -168,6 +174,8 @@ class RecordingStream(AsyncByteStream):
         try:
             async for chunk in self._stream:
                 self._record(chunk)
+                if chunk and self._first_byte_at is None:
+                    self._first_byte_at = time()
                 yield chunk
             self._exhausted = True
         except Exception as exc:

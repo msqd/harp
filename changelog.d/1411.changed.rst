@@ -1,0 +1,1 @@
+A streamed response (no ``Content-Length``, or ``text/event-stream``) is graded by TPDEX on its time to first byte instead of its last byte; every transaction now records both ``ttfb`` and ``elapsed``, returned by the transactions API (``ttfb`` is ``null`` for rows stored before, and a new ``transactions.ttfb`` column is added by migration).

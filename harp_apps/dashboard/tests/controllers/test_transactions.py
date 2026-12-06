@@ -388,6 +388,7 @@ class TestTransactionsJsonThroughASGI(
                 endpoint="foo",
                 finished_at=datetime(2024, 1, 1, 12, 0, 1, 500000, tzinfo=UTC),
                 elapsed=1.5,
+                ttfb=0.5,
                 tpdex=87,
                 extras={"method": "GET", "status_class": "2"},
             )

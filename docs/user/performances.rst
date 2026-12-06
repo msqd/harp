@@ -1,7 +1,7 @@
 Performances
 ============
 
-Transaction performances are evaluated based on response time (Time to Last Byte or TTLB), which is converted into a score from 0 to 100
+Transaction performances are evaluated based on response time (Time to Last Byte or TTLB, or Time to First Byte or TTFB for a streamed response), which is converted into a score from 0 to 100
 (higher is better). We call this rating TPDEX (Transaction Performance Index).
 
 This score is then converted into a letter rating for display.
@@ -12,14 +12,22 @@ This score is then converted into a letter rating for display.
     sent to the client. Response bodies are streamed, so a slow client or a long download counts in the transaction's
     duration and lowers its TPDEX. Before 0.12 it stopped once HARP had read the upstream's body, before sending it.
 
+.. versionchanged:: 0.14
+
+    A streamed response is graded on its time to first byte (TTFB), not on its last byte: a healthy streaming
+    endpoint is not slow for streaming. A response is streamed when it declares no ``Content-Length``, or when its
+    ``Content-Type`` is ``text/event-stream``. Any other response is graded on TTLB, as before. A response with no body
+    bytes has its first byte at its end. Every transaction records both times (``ttfb`` and ``elapsed``, in
+    milliseconds); transactions stored before 0.14 have no ``ttfb``, and their TPDEX is not recomputed.
+
 .. figure:: images/tpdex.png
    :align: center
    :alt: Transaction Performance Index
 
-   Response time (TTLB) to Transaction Performance Index (TPDEX)
+   Response time (TTLB, or TTFB for a streamed response) to Transaction Performance Index (TPDEX)
 
 * **Y Axis**: TPDEX
-* **X Axis**: TTLB in milliseconds
+* **X Axis**: TTLB in milliseconds (TTFB for a streamed response)
 
 Letter Rating
 :::::::::::::

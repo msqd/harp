@@ -15,6 +15,7 @@ export interface Transaction {
   started_at: string
   finished_at?: string
   elapsed?: number
+  ttfb?: number | null
   tpdex?: number
   messages?: Message[]
   tags?: {
