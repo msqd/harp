@@ -1,3 +1,4 @@
+from datetime import timedelta
 from enum import Enum
 
 
@@ -39,6 +40,12 @@ CLIENT_DISCONNECTED = "client-disconnected"
 
 # Transaction marker set when the upstream broke the connection after the response started (#1225)
 UPSTREAM_DISCONNECTED = "upstream-disconnected"
+
+# An unfinished transaction younger than this is in progress, an older one is abandoned (#397)
+IN_PROGRESS_MAX_AGE = timedelta(minutes=5)
+
+# Transaction marker added when listing to an unfinished transaction older than ``IN_PROGRESS_MAX_AGE``, never stored (#397)
+ABANDONED = "abandoned"
 
 # Widths of the tag name and tag value columns, which bound the tags a client can set (#1646)
 TAG_NAME_MAX_LENGTH = 64
