@@ -17,6 +17,22 @@ range.
   one endpoint, one graph per endpoint will be available too.
 
 
+.. _dashboard-overview-sampling:
+
+Sampling
+::::::::
+
+When storage sampling is set (see :ref:`storage-sampling`), only a share of the transactions is stored. ``GET
+/api/overview`` returns ``sampling``, with the ``rate`` in effect, and the counts are the stored transactions, not
+extrapolated::
+
+    {"count": 120, ..., "sampling": {"rate": 0.1}}
+
+The rate is the current setting, applied to every bucket of the range, including past ones stored under an earlier rate.
+Without ``endpoint=`` it is the global rate, whatever the per-endpoint overrides; with ``endpoint=`` it is that
+endpoint's rate.
+
+
 .. _dashboard-overview-partial:
 
 Partial time buckets

@@ -18,6 +18,7 @@ def test_empty_settings():
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings) == {}
@@ -32,6 +33,7 @@ def test_secure():
         "url": "postgresql+asyncpg://user:***@localhost:5432/db",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings, mode="python") == {
@@ -44,6 +46,7 @@ def test_secure():
         "url": "postgresql+asyncpg://user:password@localhost:5432/db",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings, secure=False) == {
@@ -59,6 +62,7 @@ def test_override_blob_storage_type():
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
         "blobs": {"type": "redis"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings) == {
@@ -73,6 +77,7 @@ def test_override_redis_url():
         "enabled": True,
         "migrate": True,
         "redis": {"url": "redis://example.com:1234/42"},
+        "sampling": {"endpoints": {}, "rate": 1.0},
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
     }
     assert asdict(settings) == {

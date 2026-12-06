@@ -262,3 +262,30 @@ Blobs are content-addressed. A blob id is the SHA-256 of the content type (lengt
 
 Blobs written by earlier versions carry SHA-1 ids. They keep resolving, and are not rewritten. A body already stored
 under its old id is stored once more under its new id the next time it is seen, until retention removes the old row.
+
+.. _storage-sampling:
+
+Sampling
+::::::::
+
+By default every transaction is stored. Under high traffic, ``storage.sampling.rate`` (from 0 to 1) stores only that
+share of the transactions, chosen uniformly at random, and ``storage.sampling.endpoints`` overrides it per endpoint
+name:
+
+.. code-block:: yaml
+
+    storage:
+      sampling:
+        rate: 0.1
+        endpoints:
+          payments: 1
+          health: 0
+
+The choice is made once per transaction, when it starts: a transaction is either stored whole or leaves no row and no
+message. A ``skip-storage`` rule still skips a sampled transaction.
+
+Counts are raw, not extrapolated: ``GET /api/overview`` returns the rate in effect under ``sampling.rate``, and the
+dashboard counts are the stored transactions, not the traffic. The rate is the setting in effect now: it applies to
+buckets of the past, which may have been stored under another rate. Without ``endpoint=`` it is the global rate,
+whatever the per-endpoint overrides; with ``endpoint=`` it is that endpoint's rate. The transactions left out are
+counted by the ``harp_storage_unsampled_total`` Prometheus counter.

@@ -13,6 +13,7 @@ from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.overview import OverviewController, time_bucket_for_range
 from harp_apps.storage.services.sql import SqlStorage
+from harp_apps.storage.settings import StorageSettings
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 
@@ -20,6 +21,30 @@ class OverviewControllerTestFixtureMixin:
     @pytest.fixture
     def controller(self, sql_storage):
         return OverviewController(storage=sql_storage, handle_errors=False)
+
+
+class TestOverviewSamplingRate(StorageTestFixtureMixin):
+    @pytest.fixture
+    def controller(self, sql_storage):
+        settings = StorageSettings(sampling={"rate": 0.5, "endpoints": {"api": 0.1}})
+        return OverviewController(storage=sql_storage, settings=settings, handle_errors=False)
+
+    async def test_global_rate_is_stated_without_extrapolating_counts(self, controller, sql_storage):
+        await self.create_transaction(sql_storage)
+        request = Mock(spec=HttpRequest, query=MultiDict(timeRange="7d"))
+        response = await controller.get_overview_data(request)
+        assert response["sampling"] == {"rate": 0.5}
+        assert response["count"] == 1
+
+    async def test_endpoint_rate_is_stated_when_endpoint_is_given(self, controller):
+        request = Mock(spec=HttpRequest, query=MultiDict(endpoint="api"))
+        response = await controller.get_overview_data(request)
+        assert response["sampling"] == {"rate": 0.1}
+
+    async def test_unconfigured_endpoint_gets_the_global_rate(self, controller):
+        request = Mock(spec=HttpRequest, query=MultiDict(endpoint="other"))
+        response = await controller.get_overview_data(request)
+        assert response["sampling"] == {"rate": 0.5}
 
 
 class _Any24IntegerValues(object):
@@ -96,6 +121,7 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
             "errors": {"count": 0, "rate": 0.0},
             "meanDuration": 0.0,
             "meanTpdex": 100,
+            "sampling": {"rate": 1},
             "timeRange": "7d",
             "transactions": ANY,
         }
