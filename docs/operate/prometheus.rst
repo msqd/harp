@@ -139,8 +139,9 @@ Lifecycle state
 ``/metrics`` is served by the process itself, so a scrape only ever observes ``harp_state{harp_state="up"}``: before
 the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
 The other states are for readers inside the process. To know that HARP is not serving, alert on the absence of
-``harp_state{harp_state="up"}``: the series goes stale when the target is down, so it covers a down target as well as
-a missing one.
+``harp_state{harp_state="up"}``: the series goes stale when the target is down. ``absent()`` cannot name an instance, or
+see one instance down while another is up, so the rules use two: ``HarpInstanceNotServing`` fires for each instance
+seen in the last hour and not now, ``HarpNotServing`` for a whole fleet gone.
 
 
 Alert rules
@@ -148,8 +149,15 @@ Alert rules
 
 ``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
 with no url available in its default pool, an endpoint going ``DOWN`` repeatedly (first ``DOWN`` included), storage
-shedding, a high storage backlog and a high ratio of ``5xx`` responses from the upstreams, per endpoint (dashboard and
-metrics responses are not counted). Add it to ``rule_files`` and adjust the thresholds to your traffic:
+shedding, a high storage backlog and a high ratio of ``5xx`` responses as clients saw them (a connection error to the
+upstream is a ``503``), per endpoint: the ``dashboard`` and ``metrics`` controllers are not counted.
+
+``HarpEndpointFlapping`` counts the ``DOWN`` transitions of a url over 10 minutes, the first one included. A series
+that Prometheus has no sample of from 10 minutes earlier (fresh Prometheus, new target, scrape gap) counts only if HARP
+created it in the last 10 minutes, so a lifetime counter does not fire. A HARP restart resets the counters and hides
+flapping until the 10 minutes have passed.
+
+Add it to ``rule_files`` and adjust the thresholds to your traffic:
 
 .. code-block:: yaml
 

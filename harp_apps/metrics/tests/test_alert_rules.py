@@ -40,7 +40,7 @@ def test_alert_names_are_unique():
         "harp_proxy_pool_size",
         "harp_dropped_total",
         "harp_async_worker_queue_backlog",
-        "harp_remote_responses_total",
+        "harp_controller_responses_total",
     ],
 )
 def test_rules_cover_the_states_that_page(name):
@@ -55,8 +55,8 @@ def test_endpoint_alerts_do_not_read_the_up_gauge():
 @pytest.mark.parametrize("rule", _rules(), ids=lambda rule: rule["alert"])
 def test_every_metric_of_a_rule_exists(rule):
     families = _declared_families()
-    # counters are exposed with a _total suffix, which the family name drops
-    exposed = families | {f"{name}_total" for name in families}
+    # counters are exposed with _total and _created suffixes, which the family name drops
+    exposed = families | {f"{name}_total" for name in families} | {f"{name}_created" for name in families}
 
     referenced = set(METRIC.findall(rule["expr"].replace('harp_state="', '"')))
 
