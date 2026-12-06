@@ -1,0 +1,1 @@
+Index `trans_tag_values(value_id, transaction_id)` on PostgreSQL (migration) and SQLite (models): tag lookups by value no longer walk the primary key.
