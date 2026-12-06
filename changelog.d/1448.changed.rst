@@ -1,0 +1,1 @@
+uvloop and the aiohttp upstream transport are the defaults, httpx stays selectable as fallback (about 10 to 18 percent less CPU per request in benchmarks).
