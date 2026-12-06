@@ -171,12 +171,22 @@ def test_url_labels_keep_scheme_host_port_and_path_only(name, configured, label)
         assert secret not in scraped
 
 
-def test_two_urls_with_the_same_label_are_refused(name):
-    with pytest.raises(ValueError) as exc_info:
-        make_remote(name, endpoints=[{"url": "http://c.test/?k=SECRET1"}, {"url": "http://u:SECRET2@c.test/"}])
+def test_urls_with_the_same_label_get_a_position_suffix(name, caplog):
+    first, second = "http://u1:SECRET1@c.test/", "http://u2:SECRET2@c.test/"
 
-    assert "http://c.test/" in str(exc_info.value)
-    assert "SECRET" not in str(exc_info.value)
+    remote = make_remote(name, endpoints=[{"url": first}, {"url": second}, {"url": URL_B}])
+    remote.set_up(second)
+
+    assert up(name, "http://c.test/ (1)") == 0
+    assert up(name, "http://c.test/ (2)") == 1
+    assert up(name, URL_B) == 0
+    assert changes(name, "http://c.test/ (2)", "CHECKING", "UP") == 1
+    assert changes(name, "http://c.test/ (1)", "CHECKING", "UP") is None
+    warnings = [
+        r.getMessage() for r in caplog.records if r.levelname == "WARNING" and "http://c.test/" in r.getMessage()
+    ]
+    assert len(warnings) == 1
+    assert "SECRET" not in warnings[0]
 
 
 def test_urls_with_distinct_labels_keep_independent_transitions(name):

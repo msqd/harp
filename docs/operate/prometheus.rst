@@ -96,7 +96,8 @@ Metrics at the http client level (the innermost layer, when the proxy controller
 Metrics about the state of the endpoints. ``endpoint`` is the endpoint name and ``url`` one of the urls of its remote,
 both from the configuration: an endpoint or url that is not configured has no series. A ``url`` label is the
 configured url reduced to scheme, host, port and path: the ``user:password@`` part, the query and the fragment are
-dropped, so a label never carries credentials. Two urls of one remote that give the same label are refused at startup.
+dropped, so a label never carries credentials. Urls of one remote that give the same label (same host, different credentials or query) are told apart by a
+``(n)`` suffix, ``n`` being their position among them in the configuration, and a warning is logged at startup.
 Like ``harp_dropped_total``, these metrics and the http cache ones below are collected and exposed on ``/metrics``
 whether or not the ``metrics`` application is enabled.
 

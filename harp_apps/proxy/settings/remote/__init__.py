@@ -1,6 +1,6 @@
 import asyncio
 import warnings
-from collections import deque
+from collections import Counter, deque
 from typing import ClassVar, Iterable, List, Mapping, Optional
 
 from pydantic.json_schema import SkipJsonSchema
@@ -121,6 +121,9 @@ class Remote(Stateful[RemoteSettings]):
     #: Last state exposed as metrics, by ``_endpoints`` key, to count transitions whatever changed them.
     _exposed_states: dict[str, int] = None
 
+    #: Metric label of each endpoint, by ``_endpoints`` key.
+    _metric_label_by_key: dict[str, str] = None
+
     @computed_field
     @property
     def current_pool(self) -> List[str]:
@@ -137,15 +140,6 @@ class Remote(Stateful[RemoteSettings]):
             normalize_url(str(endpoint_settings.url)): RemoteEndpoint(settings=endpoint_settings)
             for endpoint_settings in (self.settings.endpoints or ())
         }
-        labels: set[str] = set()
-        for endpoint in self._endpoints.values():
-            label = metric_url(str(endpoint.settings.url))
-            if label in labels:
-                raise ValueError(
-                    f"Endpoint urls must differ by more than credentials, query or fragment: two urls of one remote "
-                    f'are both exposed as "{label}" in metrics.'
-                )
-            labels.add(label)
         self._current_pool = deque()
         self.probe = RemoteProbe(settings=self.settings.probe) if self.settings.probe else None
 
@@ -171,6 +165,18 @@ class Remote(Stateful[RemoteSettings]):
 
     def __getitem__(self, url: str) -> RemoteEndpoint:
         return self._endpoints[normalize_url(url)]
+
+    def _metric_labels(self) -> dict[str, str]:
+        """Metric label of each endpoint, by ``_endpoints`` key. Urls that only differ by credentials, query or
+        fragment would share one, so they get a ``(n)`` suffix, n being their position among them."""
+        labels = {key: metric_url(str(endpoint.settings.url)) for key, endpoint in self._endpoints.items()}
+        counts = Counter(labels.values())
+        positions: Counter[str] = Counter()
+        for key, label in labels.items():
+            if counts[label] > 1:
+                positions[label] += 1
+                labels[key] = f"{label} ({positions[label]})"
+        return labels
 
     def refresh(self):
         """Recompute the current pool of endpoints."""
@@ -199,8 +205,16 @@ class Remote(Stateful[RemoteSettings]):
             return
         if self._exposed_states is None:
             self._exposed_states = {}
+        if self._metric_label_by_key is None:
+            self._metric_label_by_key = self._metric_labels()
+            for label, count in Counter(metric_url(str(e.settings.url)) for e in self._endpoints.values()).items():
+                if count > 1:
+                    logger.warning(
+                        f'{count} urls of endpoint "{self.name}" differ only by credentials, query or fragment: '
+                        f'their metrics are labelled "{label} (n)" in configuration order.'
+                    )
         for key, endpoint in self._endpoints.items():
-            url = metric_url(str(endpoint.settings.url))
+            url = self._metric_label_by_key[key]
             previous = self._exposed_states.get(key)
             if previous is not None and previous != endpoint.status:
                 PROXY_ENDPOINT_STATE_CHANGES.labels(
