@@ -52,8 +52,23 @@ def test_docker_mode_scrapes_the_container_and_enables_metrics():
     assert "--enable metrics" in override["harp-proxy"]["command"]
 
 
-def test_grafana_has_no_login_form_and_no_admin_password():
-    environment = " ".join(_compose()["services"]["grafana"]["environment"])
+def test_grafana_accepts_no_login_not_even_basic_auth_on_the_api():
+    environment = _compose()["services"]["grafana"]["environment"]
 
     assert "GF_AUTH_DISABLE_LOGIN_FORM=true" in environment
-    assert "PASSWORD" not in environment
+    # hiding the form leaves admin:admin working over basic auth on the API
+    assert "GF_AUTH_BASIC_ENABLED=false" in environment
+    assert not [entry for entry in environment if "PASSWORD" in entry]
+
+
+def test_grafana_is_a_patched_multi_arch_pin():
+    image = _compose()["services"]["grafana"]["image"]
+    version = image.split(":")[1].split("@")[0]
+
+    assert tuple(int(part) for part in version.split(".")) >= (11, 6, 16)  # CVE-2025-4123 with anonymous access
+    assert image.endswith("@sha256:d67af92050b8d93b393dc741864752a69c9da1ffa39c1bb9af49ad5d9e47d2c3")
+
+
+@pytest.mark.parametrize("folder", ["plugins", "alerting"])
+def test_grafana_provisioning_has_the_folders_it_looks_for(folder):
+    assert (KITCHEN_SINK / "grafana" / "provisioning" / folder).is_dir()

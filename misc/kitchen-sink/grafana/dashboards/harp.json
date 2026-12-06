@@ -215,8 +215,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "noValue": "0"
+          "unit": "reqps"
         },
         "overrides": []
       },

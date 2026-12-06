@@ -177,7 +177,7 @@ instance, serving `proxy1` and `proxy2`, is Prometheus' only scrape target. Prom
 rules, `../prometheus/alerts.yml`.
 
 Open http://localhost:3000: the **HARP kitchen-sink** dashboard is the home page, no login (Grafana is read-only and
-anonymous, and Prometheus and Grafana only listen on `127.0.0.1`). It shows, per endpoint, the request rate, latency
+anonymous), and Prometheus and Grafana only listen on `127.0.0.1` (the proxy ports, the metrics port and httpbin listen on every interface, see [#1855](https://github.com/msqd/harp/issues/1855)). The dashboard needs HARP 0.14 or later: released 0.13 exposes the old metric names, so use local mode (`make start`) until then. It shows, per endpoint, the request rate, latency
 (p50, p95, p99), 5xx error rate and upstream requests, plus the urls available in each pool.
 
 To see the failover on it:
@@ -187,7 +187,7 @@ To see the failover on it:
 ./up.sh api1 api2      # back to normal
 ```
 
-While `api1` and `api2` are up, the panel "Upstream requests while the default pool is empty" stays at 0: no fallback
+While `api1` and `api2` are up, the panel "Upstream requests while the default pool is empty" shows no data: no fallback
 traffic. It reads the pool gauge, as HARP counts upstream requests per endpoint, not per url.
 
 Prometheus has its own UI at http://localhost:9090 (targets, rules, alerts).
