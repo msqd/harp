@@ -150,6 +150,40 @@ def _filter_transactions_based_on_text(query, search_text: str):
     return query.filter(_text_clause(search_text))
 
 
+def _facet_counts_statement(user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime]):
+    """The single ``UNION ALL`` statement behind :meth:`SqlStorage.get_facet_counts` (pure, nothing is executed)."""
+    scope = [*_period_clauses(from_, to)]
+    if text_search:
+        scope.append(_text_clause(text_search))
+
+    in_scope = (
+        select(SqlTransaction.id, SqlTransaction.endpoint, SqlTransaction.x_method, SqlTransaction.x_status_class)
+        .where(*scope)
+        .cte("in_scope")
+    )
+    if not text_search:
+        # without search, the period alone is cheaper re-read from its index per facet than materialized
+        in_scope = in_scope.prefix_with("NOT MATERIALIZED", dialect="postgresql")
+    elif sqlite3.sqlite_version_info >= (3, 35):
+        # SQLite inlines a CTE into each UNION ALL branch unless told otherwise (keyword since 3.35.0)
+        in_scope = in_scope.prefix_with("MATERIALIZED", dialect="sqlite")
+    flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == user_id)
+    grouped = union_all(
+        *(
+            select(literal(name), cast(column, String), func.count()).group_by(column)
+            for name, column in (
+                ("endpoint", in_scope.c.endpoint),
+                ("method", in_scope.c.x_method),
+                ("status", in_scope.c.x_status_class),
+            )
+        ),
+        select(literal("flag"), cast(SqlUserFlag.type, String), func.count())
+        .select_from(in_scope.outerjoin(SqlUserFlag, flags))
+        .group_by(SqlUserFlag.type),
+    )
+    return grouped
+
+
 class SqlStorage(IStorage):
     """
     Storage implementation using SQLAlchemy (async).
@@ -305,35 +339,7 @@ class SqlStorage(IStorage):
           ``NULL``.
         """
         user = await self.users.find_one_by_username(username)
-        scope = [*_period_clauses(from_, to)]
-        if text_search:
-            scope.append(_text_clause(text_search))
-
-        in_scope = (
-            select(SqlTransaction.id, SqlTransaction.endpoint, SqlTransaction.x_method, SqlTransaction.x_status_class)
-            .where(*scope)
-            .cte("in_scope")
-        )
-        if not text_search:
-            # without search, the period alone is cheaper re-read from its index per facet than materialized
-            in_scope = in_scope.prefix_with("NOT MATERIALIZED", dialect="postgresql")
-        elif sqlite3.sqlite_version_info >= (3, 35):
-            # SQLite inlines a CTE into each UNION ALL branch unless told otherwise (keyword since 3.35.0)
-            in_scope = in_scope.prefix_with("MATERIALIZED", dialect="sqlite")
-        flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == (user.id if user else None))
-        grouped = union_all(
-            *(
-                select(literal(name), cast(column, String), func.count()).group_by(column)
-                for name, column in (
-                    ("endpoint", in_scope.c.endpoint),
-                    ("method", in_scope.c.x_method),
-                    ("status", in_scope.c.x_status_class),
-                )
-            ),
-            select(literal("flag"), cast(SqlUserFlag.type, String), func.count())
-            .select_from(in_scope.outerjoin(SqlUserFlag, flags))
-            .group_by(SqlUserFlag.type),
-        )
+        grouped = _facet_counts_statement(user.id if user else None, text_search, from_, to)
 
         async with self.begin() as session:
             endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()

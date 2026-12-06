@@ -1,10 +1,33 @@
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from sqlalchemy.dialects import postgresql, sqlite
+
 from harp.utils.testing.databases import parametrize_with_database_urls
-from harp_apps.storage.services.sql import SqlStorage
+from harp_apps.storage.services.sql import SqlStorage, _facet_counts_statement
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 T0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+
+def compiled(dialect, text_search=""):
+    return str(_facet_counts_statement(None, text_search, None, None).compile(dialect=dialect.dialect()))
+
+
+class TestFacetCountsMaterialization:
+    @pytest.mark.skipif(sqlite3.sqlite_version_info < (3, 35), reason="MATERIALIZED needs SQLite >= 3.35")
+    def test_sqlite_materializes_the_scope_with_a_search(self):
+        assert "AS MATERIALIZED" in compiled(sqlite, "needle")
+
+    def test_sqlite_inlines_the_scope_without_a_search(self):
+        assert "MATERIALIZED" not in compiled(sqlite)
+
+    def test_postgresql_does_not_materialize_the_scope_without_a_search(self):
+        assert "AS NOT MATERIALIZED" in compiled(postgresql)
+
+    def test_postgresql_keeps_its_default_with_a_search(self):
+        assert "MATERIALIZED" not in compiled(postgresql, "needle")
 
 
 class TestFacetCounts(StorageTestFixtureMixin):
