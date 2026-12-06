@@ -19,3 +19,4 @@ package).
     proxy/index
     rules/index
     storage/index
+    update_check/index

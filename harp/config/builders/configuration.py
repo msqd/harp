@@ -19,6 +19,16 @@ from .system import System
 
 logger = get_logger(__name__)
 
+#: ``HARP_*`` variables that are read elsewhere and are not configuration (they would become application keys).
+NOT_CONFIGURATION_VARIABLES = frozenset({"distribution", "no_update_check"})
+
+
+class _ConfigurationEnvVars(EnvVars):
+    """``HARP_*`` environment variables as configuration, but for those that are not configuration."""
+
+    def get_values(self):
+        return {k: v for k, v in super().get_values().items() if k not in NOT_CONFIGURATION_VARIABLES}
+
 
 class _ReadOnce:
     """
@@ -464,7 +474,7 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
 
         builder.add_files((get_example_filename(example) for example in options.examples))
         builder.add_files(options.files or ())
-        builder.add_source(EnvVars(prefix="HARP_"))
+        builder.add_source(_ConfigurationEnvVars(prefix="HARP_"))
         builder.add_values(options.options or {})
 
         _endpoints = []

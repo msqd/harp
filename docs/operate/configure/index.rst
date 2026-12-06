@@ -39,6 +39,7 @@ documentation section:
 * :doc:`Proxy & Endpoints </apps/proxy/index>`: Configuration for endpoints, names, ports, and routing.
 * :doc:`Storage </apps/storage/index>`: Settings for managing relational and non-relational storage solutions.
 * :doc:`Rules Engine </apps/rules/index>`: Fine-tuning and configuration of the request lifecycle through rules.
+* :doc:`Update Check </apps/update_check/index>`: Looking for newer stable releases, and how often.
 
 Environment Variables
 ---------------------
