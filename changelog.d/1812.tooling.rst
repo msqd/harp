@@ -1,0 +1,1 @@
+Bump the locked filelock to 4.3.2, which clears the advisories failing the lock audit.
