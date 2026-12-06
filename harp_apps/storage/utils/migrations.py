@@ -8,7 +8,6 @@ from urllib.parse import quote, quote_plus
 
 from pydantic_core import MultiHostUrl, Url
 from sqlalchemy import URL, inspect, make_url, text
-from sqlalchemy.schema import CreateColumn
 
 from harp import get_logger
 from harp.config import ConfigurationBuilder
@@ -146,7 +145,6 @@ async def _do_migrate(engine, *, migrator, reset=False):
         logger.debug("🛢 [db:migrate dialect=sqlite] creating all tables (without alembic).")
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-            await conn.run_sync(_add_missing_nullable_columns)
             await conn.commit()
 
     elif migrator:
@@ -158,24 +156,6 @@ async def _do_migrate(engine, *, migrator, reset=False):
             await asyncio.get_running_loop().run_in_executor(executor, migrator)
 
     logger.debug("🛢 [db:migrate] Done.")
-
-
-def _add_missing_nullable_columns(sync_conn) -> None:
-    """Add to existing sqlite tables the nullable columns the models gained, so an older file keeps its rows.
-
-    ``create_all`` leaves existing tables alone. A missing column that is not nullable cannot be added without a
-    default: it stays missing, and :func:`ensure_schema_is_current` refuses the file.
-    """
-    inspector = inspect(sync_conn)
-    existing_tables = set(inspector.get_table_names())
-    for table in Base.metadata.sorted_tables:
-        if table.name not in existing_tables:
-            continue
-        existing_columns = {column["name"] for column in inspector.get_columns(table.name)}
-        for column in table.columns:
-            if column.name not in existing_columns and column.nullable and not column.primary_key:
-                ddl = CreateColumn(column).compile(dialect=sync_conn.dialect)
-                sync_conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {ddl}"))
 
 
 async def do_migrate(engine, *, migrator, reset=False):

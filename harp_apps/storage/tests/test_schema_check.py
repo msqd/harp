@@ -83,15 +83,12 @@ async def _build_system(path):
     )
 
 
-async def test_startup_upgrades_0_11_sqlite_file_in_place(tmp_path):
+async def test_startup_refuses_0_11_sqlite_file(tmp_path):
     path = tmp_path / "old.db"
     await _create_sqlite_file(path, drop_transactions_markers=True)
 
-    system = await _build_system(path)
-    await system.dispose()
-
-    with sqlite3.connect(path) as conn:
-        assert "markers" in {row[1] for row in conn.execute("PRAGMA table_info(transactions)")}
+    with pytest.raises(OutdatedSchemaError, match="outdated"):
+        await _build_system(path)
 
 
 async def test_startup_accepts_current_sqlite_file(tmp_path):
@@ -102,19 +99,14 @@ async def test_startup_accepts_current_sqlite_file(tmp_path):
     await system.dispose()
 
 
-async def test_0_13_sqlite_file_is_upgraded_in_place_keeping_its_transactions(tmp_path):
+async def test_0_13_sqlite_file_is_refused_with_options(tmp_path):
     path = tmp_path / "old.db"
     await _create_sqlite_file(path, drop_transactions_ttfb=True)
-    with sqlite3.connect(path) as conn:
-        conn.execute(
-            "INSERT INTO transactions (id, type, started_at, elapsed, tpdex) "
-            "VALUES ('tx-old', 'http', '2026-01-01 00:00:00', 12.0, 99)"
-        )
 
-    system = await _build_system(path)
-    await system.dispose()
+    with pytest.raises(OutdatedSchemaError) as exc_info:
+        await _build_system(path)
 
-    with sqlite3.connect(path) as conn:
-        assert conn.execute("SELECT elapsed, tpdex, ttfb FROM transactions WHERE id = 'tx-old'").fetchall() == [
-            (12.0, 99, None)
-        ]
+    message = str(exc_info.value)
+    assert "transactions.ttfb" in message
+    assert f"rm {path}" in message
+    assert "harp-proxy db:reset" in message
