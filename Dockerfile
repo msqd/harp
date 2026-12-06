@@ -41,6 +41,9 @@ USER harp
 # Tells the update check which install hint to give.
 ENV HARP_DISTRIBUTION=docker
 
+# Machine-readable logs: one JSON object per line.
+ENV LOGGING_FORMAT=json
+
 EXPOSE 4000-4999
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

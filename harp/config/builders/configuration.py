@@ -288,7 +288,7 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
             if enabled is False:
                 apps_to_remove.append(app_name)
                 logger.warning(
-                    f"Application '{app_name}' is disabled as per configuration directive.",
+                    "Application is disabled as per configuration directive.",
                     app=app_name,
                 )
         return apps_to_remove
@@ -319,7 +319,7 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
                     )
                 else:
                     logger.warning(
-                        f"Configuration found for application '{key}' which is not loaded.",
+                        "Configuration found for an application which is not loaded.",
                         app=key,
                         hint="Use --strict to enforce this as an error",
                     )

@@ -194,8 +194,9 @@ class AsyncStorage(AsyncBaseStorage):
         self._last_cleaned = time.monotonic()
         if ttl is not None and not hasattr(storage, "iter_blobs"):
             logger.warning(
-                f"{type(storage).__name__} cannot enumerate cache entries: the http_cache.storage `ttl` setting "
-                "will not reclaim storage. Entries expire when read, but unread ones are never deleted."
+                "The cache storage cannot enumerate cache entries: the http_cache.storage `ttl` setting "
+                "will not reclaim storage. Entries expire when read, but unread ones are never deleted.",
+                storage=type(storage).__name__,
             )
         self._impl = AsyncStorageAdapter(storage)
         self._storage = storage
@@ -234,7 +235,7 @@ class AsyncStorage(AsyncBaseStorage):
             try:
                 await self._impl.write_variants(key, [])
             except Exception:
-                logger.warning(f"Failed to remove cache entry: key={key}", exc_info=True)
+                logger.warning("Failed to remove cache entry", key=key, exc_info=True)
 
     async def _prune(self, key: str) -> None:
         """Drop the expired variants of a key, and the key itself when none is left."""
@@ -293,7 +294,7 @@ class AsyncStorage(AsyncBaseStorage):
                     elif len(live) < len(variants):
                         await self._prune(blob.id)
                 except Exception:
-                    logger.exception(f"Unreadable cache entry, left alone: key={blob.id}")
+                    logger.exception("Unreadable cache entry, left alone", key=blob.id)
                 if len(expired) >= SWEEP_DELETE_BATCH:
                     removed += await self._delete_expired(expired)
                     expired = []
@@ -302,7 +303,7 @@ class AsyncStorage(AsyncBaseStorage):
                     await asyncio.sleep(0)
             removed += await self._delete_expired(expired)
             if removed:
-                logger.debug(f"Cache ttl sweep removed {removed} entries")
+                logger.debug("Cache ttl sweep removed entries", removed=removed)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -326,9 +327,12 @@ class AsyncStorage(AsyncBaseStorage):
         key = self._keys_by_id.get(entry_id)
         if key is None:
             logger.warning(
-                f"Cannot {operation} cache entry {entry_id}: no cache key known for it. The entry will not be "
-                f"refreshed and will be revalidated on every request. If this recurs, {KEY_INDEX_SIZE} "
-                f"(harp_apps.http_cache.storages.KEY_INDEX_SIZE) is too small for this proxy's concurrency."
+                "Cannot update or remove a cache entry: no cache key known for it. The entry will not be "
+                "refreshed and will be revalidated on every request. If this recurs, KEY_INDEX_SIZE "
+                "(harp_apps.http_cache.storages.KEY_INDEX_SIZE) is too small for this proxy's concurrency.",
+                operation=operation,
+                entry_id=entry_id,
+                key_index_size=KEY_INDEX_SIZE,
             )
             return None
         self._keys_by_id.move_to_end(entry_id)
@@ -342,7 +346,7 @@ class AsyncStorage(AsyncBaseStorage):
         variant = await self._impl.serialize_variant(entry, redaction)
         async with self._locked(key):
             if stamp is not None and self._invalidated_since(key, stamp):
-                logger.debug(f"Cache entry not retained (key invalidated while in flight): key={key}")
+                logger.debug("Cache entry not retained (key invalidated while in flight)", key=key)
                 return False
             kept = [
                 stored
@@ -376,8 +380,12 @@ class AsyncStorage(AsyncBaseStorage):
         entry_id = id_ or uuid.uuid4()
 
         logger.debug(
-            f"Creating cache entry: key={key}, url={request.url}, "
-            f"method={request.method}, status={response.status_code}, entry_id={entry_id}"
+            "Creating cache entry",
+            key=key,
+            url=str(request.url),
+            method=request.method,
+            status=response.status_code,
+            entry_id=entry_id,
         )
 
         entry = Entry(
@@ -400,12 +408,12 @@ class AsyncStorage(AsyncBaseStorage):
             and not has_explicit_freshness(response)
             and not is_retained_for_revalidation(request, response)
         ):
-            logger.debug(f"Cache entry not retained (no explicit freshness, heuristics off): key={key}")
+            logger.debug("Cache entry not retained (no explicit freshness, heuristics off)", key=key)
             response.metadata["hishel_stored"] = False
             return entry
 
         if is_withheld(request, response):
-            logger.debug(f"Cache entry not retained (withheld, see ADR-0009): key={key}")
+            logger.debug("Cache entry not retained (withheld, see ADR-0009)", key=key)
             response.metadata["hishel_stored"] = False
             return entry
 
@@ -429,13 +437,13 @@ class AsyncStorage(AsyncBaseStorage):
             except Exception:
                 # The upstream served this response correctly: a cache that cannot keep it must not break it.
                 HTTP_CACHE_STORE_ERRORS.inc()
-                logger.warning(f"Failed to store cache entry, response not cached: key={key}", exc_info=True)
+                logger.warning("Failed to store cache entry, response not cached", key=key, exc_info=True)
                 return
             if not stored:
                 return
             self._remember_key(entry.id, key)
             response.metadata[STORED_METADATA] = True
-            logger.debug(f"Cache entry stored: key={key}")
+            logger.debug("Cache entry stored", key=key)
             self._sweep_if_due()
 
         # The entry is stored once its body has been read to the end, as it reaches the client.
@@ -465,13 +473,13 @@ class AsyncStorage(AsyncBaseStorage):
         Returns:
             List of Entry objects (empty if not found)
         """
-        logger.debug(f"Retrieving cache entries: key={key}")
+        logger.debug("Retrieving cache entries", key=key)
         try:
             self._sweep_if_due()
             variants = await self._impl.load_variants(key)
             live = [variant for variant in variants if not self._is_expired(stored_at_of(variant))]
             if len(live) < len(variants):
-                logger.debug(f"Cache entry expired: key={key}")
+                logger.debug("Cache entry expired", key=key)
                 await self._prune(key)
             entries = []
             for variant in live:
@@ -479,22 +487,26 @@ class AsyncStorage(AsyncBaseStorage):
                     entry = await self._impl.unserialize_variant(key, variant)
                 except ValueError as e:
                     # Incomplete cache entry - log warning and treat as cache miss
-                    logger.warning(f"Cache entry incomplete for key={key}: {e}")
+                    logger.warning("Cache entry incomplete", key=key, error=str(e))
                     continue
                 if self._is_never_fresh(entry.response):
                     show_as_never_fresh(entry.response)
                 # hishel will address this entry by id if it later needs to freshen or drop it.
                 self._remember_key(entry.id, key)
                 logger.debug(
-                    f"Cache hit: key={key}, url={entry.request.url}, method={entry.request.method}, entry_id={entry.id}"
+                    "Cache hit",
+                    key=key,
+                    url=str(entry.request.url),
+                    method=entry.request.method,
+                    entry_id=entry.id,
                 )
                 entries.append(entry)
             if not entries:
-                logger.debug(f"Cache miss: key={key}")
+                logger.debug("Cache miss", key=key)
             return entries
         except Exception:
             # Unexpected error - log full traceback
-            logger.exception(f"Failed to retrieve cache for key={key}")
+            logger.exception("Failed to retrieve cache", key=key)
             return []
 
     async def update_entry(
@@ -525,7 +537,7 @@ class AsyncStorage(AsyncBaseStorage):
                 position = next((n for n, variant in enumerate(variants) if variant_id(key, variant) == id), None)
                 if position is None:
                     # The variant was evicted or replaced between the lookup and here.
-                    logger.debug(f"Cache entry vanished before update: entry_id={id}, key={key}")
+                    logger.debug("Cache entry vanished before update", entry_id=id, key=key)
                     return None
 
                 entry = await self._impl.unserialize_variant(key, variants[position])
@@ -542,9 +554,9 @@ class AsyncStorage(AsyncBaseStorage):
                 await self._impl.write_variants(key, variants)
         except Exception:
             HTTP_CACHE_STORE_ERRORS.inc()
-            logger.warning(f"Failed to update cache entry: key={key}, entry_id={id}", exc_info=True)
+            logger.warning("Failed to update cache entry", key=key, entry_id=id, exc_info=True)
             return None
-        logger.debug(f"Cache entry updated: key={key}, entry_id={id}")
+        logger.debug("Cache entry updated", key=key, entry_id=id)
         return updated
 
     async def remove_entry(self, id: uuid.UUID) -> None:
@@ -566,10 +578,10 @@ class AsyncStorage(AsyncBaseStorage):
                 variants = await self._impl.load_variants(key)
                 await self._impl.write_variants(key, [v for v in variants if variant_id(key, v) != id])
         except Exception:
-            logger.warning(f"Failed to remove cache entry: key={key}, entry_id={id}", exc_info=True)
+            logger.warning("Failed to remove cache entry", key=key, entry_id=id, exc_info=True)
             return
         self._keys_by_id.pop(id, None)
-        logger.debug(f"Cache entry removed: key={key}, entry_id={id}")
+        logger.debug("Cache entry removed", key=key, entry_id=id)
 
     async def close(self) -> None:
         """Close the storage (required by AsyncBaseStorage interface)."""

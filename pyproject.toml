@@ -184,6 +184,9 @@ exclude = [
 [tool.ruff.format]
 docstring-code-format = true
 
+[tool.ruff.lint]
+extend-select = ["G"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["harp"]
 known-third-party = ["asgiref", "httpx", "rich", "structlog", "sqlalchemy", "whistle", "config", "rodi"]
