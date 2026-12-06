@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import and_, case, delete, func, literal, null, or_, select, text
+from sqlalchemy import String, and_, case, cast, delete, func, literal, null, or_, select, text, union_all
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
@@ -289,49 +289,54 @@ class SqlStorage(IStorage):
         to: Optional[datetime] = None,
     ) -> dict[str, dict[str, int]]:
         """
-        Implements :meth:`IStorage.get_facet_counts`: one grouped query per facet, over the transactions matching the
-        search and the period only (facets do not narrow each other).
+        Implements :meth:`IStorage.get_facet_counts`. The scope (period and search) is evaluated once, as a CTE of the
+        matching transactions, and one statement groups it per facet (``UNION ALL``); facets do not narrow each other.
+        Without search, PostgreSQL re-reads the period from the ``started_at`` index per facet instead of materializing.
 
-        - endpoint: one pass over ``endpoint`` (indexed) summing the matching rows, so endpoints with no match in scope
-          are still listed, with 0.
-        - method, status: ``count(*) group by`` the indexed ``x_method`` / ``x_status_class``, scoped by the period
-          index.
-        - flag: the user's flags left-joined on ``transaction_id`` (unique index starting by ``user_id`` and
-          ``transaction_id``), grouped by flag type; no flag is ``NULL``.
+        - endpoint: the scope grouped by endpoint, zero-filled from ``SELECT DISTINCT endpoint`` (indexed), so endpoints
+          with no match in scope are still listed, with 0.
+        - method, status: the scope grouped by ``x_method`` / ``x_status_class``.
+        - flag: the scope left-joined to the user's flags on ``transaction_id``, grouped by flag type; no flag is
+          ``NULL``.
         """
         user = await self.users.find_one_by_username(username)
         scope = [*_period_clauses(from_, to)]
         if text_search:
             scope.append(_text_clause(text_search))
 
-        in_scope = case((and_(*scope), 1), else_=0) if scope else literal(1)
-        queries = {
-            "endpoint": select(SqlTransaction.endpoint, func.sum(in_scope)).group_by(SqlTransaction.endpoint),
-            "method": select(SqlTransaction.x_method, func.count()).where(*scope).group_by(SqlTransaction.x_method),
-            "status": select(SqlTransaction.x_status_class, func.count())
+        in_scope = (
+            select(SqlTransaction.id, SqlTransaction.endpoint, SqlTransaction.x_method, SqlTransaction.x_status_class)
             .where(*scope)
-            .group_by(SqlTransaction.x_status_class),
-            "flag": select(SqlUserFlag.type, func.count(SqlTransaction.id))
-            .select_from(SqlTransaction)
-            .outerjoin(
-                SqlUserFlag,
-                and_(
-                    SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == (user.id if user else None)
-                ),
-            )
-            .where(*scope)
+            .cte("in_scope")
+        )
+        if not text_search:
+            # without search, the period alone is cheaper re-read from its index per facet than materialized
+            in_scope = in_scope.prefix_with("NOT MATERIALIZED", dialect="postgresql")
+        flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == (user.id if user else None))
+        grouped = union_all(
+            *(
+                select(literal(name), cast(column, String), func.count()).group_by(column)
+                for name, column in (
+                    ("endpoint", in_scope.c.endpoint),
+                    ("method", in_scope.c.x_method),
+                    ("status", in_scope.c.x_status_class),
+                )
+            ),
+            select(literal("flag"), cast(SqlUserFlag.type, String), func.count())
+            .select_from(in_scope.outerjoin(SqlUserFlag, flags))
             .group_by(SqlUserFlag.type),
-        }
+        )
 
         async with self.begin() as session:
-            rows = {name: (await session.execute(query)).fetchall() for name, query in queries.items()}
+            endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()
+            rows = (await session.execute(grouped)).all()
 
-        counts = {name: {key: int(total) for key, total in found if key is not None} for name, found in rows.items()}
-        counts["flag"] = {
-            FLAGS_BY_TYPE.get(key, "NULL") if key is not None else "NULL": int(total)
-            for key, total in rows["flag"]
-            if key is None or key in FLAGS_BY_TYPE
-        }
+        counts = {"endpoint": dict.fromkeys(filter(None, endpoints), 0), "method": {}, "status": {}, "flag": {}}
+        for name, key, total in rows:
+            if name == "flag":
+                key = "NULL" if key is None else FLAGS_BY_TYPE.get(int(key))
+            if key is not None:
+                counts[name][key] = int(total)
         return counts
 
     @override
