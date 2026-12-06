@@ -1,0 +1,1 @@
+Survey of free-threaded Python 3.14t support: blocked by orjson, pyheck and http-router (ADR-0015).
