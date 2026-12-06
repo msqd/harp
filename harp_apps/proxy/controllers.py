@@ -6,6 +6,7 @@ from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
 from httpx import AsyncClient, codes
+from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
 from urllib.parse import unquote_to_bytes, urlencode, urlsplit
@@ -191,6 +192,14 @@ class HttpProxyController(AbstractHttpProxyController):
 
     @override
     async def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = await self._handle(request)
+        # Whoever answers (upstream, cache, a rule, an error), the client gets the id to find the transaction by. The
+        # client's own `x-request-id` never stands in for it, and an upstream's is replaced.
+        if transaction := request.extensions.get("transaction"):
+            response.headers["x-request-id"] = transaction.id
+        return response
+
+    async def _handle(self, request: HttpRequest) -> HttpResponse:
         base_url = None
         limit = self.max_request_body_size
         if limit is not None and _declared_length(request) > limit:
@@ -279,6 +288,10 @@ class HttpProxyController(AbstractHttpProxyController):
         An upstream breaking the body midway leaves it recorded the same way, with the ``upstream-disconnected`` marker.
         """
 
+        # What the response said before the controller adds its own `x-request-id`: it is not recorded, it would make
+        # every transaction's headers a blob of its own.
+        headers = CIMultiDict(response.headers)
+
         async def on_end(stream: RecordingStream, error: Optional[Exception]) -> bool:
             disconnected = error is not None and _get_base_network_error_type(type(error)) is not None
             if error is not None and not disconnected:
@@ -296,7 +309,7 @@ class HttpProxyController(AbstractHttpProxyController):
             if error is None and stream.abandoned:
                 transaction.markers.add(CLIENT_DISCONNECTED)
             recorded = HttpResponse(
-                stream.recorded, status=response.status, headers=response.headers, extensions=response.extensions
+                stream.recorded, status=response.status, headers=headers, extensions=response.extensions
             )
             recorded.created_at = response.created_at
             await self.end_transaction(transaction, recorded, first_byte_at=stream.first_byte_at)

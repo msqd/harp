@@ -19,7 +19,7 @@ from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_cl
 from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp.utils.tpdex import tpdex
 from harp_apps.proxy.controllers import HttpProxyController
-from harp_apps.proxy.events import EVENT_TRANSACTION_ENDED
+from harp_apps.proxy.events import EVENT_TRANSACTION_ENDED, EVENT_TRANSACTION_MESSAGE
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
 
@@ -250,3 +250,83 @@ async def test_response_with_a_length_is_graded_on_time_to_last_byte(transport):
     assert transaction.ttfb < 250
     assert transaction.elapsed >= 500
     assert transaction.tpdex == tpdex(transaction.elapsed)
+
+
+async def test_a_proxied_response_carries_the_transaction_id_as_request_id(transport):
+    async with RawServer() as server:
+        ended = EndedTransactions()
+        controller = controller_for(server.url, transport, dispatcher=ended)
+
+        response = await controller(HttpRequest())
+        await read_all(response)
+
+        assert response.headers["x-request-id"] == ended.ended[0].id
+
+
+async def test_a_response_from_the_cache_carries_its_own_transaction_id(transport):
+    async with RawServer(CACHEABLE) as server:
+        ended = EndedTransactions()
+        controller = controller_for(server.url, transport, client=cached(transport), dispatcher=ended)
+
+        responses = [await controller(HttpRequest()) for _ in range(2)]
+        for response in responses:
+            await read_all(response)
+
+        assert [r.headers["x-request-id"] for r in responses] == [t.id for t in ended.ended]
+        assert len({t.id for t in ended.ended}) == 2
+
+
+async def test_an_error_response_carries_the_transaction_id_as_request_id(transport):
+    ended = EndedTransactions()
+    controller = controller_for("http://127.0.0.1:1", transport, dispatcher=ended)
+
+    response = await controller(HttpRequest())
+
+    assert (response.status, response.headers["x-request-id"]) == (503, ended.ended[0].id)
+
+
+async def test_the_request_id_of_the_client_is_not_the_transaction_id_nor_the_response_one(transport):
+    async with RawServer() as server:
+        ended = EndedTransactions()
+        controller = controller_for(server.url, transport, dispatcher=ended)
+
+        response = await controller(HttpRequest(headers={"x-request-id": "client-chosen"}))
+        await read_all(response)
+
+        assert response.headers.getall("x-request-id") == [ended.ended[0].id]
+        assert ended.ended[0].id != "client-chosen"
+
+
+async def test_the_upstream_request_id_does_not_leak_to_the_client(transport):
+    async with RawServer(b"HTTP/1.1 200 OK\r\nX-Request-Id: upstream-one\r\nContent-Length: 2\r\n\r\nok") as server:
+        ended = EndedTransactions()
+        controller = controller_for(server.url, transport, dispatcher=ended)
+
+        response = await controller(HttpRequest())
+        await read_all(response)
+
+        assert response.headers.getall("x-request-id") == [ended.ended[0].id]
+
+
+class RecordedResponses:
+    """Keeps the responses a controller records."""
+
+    def __init__(self):
+        self.recorded = []
+
+    async def adispatch(self, event_id, event=None):
+        if event_id == EVENT_TRANSACTION_MESSAGE and isinstance(event.message, HttpResponse):
+            self.recorded.append(event.message)
+        return event
+
+
+async def test_the_recorded_response_does_not_hold_the_request_id(transport):
+    async with RawServer() as server:
+        recorded = RecordedResponses()
+        controller = controller_for(server.url, transport, dispatcher=recorded)
+
+        response = await controller(HttpRequest())
+        await read_all(response)
+
+        assert "x-request-id" in response.headers
+        assert "x-request-id" not in recorded.recorded[0].headers

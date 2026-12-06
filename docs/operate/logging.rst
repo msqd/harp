@@ -83,6 +83,24 @@ An unknown value is refused at startup: the command exits with a non-zero status
 accepted values.
 
 
+Access Log and Request Ids
+::::::::::::::::::::::::::
+
+Every response HARP answers for an endpoint carries an ``x-request-id`` header set to the transaction id, whoever
+produced it (the upstream, the cache, a rule, an error). ``GET /api/transactions/<that id>`` finds the stored
+transaction. An ``x-request-id`` sent by the client or set by the upstream never stands in for it: it is replaced.
+
+The access log (``hypercorn.access``) has one record per request, with the fields ``method``, ``path`` (without the
+query string), ``status``, ``duration_ms`` and ``transaction`` (the response's ``x-request-id``). The ``x-request-id``
+the client sent is logged as ``client_request_id`` when it is 1 to 128 printable ASCII characters; any other value is
+ignored, to keep forged lines and oversized values out of the logs.
+
+.. code-block:: json
+
+    {"event": "access", "logger": "hypercorn.access", "method": "GET", "path": "/slow", "status": 200,
+     "duration_ms": 10070.0, "transaction": "3N5pAmOIX9C13W0sBSe6EuhtFM2", "client_request_id": "abc-123"}
+
+
 Using Logging in Code
 ::::::::::::::::::::::
 
