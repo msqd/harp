@@ -1,0 +1,1 @@
+The inbound request is no longer rewritten when HARP builds the upstream request: rules, listeners and stored transactions see the client's own `user-agent` and `host`, while the upstream still receives HARP's.
