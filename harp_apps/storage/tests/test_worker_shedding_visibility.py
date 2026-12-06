@@ -679,3 +679,99 @@ async def test_a_values_collision_alone_is_a_lost_ack(worker, caplog):
     await worker.flush_dropped()
 
     assert worker._failed == {}
+
+
+def scripted(storage, script):
+    """Replaces ``record_dropped`` by one following ``script``: 'ok', 'down' (raises first), 'lost' (writes, then raises)."""
+    real = storage.record_dropped
+
+    async def record_dropped(batches):
+        mode = script.pop(0) if script else "ok"
+        if mode == "down":
+            raise ConnectionError("db down")
+        await real(batches)
+        if mode == "lost":
+            raise ConnectionError("ack lost")
+
+    storage.record_dropped = record_dropped
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_slow_backlog_does_not_queue_a_second_persist_job_nor_merge_a_batch_that_may_be_written(sql_storage):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    now = [1000.0]
+    worker.clock = lambda: now[0]
+    scripted(sql_storage, ["down", "lost", "down"])
+    release = asyncio.Event()
+
+    async def stalled():
+        await release.wait()
+
+    try:
+        await worker.push(stalled)
+        await asyncio.sleep(0)
+        with freezegun.freeze_time("2026-12-01 10:10:00"):
+            worker._shed("bodies")
+        worker._schedule_persist()
+        now[0] += worker.persist_interval  # the backlog is still stalled a minute later
+        with freezegun.freeze_time("2026-12-01 10:20:00"):
+            worker._shed("bodies")
+        worker._schedule_persist()
+        release.set()
+        await worker.wait_until_empty()
+        with freezegun.freeze_time("2026-12-01 10:30:00"):
+            worker._shed("bodies")
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 3
+
+
+async def test_a_stalled_backlog_queues_one_persist_job_whatever_the_time_passed(worker, clock):
+    release = asyncio.Event()
+
+    async def stalled():
+        await release.wait()
+
+    async def down(batches):
+        raise ConnectionError("db down")
+
+    worker.storage.record_dropped = down
+    await worker.push(stalled)
+    await asyncio.sleep(0)
+    for _ in range(5):
+        worker._shed("bodies")
+        worker._schedule_persist()
+        clock.advance(worker.persist_interval)
+    release.set()
+    await worker.wait_until_empty()
+
+    assert len(worker._failed) <= 1
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_failed_batches_not_tried_yet_stay_apart_under_their_stamps(sql_storage):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    first, second = datetime(2026, 12, 1, 10, 10, tzinfo=UTC), datetime(2026, 12, 1, 10, 20, tzinfo=UTC)
+    await sql_storage.record_dropped({first: {"bodies": 1}})  # both were written, their answers lost
+    await sql_storage.record_dropped({second: {"bodies": 1}})
+    worker._failed = {first: {"bodies": 1}, second: {"bodies": 1}}
+    scripted(sql_storage, ["down"])
+    try:
+        with freezegun.freeze_time("2026-12-01 10:30:00"):
+            worker._shed("bodies")
+        await worker.flush_dropped()  # the first is down again: the second is not tried
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 3

@@ -75,6 +75,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         #: Batches whose write failed, kept as they were stamped: a write that succeeded without telling collides on
         #: its stamp when retried, which tells it was written. New drops never merge into them.
         self._failed: dict[datetime, dict[str, int]] = {}
+        self._persist_queued = False
         self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
@@ -125,6 +126,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """
         if not (self._unpersisted or self._failed):
             return
+        if self._persist_queued:
+            return  # one at a time: a second job would retry a batch the first one may have written
         now = self.clock()
         if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
             return
@@ -132,8 +135,12 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         batches = self._take_unpersisted()
 
         async def persist():
-            await self._persist(batches)
+            try:
+                await self._persist(batches)
+            finally:
+                self._persist_queued = False
 
+        self._persist_queued = True
         self._queue.put_nowait((persist, True))
 
     async def flush_dropped(self):
@@ -148,20 +155,22 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
         self._unpersisted[hour] = (max(kept_at, at), merged)
 
-    def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int]]]:
-        batches = [*self._failed.items(), *self._unpersisted.values()]
+    def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int], bool]]:
+        """The batches to write, the failed ones (flagged) first."""
+        batches = [(at, counts, True) for at, counts in self._failed.items()]
+        batches += [(at, counts, False) for at, counts in self._unpersisted.values()]
         self._failed = {}
         self._unpersisted = {}
         return batches
 
-    async def _persist(self, batches: list[tuple[datetime, dict[str, int]]]):
+    async def _persist(self, batches: list[tuple[datetime, dict[str, int], bool]]):
         """Writes each batch (one hour) in its own transaction, and stops at the first failure.
 
         The batch that failed may have been written all the same (a lost answer): it is kept under its stamp, so that
-        its retry collides, which tells. The ones after it were not tried, so they go back to their hour, merged with
-        the drops that came since: a long outage keeps one failed batch and one per hour, never one per attempt.
+        its retry collides, which tells. The ones after it were not tried: those that had failed before stay apart, the
+        others go back to their hour, merged with the drops that came since: a long outage keeps one failed batch and one per hour, never one per attempt.
         """
-        for index, (at, counts) in enumerate(batches):
+        for index, (at, counts, _) in enumerate(batches):
             try:
                 await self.storage.record_dropped({at: counts})
             except DroppedAlreadyRecorded:
@@ -169,8 +178,11 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             except Exception as exc:
                 logger.exception("Could not persist the drop counts", at=at.isoformat(), error=str(exc))
                 self._failed[at] = counts
-                for untried_at, untried in batches[index + 1 :]:
-                    self._keep_unpersisted(untried_at, untried)
+                for untried_at, untried, was_failed in batches[index + 1 :]:
+                    if was_failed:
+                        self._failed[untried_at] = untried  # may have been written: kept apart, under its stamp
+                    else:
+                        self._keep_unpersisted(untried_at, untried)
                 return
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
