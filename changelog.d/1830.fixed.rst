@@ -1,0 +1,1 @@
+Tests of the rules command no longer depend on the wording click uses to report an unknown option, so they pass with click 8.3 and with 8.4 or later.
