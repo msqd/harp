@@ -50,6 +50,15 @@ class TestFacetCounts(StorageTestFixtureMixin):
         assert counts["method"] == {"GET": 1}
 
     @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_empty_endpoint_is_zero_filled(self, sql_storage: SqlStorage):
+        await self.at(sql_storage, -5, endpoint="")
+        await self.at(sql_storage, 5, endpoint="new")
+
+        counts = await sql_storage.get_facet_counts(username="anonymous", from_=T0, to=T0 + timedelta(minutes=10))
+
+        assert counts["endpoint"] == {"": 0, "new": 1}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_flags_are_the_users_own(self, sql_storage: SqlStorage):
         await sql_storage.create_users(["alice"])
         transaction = await self.at(sql_storage)

@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from operator import itemgetter
@@ -293,7 +294,9 @@ class SqlStorage(IStorage):
         """
         Implements :meth:`IStorage.get_facet_counts`. The scope (period and search) is evaluated once, as a CTE of the
         matching transactions, and one statement groups it per facet (``UNION ALL``); facets do not narrow each other.
-        Without search, PostgreSQL re-reads the period from the ``started_at`` index per facet instead of materializing.
+        With a search, the CTE is materialized: PostgreSQL does it by default, SQLite only when told (``MATERIALIZED``,
+        SQLite >= 3.35.0; older versions inline it and run the search once per facet). Without search, PostgreSQL
+        re-reads the period from the ``started_at`` index per facet instead, and SQLite inlines the CTE the same way.
 
         - endpoint: the scope grouped by endpoint, zero-filled from ``SELECT DISTINCT endpoint`` (indexed), so endpoints
           with no match in scope are still listed, with 0.
@@ -314,6 +317,9 @@ class SqlStorage(IStorage):
         if not text_search:
             # without search, the period alone is cheaper re-read from its index per facet than materialized
             in_scope = in_scope.prefix_with("NOT MATERIALIZED", dialect="postgresql")
+        elif sqlite3.sqlite_version_info >= (3, 35):
+            # SQLite inlines a CTE into each UNION ALL branch unless told otherwise (keyword since 3.35.0)
+            in_scope = in_scope.prefix_with("MATERIALIZED", dialect="sqlite")
         flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == (user.id if user else None))
         grouped = union_all(
             *(
@@ -333,7 +339,12 @@ class SqlStorage(IStorage):
             endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()
             rows = (await session.execute(grouped)).all()
 
-        counts = {"endpoint": dict.fromkeys(filter(None, endpoints), 0), "method": {}, "status": {}, "flag": {}}
+        counts = {
+            "endpoint": dict.fromkeys((e for e in endpoints if e is not None), 0),
+            "method": {},
+            "status": {},
+            "flag": {},
+        }
         for name, key, total in rows:
             if name == "flag":
                 key = "NULL" if key is None else FLAGS_BY_TYPE.get(int(key))
