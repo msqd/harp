@@ -359,7 +359,7 @@ async def test_pending_batch_is_reported_by_steady_jobs_once_the_interval_elapse
     assert warned_counts(caplog, "transactions") == 3
 
 
-async def test_final_batch_warning_says_so(worker, backlog, caplog):
+async def test_flushed_warning_carries_no_backlog_figure(worker, backlog, caplog):
     await backlog(10_000)
 
     with caplog.at_level(logging.WARNING):
@@ -367,10 +367,12 @@ async def test_final_batch_warning_says_so(worker, backlog, caplog):
             await start(worker, new_transaction())
         worker.on_idle()
 
-    final = [r.getMessage() for r in caplog.records if "final batch" in r.getMessage()]
-    assert len(final) == 1
-    assert "transactions=1" in final[0]
-    assert "backlog" not in final[0]
+    flushed = [
+        r.getMessage() for r in caplog.records if r.getMessage().startswith("Storage dropped since last warning")
+    ]
+    assert len(flushed) == 1
+    assert "transactions=1" in flushed[0]
+    assert "backlog" not in flushed[0]
 
 
 async def test_storage_shutdown_reports_the_pending_batch(worker, stall, clock, caplog):

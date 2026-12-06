@@ -32,7 +32,7 @@ whole transactions are not stored. A level engages only once the backlog has sta
 :ref:`storage-recording-capacity`). Shedding is never silent:
 
 * A warning is logged at most every 10 seconds, with the counts dropped since the previous warning. Drops that
-  came after the last warning are reported as a final batch once 10 seconds have passed since that warning (checked
+  came after the last warning are reported once 10 seconds have passed since that warning (checked
   after every job, so a busy proxy reports it too), when the worker has been idle for 10 seconds, or when the
   application shuts down.
 * ``harp_dropped_total{kind="transactions|messages|bodies"}`` counts the same items.

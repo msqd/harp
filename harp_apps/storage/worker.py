@@ -102,14 +102,14 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self.flush_shed_warning()
 
     def flush_shed_warning(self):
-        """Reports the drops no warning covered yet, as the final batch."""
+        """Reports the drops no warning covered yet, without a backlog figure, which is not meaningful once the pressure is gone."""
         if any(self._dropped_since_warning.values()):
-            self._warn_shed(self.clock(), final=True)
+            self._warn_shed(self.clock(), flushed=True)
 
-    def _warn_shed(self, now: float, *, final: bool = False):
+    def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())
-        if final:
-            logger.warning(f"Storage final batch of drops since last warning: {counts}")
+        if flushed:
+            logger.warning(f"Storage dropped since last warning: {counts}")
         else:
             logger.warning(f"Storage under pressure (backlog ~{self._backlog}), dropped since last warning: {counts}")
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
