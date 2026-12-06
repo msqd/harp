@@ -14,7 +14,7 @@ stays with its status changed.
 | [0005](./0005-postgresql-production-database.md) | PostgreSQL is the production database; MySQL and MariaDB are removed | accepted, implemented in 0.14 |
 | [0009](./0009-credentials-redacted-before-storage-by-rule.md) | Credentials are redacted before storage, by rule, and credential headers are redacted by default | accepted, not yet implemented |
 | [0010](./0010-docker-images-install-exactly-uv-lock.md) | Docker images install exactly `uv.lock` | accepted |
-| [0011](./0011-free-threaded-python-not-supported-yet.md) | Free-threaded Python (3.14t) is not supported yet | accepted |
+| [0015](./0015-free-threaded-python-not-supported-yet.md) | Free-threaded Python (3.14t) is not supported yet | accepted |
 
 ## Writing one
 

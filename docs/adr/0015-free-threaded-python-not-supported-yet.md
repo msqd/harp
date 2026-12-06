@@ -1,4 +1,4 @@
-# ADR-0011: Free-threaded Python (3.14t) is not supported yet
+# ADR-0015: Free-threaded Python (3.14t) is not supported yet
 
 - **Status**: accepted
 - **Date**: 2026-12-06
@@ -18,7 +18,7 @@ each module in its own process.
 
 Runtime dependencies without a `cp314t` wheel (the other compiled runtime packages ship one on the three
 platforms and keep the GIL off: aiohttp, frozenlist, multidict, propcache, yarl, markupsafe, msgpack,
-pydantic-core, pyyaml, uvloop, asyncpg, and SQLAlchemy through its pure fallback):
+pydantic-core, pyyaml, uvloop and SQLAlchemy, whose compiled wheels were measured with the GIL off, except that importing SQLAlchemy loads greenlet 3.2.4 and enables it; asyncpg is a `postgresql` extra and cffi an `argon2` extra, both with `cp314t` wheels):
 
 | Package | Locked | Latest | `cp314t` wheel | Source build | GIL after import |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@ pydantic-core, pyyaml, uvloop, asyncpg, and SQLAlchemy through its pure fallback
 
 Dev and extra only: asgi-tools 1.4.0 (no wheel, builds, GIL enabled via http-router), psycopg2-binary
 2.9.11 (no wheel, latest neither; build needs `pg_config`), sentry-sdk (GIL enabled through greenlet
-3.2.4 when imported). `asyncpg` 0.32.0 and `argon2-cffi-bindings` ship `cp314t` wheels.
+3.2.4 when imported). `asyncpg` 0.32.0 (extra `postgresql`), `cffi` and `argon2-cffi-bindings` (extra `argon2`) ship `cp314t` wheels.
 
 `uv sync --python 3.14t --all-extras --frozen` fails on pyheck and, without the Rust toolchain, would
 on orjson. With pyheck, orjson and psycopg2-binary excluded, everything else installs. `import harp`
@@ -49,7 +49,7 @@ The blockers, in order of cost:
    case-conversion helper in place of pyheck).
 2. **http-router**: re-enables the GIL on import, so free threading would silently be off. Needs an
    upstream release that declares GIL safety, or a replacement of the routing dependency.
-3. **greenlet**: fixed by bumping to 3.5.6 (SQLAlchemy asyncio needs it). The lock already allows it.
+3. **greenlet**: fixed by bumping to 3.5.6 (SQLAlchemy asyncio needs it). The dependency constraints already allow it.
 4. svix-ksuid and python-baseconv are harmless (source builds work, GIL stays off).
 
 Follow-ups: [#1849](https://github.com/msqd/harp/issues/1849) (orjson and pyheck wheels),
