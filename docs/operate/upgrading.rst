@@ -6,6 +6,11 @@ Upgrading to 0.14
 Storage
 :::::::
 
+- **Transactions record their time to first byte**: a new ``transactions.ttfb`` column. On PostgreSQL the migration
+  adds it (``harp-proxy db:migrate up head``, or at start with ``storage.migrate``); ``db:migrate down c5e8b2d41f73``
+  drops it. A SQLite file written by 0.13 is upgraded in place at start (``storage.migrate`` on, the default): the
+  column is added and the transactions are kept, with no ``ttfb`` for the old ones. No action is needed.
+
 - **MySQL and MariaDB are removed**: the ``mysql`` extra and the ``aiomysql`` driver are gone, and a
   ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start with an error naming
   PostgreSQL. To move an existing database, use `pgloader <https://pgloader.readthedocs.io/>`_. This recipe is

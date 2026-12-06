@@ -13,7 +13,7 @@ from harp_apps.storage.utils.migrations import (
 )
 
 
-async def _create_sqlite_file(path, *, drop_transactions_markers=False):
+async def _create_sqlite_file(path, *, drop_transactions_markers=False, drop_transactions_ttfb=False):
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -22,6 +22,10 @@ async def _create_sqlite_file(path, *, drop_transactions_markers=False):
         # shape of a file written by 0.11, before transactions.markers
         with sqlite3.connect(path) as conn:
             conn.execute("ALTER TABLE transactions DROP COLUMN markers")
+    if drop_transactions_ttfb:
+        # shape of a file written by 0.13, before transactions.ttfb
+        with sqlite3.connect(path) as conn:
+            conn.execute("ALTER TABLE transactions DROP COLUMN ttfb")
 
 
 async def test_current_sqlite_file_is_accepted(tmp_path):
@@ -79,12 +83,15 @@ async def _build_system(path):
     )
 
 
-async def test_startup_refuses_0_11_sqlite_file(tmp_path):
+async def test_startup_upgrades_0_11_sqlite_file_in_place(tmp_path):
     path = tmp_path / "old.db"
     await _create_sqlite_file(path, drop_transactions_markers=True)
 
-    with pytest.raises(OutdatedSchemaError, match="outdated"):
-        await _build_system(path)
+    system = await _build_system(path)
+    await system.dispose()
+
+    with sqlite3.connect(path) as conn:
+        assert "markers" in {row[1] for row in conn.execute("PRAGMA table_info(transactions)")}
 
 
 async def test_startup_accepts_current_sqlite_file(tmp_path):
@@ -93,3 +100,21 @@ async def test_startup_accepts_current_sqlite_file(tmp_path):
 
     system = await _build_system(path)
     await system.dispose()
+
+
+async def test_0_13_sqlite_file_is_upgraded_in_place_keeping_its_transactions(tmp_path):
+    path = tmp_path / "old.db"
+    await _create_sqlite_file(path, drop_transactions_ttfb=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "INSERT INTO transactions (id, type, started_at, elapsed, tpdex) "
+            "VALUES ('tx-old', 'http', '2026-01-01 00:00:00', 12.0, 99)"
+        )
+
+    system = await _build_system(path)
+    await system.dispose()
+
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT elapsed, tpdex, ttfb FROM transactions WHERE id = 'tx-old'").fetchall() == [
+            (12.0, 99, None)
+        ]
