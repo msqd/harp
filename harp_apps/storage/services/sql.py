@@ -42,7 +42,7 @@ from harp_apps.storage.models import (
     UsersRepository,
 )
 from harp_apps.storage.settings import StorageSettings
-from harp_apps.storage.types import IBlobStorage, IStorage, TransactionsGroupedByTimeBucket
+from harp_apps.storage.types import IBlobStorage, InvalidCursor, IStorage, TransactionsGroupedByTimeBucket
 from harp_apps.storage.utils.dates import TruncDatetime
 
 logger = get_logger(__name__)
@@ -405,7 +405,7 @@ class SqlStorage(IStorage):
         # apply cursor (before count)
         if page and cursor:
             if not valid_identifiers([cursor]):
-                raise ValueError("Invalid 'cursor'")
+                raise InvalidCursor("Invalid 'cursor'")
             query = query.filter(SqlTransaction.id <= cursor)
 
         async with self.begin() as session:

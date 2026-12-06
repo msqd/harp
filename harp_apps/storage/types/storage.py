@@ -4,6 +4,10 @@ from typing import Iterable, Protocol
 from harp_apps.storage.types import TransactionsGroupedByTimeBucket
 
 
+class InvalidCursor(Exception):
+    """The pagination cursor cannot be an id of this storage."""
+
+
 class IStorage(Protocol):
     async def initialize(self):
         """Coroutine function to initialize the instance."""

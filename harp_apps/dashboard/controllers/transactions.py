@@ -9,7 +9,7 @@ from harp.models.transactions import Transaction
 from harp.settings import PAGE_SIZE
 from harp.views.json import json
 from harp_apps.storage.models.flags import FLAGS_BY_NAME
-from harp_apps.storage.types import IStorage
+from harp_apps.storage.types import InvalidCursor, IStorage
 
 from ..filters import (
     AbstractMinMaxFacet,
@@ -100,7 +100,7 @@ class TransactionsController(RoutingController):
                 from_=from_,
                 to=to,
             )
-        except ValueError as exc:
+        except InvalidCursor as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
         return json(
