@@ -4,15 +4,15 @@ groups:
   - name: harp
     rules:
       - alert: HarpNotServing
-        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up", and a process that is not
-        # serving is a failed target or an absent series. Adjust the job label to your scrape configuration.
-        expr: up{job="harp"} == 0 or absent(harp_state{harp_state="up"})
+        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up". A target that is down or
+        # missing leaves no such series (it goes stale).
+        expr: absent(harp_state{harp_state="up"})
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "HARP is not serving"
-          description: "The harp target is down, or exposes no harp_state=\"up\", for 5 minutes."
+          description: "No harp_state=\"up\" series for 5 minutes: the target is down, missing or not serving."
 
       - alert: HarpEndpointDown
         # Not on harp_proxy_endpoint_up == 0: an idle endpoint reads 0 while CHECKING.

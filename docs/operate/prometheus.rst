@@ -138,8 +138,9 @@ Lifecycle state
 (``setup`` until the ports are bound, ``up`` once they are, ``teardown`` when a shutdown starts, ``down`` at exit).
 ``/metrics`` is served by the process itself, so a scrape only ever observes ``harp_state{harp_state="up"}``: before
 the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
-The other states are for readers inside the process. To know that HARP is not serving, alert on the target
-(``up == 0``) or on the absence of ``harp_state{harp_state="up"}``.
+The other states are for readers inside the process. To know that HARP is not serving, alert on the absence of
+``harp_state{harp_state="up"}``: the series goes stale when the target is down, so it covers a down target as well as
+a missing one.
 
 
 Alert rules
@@ -148,7 +149,7 @@ Alert rules
 ``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
 with no url available in its default pool, an endpoint going ``DOWN`` repeatedly (first ``DOWN`` included), storage
 shedding, a high storage backlog and a high ratio of ``5xx`` responses from the upstreams, per endpoint (dashboard and
-metrics responses are not counted). The target alert assumes the scrape job is named ``harp``. Add it to ``rule_files`` and adjust the thresholds to your traffic:
+metrics responses are not counted). Add it to ``rule_files`` and adjust the thresholds to your traffic:
 
 .. code-block:: yaml
 
