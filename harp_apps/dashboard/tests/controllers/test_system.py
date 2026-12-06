@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 from re import escape
 from unittest.mock import ANY, Mock, patch
 
@@ -22,6 +23,17 @@ class TestSystemController(
     SystemControllerTestFixtureMixin,
     StorageTestFixtureMixin,
 ):
+    @parametrize_with_settings({})
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_storage_counts_leave_out_the_dropped_metrics(self, controller: SystemController, sql_storage):
+        await sql_storage.metrics.insert_values({"storage.transactions": 12})
+        await sql_storage.record_dropped({datetime.now(UTC): {"bodies": 3}})
+
+        response = await controller.get_storage()
+
+        assert response["counts"] == {"transactions": 12}
+
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("sql")

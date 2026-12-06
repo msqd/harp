@@ -6,7 +6,7 @@ from operator import itemgetter
 from typing import Iterable, Optional, override
 
 from sqlalchemy import String, and_, case, cast, delete, func, literal, null, or_, select, text, union_all
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
 
@@ -15,7 +15,7 @@ from harp.models import Results, Transaction
 from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
-from harp_apps.storage.constants import ABANDONED, IN_PROGRESS_MAX_AGE, TimeBucket
+from harp_apps.storage.constants import ABANDONED, DROPPED_METRIC_PREFIX, IN_PROGRESS_MAX_AGE, TimeBucket
 from harp_apps.storage.utils.sql import valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
@@ -27,7 +27,9 @@ from harp_apps.storage.models import (
 from harp_apps.storage.models import Message as SqlMessage
 from harp_apps.storage.models import (
     MessagesRepository,
+    Metric as SqlMetric,
     MetricsRepository,
+    MetricValue,
     MetricValuesRepository,
     TagsRepository,
     TagValuesRepository,
@@ -42,7 +44,13 @@ from harp_apps.storage.models import (
     UsersRepository,
 )
 from harp_apps.storage.settings import StorageSettings
-from harp_apps.storage.types import IBlobStorage, InvalidCursor, IStorage, TransactionsGroupedByTimeBucket
+from harp_apps.storage.types import (
+    DroppedAlreadyRecorded,
+    IBlobStorage,
+    InvalidCursor,
+    IStorage,
+    TransactionsGroupedByTimeBucket,
+)
 from harp_apps.storage.utils.dates import TruncDatetime
 
 logger = get_logger(__name__)
@@ -530,6 +538,52 @@ class SqlStorage(IStorage):
                 )
                 for row in result.fetchall()
             ]
+
+    async def record_dropped(self, batches: dict[datetime, dict[str, int]]):
+        """Writes all the values of all the batches in one transaction: all of them or none."""
+        async with self.session_factory() as session:
+            # Metrics first: creating one commits the session, which must not carry a half-written batch.
+            kinds = {kind for counts in batches.values() for kind in counts}
+            metric_ids = {kind: await self._dropped_metric_id(kind, session) for kind in sorted(kinds)}
+            session.add_all(
+                MetricValue(metric_id=metric_ids[kind], value=count, created_at=at)
+                for at, counts in batches.items()
+                for kind, count in counts.items()
+            )
+            try:
+                await session.commit()
+            except IntegrityError as exc:
+                # Metrics are all resolved: what collides is a stored value, so an earlier attempt wrote it.
+                raise DroppedAlreadyRecorded() from exc
+
+    async def _dropped_metric_id(self, kind: str, session) -> int:
+        name = f"{DROPPED_METRIC_PREFIX}{kind}"
+        try:
+            return (await self.metrics.find_or_create_one({"name": name}, session=session)).id
+        except IntegrityError:
+            # Another writer created the metric between our lookup and our insert.
+            await session.rollback()
+            return (await self.metrics.find_one({"name": name}, session=session)).id
+
+    async def dropped_by_time_bucket(
+        self, *, time_bucket: str, start_datetime: datetime | None = None
+    ) -> dict[datetime, dict[str, int]]:
+        s_date = TruncDatetime(literal(time_bucket), MetricValue.created_at).label("tb")
+        query = (
+            select(s_date, SqlMetric.name, func.sum(MetricValue.value))
+            .join(SqlMetric, SqlMetric.id == MetricValue.metric_id)
+            .where(SqlMetric.name.like(f"{DROPPED_METRIC_PREFIX}%"))
+            .group_by(s_date, SqlMetric.name)
+        )
+        if start_datetime:
+            query = query.where(MetricValue.created_at >= start_datetime.astimezone(UTC))
+
+        result: dict[datetime, dict[str, int]] = {}
+        async with self.begin() as session:
+            for bucket, name, total in (await session.execute(query)).fetchall():
+                kinds = result.setdefault(ensure_datetime(bucket, UTC), {})
+                kinds[name.removeprefix(DROPPED_METRIC_PREFIX)] = int(total)
+        return result
 
     async def get_usage(self):
         async with self.begin() as session:

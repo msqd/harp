@@ -126,6 +126,9 @@ class OverviewController(RoutingController):
             start_datetime=start_datetime,
         )
 
+        dropped = await self.storage.dropped_by_time_bucket(time_bucket=time_bucket, start_datetime=start_datetime)
+        transactions_by_date_list = _flag_partial_buckets(transactions_by_date_list, dropped)
+
         mean_tpdex = _calculate_mean_tpdex(transactions_by_date_list)
 
         result = {
@@ -139,6 +142,19 @@ class OverviewController(RoutingController):
         }
 
         return json(result)
+
+
+def _flag_partial_buckets(buckets, dropped):
+    """Flags the buckets in which the storage dropped items: what they hold is only a part of the traffic.
+
+    The drop counts are global, so they flag a bucket whatever the endpoint filter.
+    """
+    return [
+        {**bucket, "partial": True, "dropped": dropped[bucket["datetime"]]}
+        if bucket["datetime"] in dropped
+        else {**bucket, "partial": False}
+        for bucket in buckets
+    ]
 
 
 def _calculate_mean_tpdex(transactions_by_date_list):
