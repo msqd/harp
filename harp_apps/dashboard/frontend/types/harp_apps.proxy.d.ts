@@ -187,10 +187,6 @@ declare namespace Apps.Proxy {
     max_name_length?: number;
     max_value_length?: number;
   }
-  export interface StatefulProxySettings {
-    settings: ProxySettings;
-    [k: string]: unknown;
-  }
   /**
    * Bounds on the tags a client sets with ``x-harp-*`` request headers. A tag over a bound is dropped, never the
    * request.
@@ -234,10 +230,6 @@ declare namespace Apps.Proxy {
     failure_reasons?: unknown[] | null;
     [k: string]: unknown;
   }
-  export interface StatefulEndpointSettings {
-    settings: EndpointSettings;
-    [k: string]: unknown;
-  }
   export interface BaseLiveness {
     settings: Configurable;
     [k: string]: unknown;
@@ -249,20 +241,24 @@ declare namespace Apps.Proxy {
   export interface BaseLivenessSettings {
     type?: "ignore" | "inherit" | "naive" | "leaky";
   }
-  export interface StatefulTypeVar {
-    settings: Configurable;
-    [k: string]: unknown;
-  }
   export interface BaseLivenessIgnoreLivenessSettings {
-    settings: IgnoreLivenessSettings;
-    [k: string]: unknown;
-  }
-  export interface IgnoreLiveness {
     settings: IgnoreLivenessSettings;
     [k: string]: unknown;
   }
   export interface BaseLivenessInheritLivenessSettings {
     settings: InheritLivenessSettings;
+    [k: string]: unknown;
+  }
+  export interface BaseLivenessLeakyBucketLivenessSettings {
+    settings: LeakyBucketLivenessSettings;
+    [k: string]: unknown;
+  }
+  export interface BaseLivenessNaiveLivenessSettings {
+    settings: NaiveLivenessSettings;
+    [k: string]: unknown;
+  }
+  export interface IgnoreLiveness {
+    settings: IgnoreLivenessSettings;
     [k: string]: unknown;
   }
   /**
@@ -273,10 +269,6 @@ declare namespace Apps.Proxy {
     settings: InheritLivenessSettings;
     [k: string]: unknown;
   }
-  export interface BaseLivenessLeakyBucketLivenessSettings {
-    settings: LeakyBucketLivenessSettings;
-    [k: string]: unknown;
-  }
   export interface LeakyBucketLiveness {
     settings: LeakyBucketLivenessSettings;
     [k: string]: unknown;
@@ -284,10 +276,6 @@ declare namespace Apps.Proxy {
   export interface LeakyBucketLivenessSubjectState {
     last_checked?: number | null;
     current?: number;
-    [k: string]: unknown;
-  }
-  export interface BaseLivenessNaiveLivenessSettings {
-    settings: NaiveLivenessSettings;
     [k: string]: unknown;
   }
   export interface NaiveLiveness {
@@ -314,18 +302,6 @@ declare namespace Apps.Proxy {
     probe?: RemoteProbe | null;
     current_pool: string[];
     endpoints: RemoteEndpoint[];
-    [k: string]: unknown;
-  }
-  export interface StatefulRemoteSettings {
-    settings: RemoteSettings;
-    [k: string]: unknown;
-  }
-  export interface StatefulRemoteEndpointSettings {
-    settings: RemoteEndpointSettings;
-    [k: string]: unknown;
-  }
-  export interface StatefulRemoteProbeSettings {
-    settings: RemoteProbeSettings;
     [k: string]: unknown;
   }
 }

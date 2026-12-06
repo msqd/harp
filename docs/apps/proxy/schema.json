@@ -485,44 +485,6 @@
       "title": "Service",
       "type": "object"
     },
-    "Stateful_EndpointSettings_": {
-      "properties": { "settings": { "$ref": "#/$defs/EndpointSettings" } },
-      "required": ["settings"],
-      "title": "Stateful[EndpointSettings]",
-      "type": "object"
-    },
-    "Stateful_ProxySettings_": {
-      "properties": { "settings": { "$ref": "#/$defs/ProxySettings" } },
-      "required": ["settings"],
-      "title": "Stateful[ProxySettings]",
-      "type": "object"
-    },
-    "Stateful_RemoteEndpointSettings_": {
-      "properties": {
-        "settings": { "$ref": "#/$defs/RemoteEndpointSettings" }
-      },
-      "required": ["settings"],
-      "title": "Stateful[RemoteEndpointSettings]",
-      "type": "object"
-    },
-    "Stateful_RemoteProbeSettings_": {
-      "properties": { "settings": { "$ref": "#/$defs/RemoteProbeSettings" } },
-      "required": ["settings"],
-      "title": "Stateful[RemoteProbeSettings]",
-      "type": "object"
-    },
-    "Stateful_RemoteSettings_": {
-      "properties": { "settings": { "$ref": "#/$defs/RemoteSettings" } },
-      "required": ["settings"],
-      "title": "Stateful[RemoteSettings]",
-      "type": "object"
-    },
-    "Stateful_TypeVar_": {
-      "properties": { "settings": { "$ref": "#/$defs/Configurable" } },
-      "required": ["settings"],
-      "title": "Stateful[TypeVar]",
-      "type": "object"
-    },
     "TagsSettings": {
       "additionalProperties": false,
       "description": "Bounds on the tags a client sets with ``x-harp-*`` request headers. A tag over a bound is dropped, never the\nrequest.",
@@ -554,38 +516,32 @@
     { "$ref": "#/$defs/BaseProxySettings" },
     { "$ref": "#/$defs/Proxy" },
     { "$ref": "#/$defs/ProxySettings" },
-    { "$ref": "#/$defs/Stateful_ProxySettings_" },
     { "$ref": "#/$defs/TagsSettings" },
     { "$ref": "#/$defs/BaseEndpointSettings" },
     { "$ref": "#/$defs/Endpoint" },
     { "$ref": "#/$defs/EndpointSettings" },
-    { "$ref": "#/$defs/Stateful_EndpointSettings_" },
     { "$ref": "#/$defs/BaseLiveness" },
     { "$ref": "#/$defs/BaseLivenessSettings" },
-    { "$ref": "#/$defs/Stateful_TypeVar_" },
     { "$ref": "#/$defs/BaseLiveness_IgnoreLivenessSettings_" },
+    { "$ref": "#/$defs/BaseLiveness_InheritLivenessSettings_" },
+    { "$ref": "#/$defs/BaseLiveness_LeakyBucketLivenessSettings_" },
+    { "$ref": "#/$defs/BaseLiveness_NaiveLivenessSettings_" },
     { "$ref": "#/$defs/IgnoreLiveness" },
     { "$ref": "#/$defs/IgnoreLivenessSettings" },
-    { "$ref": "#/$defs/BaseLiveness_InheritLivenessSettings_" },
     { "$ref": "#/$defs/InheritLiveness" },
     { "$ref": "#/$defs/InheritLivenessSettings" },
-    { "$ref": "#/$defs/BaseLiveness_LeakyBucketLivenessSettings_" },
     { "$ref": "#/$defs/LeakyBucketLiveness" },
     { "$ref": "#/$defs/LeakyBucketLivenessSettings" },
     { "$ref": "#/$defs/LeakyBucketLivenessSubjectState" },
-    { "$ref": "#/$defs/BaseLiveness_NaiveLivenessSettings_" },
     { "$ref": "#/$defs/NaiveLiveness" },
     { "$ref": "#/$defs/NaiveLivenessSettings" },
     { "$ref": "#/$defs/NaiveLivenessSubjectState" },
     { "$ref": "#/$defs/BaseRemoteSettings" },
     { "$ref": "#/$defs/Remote" },
     { "$ref": "#/$defs/RemoteSettings" },
-    { "$ref": "#/$defs/Stateful_RemoteSettings_" },
     { "$ref": "#/$defs/RemoteEndpoint" },
     { "$ref": "#/$defs/RemoteEndpointSettings" },
-    { "$ref": "#/$defs/Stateful_RemoteEndpointSettings_" },
     { "$ref": "#/$defs/RemoteProbe" },
-    { "$ref": "#/$defs/RemoteProbeSettings" },
-    { "$ref": "#/$defs/Stateful_RemoteProbeSettings_" }
+    { "$ref": "#/$defs/RemoteProbeSettings" }
   ]
 }
