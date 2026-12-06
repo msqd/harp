@@ -76,6 +76,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         #: its stamp when retried, which tells it was written. New drops never merge into them.
         self._failed: dict[datetime, dict[str, int]] = {}
         self._persist_queued = False
+        self._closing = False
         self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
@@ -126,7 +127,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """
         if not (self._unpersisted or self._failed):
             return
-        if self._persist_queued:
+        if self._closing or self._persist_queued:
             return  # one at a time: a second job would retry a batch the first one may have written
         now = self.clock()
         if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
@@ -144,10 +145,13 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self._queue.put_nowait((persist, True))
 
     async def wait_until_persisted(self):
-        """Waits until the queue is drained and no persist job is pending.
+        """For shutdown: waits until the queue is drained and the pending persist job is done, queuing no other.
 
         A job's last hook may queue a persist job as the queue joins: the join then returns with that job still to run.
+        Once closing, no more is queued, so a database slower than the persist interval cannot keep this waiting: what
+        the pending job did not write is left to :meth:`flush_dropped`, which tries once.
         """
+        self._closing = True
         while True:
             await self.wait_until_empty()
             if not self._persist_queued:

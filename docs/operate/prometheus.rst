@@ -39,7 +39,8 @@ whole transactions are not stored. A level engages only once the backlog has sta
 * ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
 * The drop counts are also kept in the storage, as the ``storage.dropped.transactions``, ``storage.dropped.messages``
   and ``storage.dropped.bodies`` values of the ``metric_values`` table, so they survive a restart. They are written at
-  most once a minute (and at shutdown), only when non-zero. ``GET /api/overview`` uses them to flag the incomplete time
+  most once a minute (and at shutdown), only when non-zero. The shutdown tries once: counts it cannot write because
+  the database is unreachable are lost. ``GET /api/overview`` uses them to flag the incomplete time
   buckets: see :ref:`dashboard-overview-partial`.
 
 These two metrics are always available on ``/metrics``, whether or not the ``metrics`` application is enabled.

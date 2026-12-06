@@ -788,7 +788,7 @@ async def test_failed_batches_not_tried_yet_stay_apart_under_their_stamps(sql_st
 
 
 @parametrize_with_database_urls("sqlite", "postgresql")
-async def test_shutdown_waits_for_the_persist_job_the_last_job_queued(sql_storage):
+async def test_shutdown_retries_the_batch_of_a_persist_job_failing_in_flight(sql_storage):
     from harp_apps.storage.__app__ import on_shutdown
 
     worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
@@ -809,9 +809,10 @@ async def test_shutdown_waits_for_the_persist_job_the_last_job_queued(sql_storag
     async def last_job():
         await asyncio.sleep(0.01)
 
-    await worker.push(last_job)  # its after_job queues the persist job, as the join returns
+    await worker.push(last_job)
     with freezegun.freeze_time("2026-12-01 10:10:00"):
         worker._shed("bodies")
+    worker._schedule_persist()  # queued behind the last job, it fails slowly while the shutdown waits
     provider = MagicMock()
     provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
 
@@ -822,3 +823,28 @@ async def test_shutdown_waits_for_the_persist_job_the_last_job_queued(sql_storag
         time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
     )
     assert sum(sum(counts.values()) for counts in result.values()) == 1
+
+
+async def test_shutdown_returns_when_every_persist_attempt_outlasts_the_interval(worker):
+    """A database that answers after longer than the interval must not keep the shutdown queueing attempts."""
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker.persist_interval = 0.3
+    worker.clock = asyncio.get_running_loop().time
+    attempts = []
+
+    async def record_dropped(batches):
+        attempts.append(batches)
+        await asyncio.sleep(0.35)
+        raise ConnectionError("db down")
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    worker._schedule_persist()
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    async with asyncio.timeout(3):
+        await on_shutdown(MagicMock(provider=provider))
+
+    assert len(attempts) == 2  # the pending job, then the shutdown flush
