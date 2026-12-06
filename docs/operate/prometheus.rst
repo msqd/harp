@@ -135,6 +135,47 @@ are the configured endpoint urls above, without credentials, query or fragment.
 Additionally, a few python-related metrics and info are available, check the metrics endpoint.
 
 
+Lifecycle state
+:::::::::::::::
+
+``harp_state`` is an enum with the states ``setup``, ``up``, ``teardown`` and ``down``, set by the server process
+(``setup`` until the ports are bound, ``up`` once they are, ``teardown`` when a shutdown starts, ``down`` at exit).
+``/metrics`` is served by the process itself, so a scrape only ever observes ``harp_state{harp_state="up"}``: before
+the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
+The other states are for readers inside the process. To know that HARP is not serving, alert on the absence of
+``harp_state{harp_state="up"}``: the series goes stale when the target is down. ``absent()`` cannot name an instance, or
+see one instance down while another is up, so the rules use two: ``HarpInstanceNotServing`` fires for each target that
+is still discovered, fails its scrape (``up == 0``) and served ``harp_state="up"`` in the last hour, and
+``HarpNotServing`` for a whole fleet gone. An instance replaced by a new one (rolling update, new instance label) leaves
+the service discovery and stays silent.
+
+
+Alert rules
+:::::::::::
+
+``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
+with no url available in its default pool, an endpoint going ``DOWN`` repeatedly (first ``DOWN`` included), storage
+shedding, a high storage backlog and a high ratio of ``5xx`` responses as clients saw them (a connection error to the
+upstream is a ``503``), per endpoint: the ``dashboard`` and ``metrics`` controllers are not counted.
+
+``HarpEndpointFlapping`` counts the ``DOWN`` transitions of a url over 10 minutes, the first one included. A series
+that Prometheus has no sample of from 10 minutes earlier (fresh Prometheus, new target, scrape gap) counts only if HARP
+created it in the last 10 minutes (``harp_proxy_endpoint_state_changes_created``: without it, the first ``DOWN`` of a
+new url are not counted), so a lifetime counter does not fire. A HARP restart resets the counters and hides
+flapping until the 10 minutes have passed.
+
+Add it to ``rule_files`` and adjust the thresholds to your traffic:
+
+.. code-block:: yaml
+
+    rule_files:
+      - /etc/prometheus/harp-alerts.yml
+
+The endpoint alert reads ``harp_proxy_pool_size == 0`` rather than ``harp_proxy_endpoint_up == 0``, see above. Routing
+the alerts is up to your Alertmanager. Check the file with ``promtool check rules``;
+``misc/prometheus/alerts.test.yml`` holds its unit tests (``promtool test rules``).
+
+
 Scrape configuration
 :::::::::::::::::::::
 
