@@ -68,7 +68,8 @@ as unhealthy and removed from the pool. If the pool lacks sufficient remotes, fa
 active pool.
 
 To customize this default behavior, you can add a healthcheck probe to regularly request a specific URL to evaluate the
-remote service's health. Under the default ``ignore`` liveness, a probe changes nothing.
+remote service's health. Under the default ``ignore`` liveness, a probe never takes a remote out of the pool: a
+successful probe only closes a half-open (``CHECKING``) one.
 
 .. literalinclude:: ../apps/proxy/examples/pooled-healthcheck.yml
     :language: yaml
