@@ -11,6 +11,7 @@ from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, Ro
 from harp.http import HttpRequest, HttpResponse, JsonHttpResponse
 from harp.typedefs.global_settings import GlobalSettings
 from harp.views.json import json
+from harp_apps.janitor.settings import JanitorSettings
 from harp_apps.storage.models import MetricValue
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IStorage
@@ -129,6 +130,8 @@ class SystemController(RoutingController):
             {
                 "settings": asdict(self.settings.get("storage", {}), secure=True, mode="python"),
                 "counts": {value.metric.name.split(".", 1)[-1]: value.value for value in result},
+                "sampled_at": {value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
+                "period": self.settings.get("janitor", JanitorSettings()).period,
             }
         )
 

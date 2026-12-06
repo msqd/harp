@@ -1,0 +1,1 @@
+GET /api/system/storage now returns, next to counts, sampled_at (when each count was sampled) and period (seconds between two samples).
