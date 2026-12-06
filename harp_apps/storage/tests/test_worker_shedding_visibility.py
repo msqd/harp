@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
+import freezegun
 import pytest
 from prometheus_client import REGISTRY
 from whistle import AsyncEventDispatcher
@@ -393,3 +394,139 @@ async def test_storage_shutdown_reports_the_pending_batch(worker, stall, clock, 
 
     assert warned_counts(caplog, "transactions") == 4
     storage.finalize.assert_awaited_once()
+
+
+@pytest.fixture
+def recorded(worker):
+    """The ``(counts, at)`` calls the worker made to persist its drops."""
+    calls = []
+
+    async def record_dropped(counts, *, at):
+        calls.append((counts, at))
+
+    worker.storage.record_dropped = record_dropped
+    return calls
+
+
+async def settle(worker):
+    """Lets the consumer run what the hooks queued."""
+    await worker.wait_until_empty()
+
+
+async def test_drops_are_persisted_as_non_zero_counts_per_kind(worker, stall, clock, recorded):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    await start(worker, new_transaction())
+    await start(worker, new_transaction())
+    release.set()
+    await settle(worker)
+
+    clock.advance(worker.persist_interval)
+    worker.on_idle()
+    await settle(worker)
+
+    assert [counts for counts, _ in recorded] == [{"transactions": 2}]
+
+
+async def test_drops_are_persisted_at_most_once_a_minute(worker, stall, clock, recorded):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    await start(worker, new_transaction())
+    release.set()
+    await settle(worker)
+    worker.on_idle()
+    await settle(worker)
+    assert len(recorded) == 1  # the first batch goes right away
+
+    worker._shed("transactions")  # the consumer drained: no more pressure, so shed by hand
+    clock.advance(worker.persist_interval - 1)
+    worker.on_idle()
+    await settle(worker)
+    assert len(recorded) == 1
+
+    clock.advance(1)
+    worker.on_idle()
+    await settle(worker)
+    assert [counts for counts, _ in recorded] == [{"transactions": 1}, {"transactions": 1}]
+
+
+async def test_a_busy_proxy_persists_after_the_interval(worker, clock, recorded):
+    worker._shed("bodies")
+    await fill(worker, 1)
+    await settle(worker)
+    assert len(recorded) == 1
+
+    worker._shed("bodies")
+    clock.advance(worker.persist_interval)
+    await fill(worker, 1)
+    await settle(worker)
+
+    assert [counts for counts, _ in recorded] == [{"bodies": 1}, {"bodies": 1}]
+
+
+async def test_nothing_is_persisted_without_drops(worker, clock, recorded):
+    await message(worker, new_transaction())
+    clock.advance(worker.persist_interval)
+    worker.on_idle()
+    await fill(worker, 1)
+    await settle(worker)
+    await worker.flush_dropped()
+
+    assert recorded == []
+
+
+async def test_flush_persists_the_pending_batch_at_shutdown(worker, clock, recorded):
+    worker._shed("messages")
+    await fill(worker, 1)
+    await settle(worker)
+    worker._shed("messages")
+    worker._shed("bodies")  # within the interval: waits
+
+    await worker.flush_dropped()
+
+    assert [counts for counts, _ in recorded] == [{"messages": 1}, {"messages": 1, "bodies": 1}]
+
+
+async def test_persisted_drops_carry_the_wall_time_of_the_drop(worker, clock, recorded):
+    with freezegun.freeze_time("2026-12-01 10:59:59", tz_offset=0):
+        worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert recorded[0][1] == datetime(2026, 12, 1, 10, 59, 59, tzinfo=UTC)
+
+
+async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock):
+    outcomes = [RuntimeError("db down"), None]
+    seen = []
+
+    async def record_dropped(counts, *, at):
+        seen.append(counts)
+        if (outcome := outcomes.pop(0)) is not None:
+            raise outcome
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    await worker.flush_dropped()
+    worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert seen == [{"bodies": 1}, {"bodies": 2}]
+
+
+async def test_storage_shutdown_persists_the_pending_batch(worker, clock, recorded):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker._shed("bodies")
+    await fill(worker, 1)
+    await settle(worker)
+    worker._shed("bodies")
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    await on_shutdown(MagicMock(provider=provider))
+
+    assert [counts for counts, _ in recorded] == [{"bodies": 1}, {"bodies": 1}]

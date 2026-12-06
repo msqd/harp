@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from functools import partial
 
 from prometheus_client import Counter
@@ -70,12 +70,18 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self.seen = set()
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
         self._last_shed_warning_at = None
+        self._unpersisted = dict.fromkeys(DROPPED_KINDS, 0)
+        self._unpersisted_at = None
+        self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
     pressure_hold = 2.0
 
     #: Minimum delay (seconds) between two shedding warnings.
     shed_warning_interval = 10.0
+
+    #: Minimum delay (seconds) between two writes of the drop counts to the metric values.
+    persist_interval = 60.0
 
     #: Seconds without a job after which the drops not warned about yet are reported.
     idle_interval = shed_warning_interval
@@ -84,6 +90,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """Counts a dropped item and, at most once per interval, logs what was dropped since the last warning."""
         DROPPED_COUNTER.labels(kind).inc()
         self._dropped_since_warning[kind] += 1
+        self._unpersisted[kind] += 1
+        self._unpersisted_at = datetime.now(UTC)
 
         now = self.clock()
         if self._last_shed_warning_at is not None and now - self._last_shed_warning_at < self.shed_warning_interval:
@@ -96,15 +104,56 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         last = self._last_shed_warning_at
         if last is not None and self.clock() - last >= self.shed_warning_interval:
             self.flush_shed_warning()
+        self._schedule_persist()
 
     def on_idle(self):
         """Reports the pending drops: the last batch, which no later drop will trigger."""
         self.flush_shed_warning()
+        self._schedule_persist()
 
     def flush_shed_warning(self):
         """Reports the drops no warning covered yet, without a backlog figure, which is not meaningful once the pressure is gone."""
         if any(self._dropped_since_warning.values()):
             self._warn_shed(self.clock(), flushed=True)
+
+    def _schedule_persist(self):
+        """Queues the write of the drops not persisted yet, unless one was queued less than :attr:`persist_interval` ago.
+
+        The job goes straight to the queue, past the shedding: it is the record of what shedding dropped.
+        """
+        if not any(self._unpersisted.values()):
+            return
+        now = self.clock()
+        if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
+            return
+        self._last_persist_at = now
+        counts, at = self._take_unpersisted()
+
+        async def persist():
+            await self._persist(counts, at)
+
+        self._queue.put_nowait((persist, True))
+
+    async def flush_dropped(self):
+        """Persists the drops not persisted yet, whatever the interval: for shutdown."""
+        if any(self._unpersisted.values()):
+            await self._persist(*self._take_unpersisted())
+
+    def _take_unpersisted(self):
+        counts = {kind: count for kind, count in self._unpersisted.items() if count}
+        at = self._unpersisted_at
+        self._unpersisted = dict.fromkeys(DROPPED_KINDS, 0)
+        self._unpersisted_at = None
+        return counts, at
+
+    async def _persist(self, counts: dict[str, int], at: datetime):
+        try:
+            await self.storage.record_dropped(counts, at=at)
+        except Exception as exc:
+            logger.exception(f"Could not persist the drop counts, they will be retried: {exc}")
+            for kind, count in counts.items():
+                self._unpersisted[kind] += count
+            self._unpersisted_at = max(filter(None, (self._unpersisted_at, at)))
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())

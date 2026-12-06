@@ -43,3 +43,6 @@ UPSTREAM_DISCONNECTED = "upstream-disconnected"
 # Widths of the tag name and tag value columns, which bound the tags a client can set (#1646)
 TAG_NAME_MAX_LENGTH = 64
 TAG_VALUE_MAX_LENGTH = 255
+
+#: Name prefix of the metrics persisting what the storage worker dropped under pressure, suffixed by kind.
+DROPPED_METRIC_PREFIX = "storage.dropped."

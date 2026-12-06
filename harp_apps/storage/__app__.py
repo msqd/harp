@@ -75,6 +75,7 @@ async def on_shutdown(event: OnShutdownEvent):
     worker = event.provider.get(StorageAsyncWorkerQueue)
     await worker.wait_until_empty()
     worker.flush_shed_warning()
+    await worker.flush_dropped()
     await event.provider.get(IStorage).finalize()
 
 

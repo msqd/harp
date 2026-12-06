@@ -15,7 +15,7 @@ from harp.models import Results, Transaction
 from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
-from harp_apps.storage.constants import TimeBucket
+from harp_apps.storage.constants import DROPPED_METRIC_PREFIX, TimeBucket
 from harp_apps.storage.utils.sql import valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
@@ -27,7 +27,9 @@ from harp_apps.storage.models import (
 from harp_apps.storage.models import Message as SqlMessage
 from harp_apps.storage.models import (
     MessagesRepository,
+    Metric as SqlMetric,
     MetricsRepository,
+    MetricValue,
     MetricValuesRepository,
     TagsRepository,
     TagValuesRepository,
@@ -495,6 +497,31 @@ class SqlStorage(IStorage):
                 )
                 for row in result.fetchall()
             ]
+
+    async def record_dropped(self, counts: dict[str, int], *, at: datetime):
+        if not counts:
+            return
+        await self.metrics.insert_values({f"{DROPPED_METRIC_PREFIX}{kind}": n for kind, n in counts.items()}, at=at)
+
+    async def dropped_by_time_bucket(
+        self, *, time_bucket: str, start_datetime: datetime | None = None
+    ) -> dict[datetime, dict[str, int]]:
+        s_date = TruncDatetime(literal(time_bucket), MetricValue.created_at).label("tb")
+        query = (
+            select(s_date, SqlMetric.name, func.sum(MetricValue.value))
+            .join(SqlMetric, SqlMetric.id == MetricValue.metric_id)
+            .where(SqlMetric.name.like(f"{DROPPED_METRIC_PREFIX}%"))
+            .group_by(s_date, SqlMetric.name)
+        )
+        if start_datetime:
+            query = query.where(MetricValue.created_at >= start_datetime.astimezone(UTC))
+
+        result: dict[datetime, dict[str, int]] = {}
+        async with self.begin() as session:
+            for bucket, name, total in (await session.execute(query)).fetchall():
+                kinds = result.setdefault(ensure_datetime(bucket, UTC), {})
+                kinds[name.removeprefix(DROPPED_METRIC_PREFIX)] = int(total)
+        return result
 
     async def get_usage(self):
         async with self.begin() as session:

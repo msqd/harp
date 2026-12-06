@@ -1,0 +1,1 @@
+Storage persists what its worker dropped under pressure (``storage.dropped.<kind>`` metric values, at most once a minute), and ``GET /api/overview`` flags the time buckets holding drops with ``partial: true`` and their ``dropped`` counts per kind.

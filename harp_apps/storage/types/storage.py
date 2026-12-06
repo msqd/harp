@@ -61,6 +61,16 @@ class IStorage(Protocol):
         self, *, endpoint: str | None, time_bucket: str, start_datetime: datetime
     ) -> list[TransactionsGroupedByTimeBucket]: ...
 
+    async def record_dropped(self, counts: dict[str, int], *, at: datetime):
+        """Persists what the storage worker dropped under pressure, per kind, as ``storage.dropped.<kind>`` metrics."""
+        ...
+
+    async def dropped_by_time_bucket(
+        self, *, time_bucket: str, start_datetime: datetime | None
+    ) -> dict[datetime, dict[str, int]]:
+        """Persisted drop counts per kind, for each time bucket holding any, from ``start_datetime`` on."""
+        ...
+
     async def set_user_flag(self, *, transaction_id: str, username: str, flag: int, value=True):
         """Sets or unsets a user flag on a transaction."""
         ...
