@@ -22,7 +22,7 @@ class AsyncFilterableTransport(AsyncBaseTransport):
     async def handle_async_request(self, request: Request) -> Response:
         event = HttpClientFilterEvent(request)
         await self._dispatcher.adispatch(EVENT_FILTER_HTTP_CLIENT_REQUEST, event)
-        logger.debug(f"▶▶▶ {event.request}", headers=event.request.headers)
+        logger.debug("▶▶▶", request=str(event.request), headers=event.request.headers)
         upstream = None
         if not event.response:
             event.response = upstream = await self._transport.handle_async_request(event.request)
@@ -30,7 +30,8 @@ class AsyncFilterableTransport(AsyncBaseTransport):
         if upstream is not None and event.response is not upstream:
             await upstream.aclose()
         logger.debug(
-            f"◀◀◀ {event.response}",
+            "◀◀◀",
+            response=str(event.response),
             cache_control=event.response.headers.get("cache-control"),
         )
         return event.response

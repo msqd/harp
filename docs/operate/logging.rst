@@ -66,11 +66,21 @@ HARP supports multiple log formats to suit different needs:
 * ``json``: Structured JSON output for integration with log processing systems.
 * ``keyvalue``: Key-value pair output with timestamp, level, event, and logger fields.
 
-Set the ``LOGGING_FORMAT`` environment variable to choose a format (defaults to ``pretty`` if unset or invalid):
+Set the ``LOGGING_FORMAT`` environment variable to choose a format. It defaults to ``pretty``, except in the Docker
+image where it is ``json``: one JSON object per line, without colors.
 
 .. code-block:: bash
 
     LOGGING_FORMAT=json harp-proxy server ...
+
+.. warning::
+
+   When ``dashboard.auth`` is not set, HARP generates credentials and logs them once per boot in a WARNING line. In
+   ``json`` format that line is the ``event`` of the log record, so any log pipeline collecting the output captures the
+   generated password. Set ``dashboard.auth`` to choose your own credentials.
+
+An unknown value is refused at startup: the command exits with a non-zero status and a single line on stderr naming the
+accepted values.
 
 
 Using Logging in Code
@@ -84,6 +94,10 @@ HARP provides a ``get_logger`` function to obtain loggers in your code:
 
     logger = get_logger(__name__)
     logger.info("message", key="value")
+
+Pass values as fields, never interpolated in the message (``logger.info("user logged in", user=name)``, not an
+f-string): the message stays constant and the values stay searchable. A disabled call still builds its fields, so keep them cheap.
+Ruff's ``G`` rules enforce this. Never put a secret in a field.
 
 The ``get_logger`` function normalizes logger names by:
 

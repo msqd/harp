@@ -137,7 +137,7 @@ async def do_reset(engine):
 
 
 async def _do_migrate(engine, *, migrator, reset=False):
-    logger.info(f"🛢 Starting database migrations... (dialect={engine.dialect.name}, reset={reset}).")
+    logger.info("🛢 Starting database migrations...", dialect=engine.dialect.name, reset=reset)
     if reset:
         await do_reset(engine)
 
@@ -163,7 +163,7 @@ async def do_migrate(engine, *, migrator, reset=False):
         await _do_migrate(engine, migrator=migrator, reset=reset)
     except Exception as e:
         message = render_failure(e, engine.url)
-        logger.error(f"🛢 [db:migrate] Migrations failed: {message}")
+        logger.error("🛢 [db:migrate] Migrations failed", error=message)
         raise RuntimeError(f"Could not run migrations ({message}).").with_traceback(e.__traceback__) from None
 
 
