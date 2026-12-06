@@ -39,11 +39,11 @@ dependencies = [
     "hishel>=1.1.7,<1.1.10",
     "http-router>=10.1,<11",
     # Imported directly (harp.utils.urls, http_cache). httpx 0.28 itself requires httpcore 1.*.
-    "httpcore>=1.0.8,<2",
+    "httpcore>=1.0.9,<2",
     "httpx>=0.28,<0.29",
     "hypercorn>=0.17,<0.18",
     "multidict>=6.9.1,<7",
-    "orjson>=3.11.1,<4",
+    "orjson>=3.11.5,<4",
     # Deliberately unbounded above: packaging is a PyPA core utility much of the
     # environment also depends on, and a cap on it propagates to co-installed
     # packages. We use two frozen names from it (Version, InvalidVersion).
