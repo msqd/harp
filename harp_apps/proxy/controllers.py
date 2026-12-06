@@ -69,6 +69,10 @@ MAX_FORWARDED_URL_LENGTH = 65_536
 """Longest URL httpx accepts; anything longer is refused before it gets there."""
 
 
+#: Response extension telling whether the upstream's response is a stream (see :func:`_is_streamed`).
+STREAMED_EXTENSION = "harp_streamed"
+
+
 class ProxyRoutingError(Exception):
     """Raised when an incoming request path would route the proxy off its configured upstream origin."""
 
@@ -295,7 +299,7 @@ class HttpProxyController(AbstractHttpProxyController):
                 stream.recorded, status=response.status, headers=response.headers, extensions=response.extensions
             )
             recorded.created_at = response.created_at
-            await self.end_transaction(transaction, recorded)
+            await self.end_transaction(transaction, recorded, first_byte_at=stream.first_byte_at)
             return disconnected
 
         response.stream = RecordingStream(response.stream, limit=self.max_recorded_body_size, on_end=on_end)
@@ -359,7 +363,13 @@ class HttpProxyController(AbstractHttpProxyController):
             if created_at is not None:
                 transaction.extras["cache_age"] = int(time() - created_at)
 
-        proxied = HttpResponse(b"", status=response.status_code, headers=headers)
+        # The upstream's framing headers stop at this hop, so what they say about the body is kept for the grading.
+        proxied = HttpResponse(
+            b"",
+            status=response.status_code,
+            headers=headers,
+            extensions={STREAMED_EXTENSION: _is_streamed(response.headers)},
+        )
         proxied.stream = UpstreamResponseStream(response, on_complete=on_complete)
         return proxied
 
@@ -444,18 +454,27 @@ class HttpProxyController(AbstractHttpProxyController):
         self,
         transaction: Transaction,
         response: BaseHttpMessage | Exception,
+        *,
+        first_byte_at: Optional[float] = None,
     ) -> HttpResponse:
         """
         Finalize the transaction and dispatch relevant events.
 
         :param transaction: The current transaction object.
         :param response: The response or exception that concluded the transaction.
+        :param first_byte_at: When the first byte of the response body went out to the client, if any did. Without
+            it, the first byte is the last one.
         :return: The final HttpResponse object.
         """
         transaction.finished_at = datetime.now(UTC)
         transaction.elapsed = round(
             (datetime.now(UTC).timestamp() - transaction.started_at.timestamp()) * 1000,
             2,
+        )
+        transaction.ttfb = (
+            transaction.elapsed
+            if first_byte_at is None
+            else min(transaction.elapsed, round((first_byte_at - transaction.started_at.timestamp()) * 1000, 2))
         )
 
         if isinstance(response, HttpError):
@@ -473,7 +492,12 @@ class HttpProxyController(AbstractHttpProxyController):
         else:
             raise ValueError(f"Invalid final message type: {type(response)}")
 
-        transaction.tpdex = 0 if transaction.extras.get("status_class") == "ERR" else tpdex(transaction.elapsed)
+        if transaction.extras.get("status_class") == "ERR":
+            transaction.tpdex = 0
+        else:
+            transaction.tpdex = tpdex(
+                transaction.ttfb if response.extensions.get(STREAMED_EXTENSION) else transaction.elapsed
+            )
 
         # Dispatch message event for response
         await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, response))
@@ -553,6 +577,17 @@ class HttpProxyController(AbstractHttpProxyController):
             context.set_response(await self.failure(context.transaction, None, error))
 
         return context
+
+
+#: Media types of responses meant to be read as they come: graded on their time to first byte.
+STREAMING_MEDIA_TYPES = frozenset({"text/event-stream", "application/x-ndjson", "application/stream+json"})
+
+
+def _is_streamed(headers) -> bool:
+    """Whether the upstream's response is a stream, graded on its time to first byte: its media type (parameters and
+    case ignored) is a streaming one. A body of no declared length is not enough."""
+    media_type = headers.get("content-type", "").partition(";")[0].strip().lower()
+    return media_type in STREAMING_MEDIA_TYPES
 
 
 def _declared_length(request: HttpRequest) -> int:

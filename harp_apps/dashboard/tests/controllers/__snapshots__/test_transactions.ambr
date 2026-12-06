@@ -31,6 +31,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -66,6 +67,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -101,6 +103,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -136,6 +139,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -158,6 +162,7 @@
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -180,6 +185,7 @@
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -202,6 +208,7 @@
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -224,6 +231,7 @@
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -248,6 +256,7 @@
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -281,6 +290,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -310,6 +320,7 @@
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -343,6 +354,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -372,6 +384,7 @@
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -405,6 +418,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -434,6 +448,7 @@
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -467,6 +482,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
