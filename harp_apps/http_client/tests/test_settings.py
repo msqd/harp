@@ -81,10 +81,9 @@ class TestHttpClientSettings(BaseHttpClientSettingsTest):
         with capture_logs() as logs:
             await self.create_system(self.create())
 
-        events = [log["event"] for log in logs if "upstream transport" in log["event"]]
-        assert len(events) == 1
-        assert f"{loop_type.__module__}.{loop_type.__qualname__}" in events[0]
-        assert "harp_apps.http_client.aiohttp_transport.AiohttpTransport" in events[0]
+        (log,) = [log for log in logs if "upstream transport" in log["event"]]
+        assert log["event_loop"] == f"{loop_type.__module__}.{loop_type.__qualname__}"
+        assert log["transport"] == "harp_apps.http_client.aiohttp_transport.AiohttpTransport"
 
     async def test_the_client_is_closed_when_the_system_is_disposed(self):
         system = await self.create_system(self.create())

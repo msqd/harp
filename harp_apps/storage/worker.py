@@ -159,11 +159,11 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
                 self._keep_unpersisted(at, counts)
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
-        counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())
+        counts = dict(self._dropped_since_warning)
         if flushed:
-            logger.warning(f"Storage dropped since last warning: {counts}")
+            logger.warning("Storage dropped since last warning", **counts)
         else:
-            logger.warning(f"Storage under pressure (backlog ~{self._backlog}), dropped since last warning: {counts}")
+            logger.warning("Storage under pressure, dropped since last warning", backlog=self._backlog, **counts)
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
         self._last_shed_warning_at = now
 
@@ -250,7 +250,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         )
         if skip_message:
             logger.debug(
-                f"Skipping storing {event.message.kind.capitalize()} message",
+                "Skipping storing message",
+                kind=event.message.kind,
                 transaction_id=event.transaction.id,
             )
             return
@@ -284,7 +285,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             message_data["headers"] = headers_blob.id
         else:
             logger.debug(
-                f"Skipping storing {event.message.kind.capitalize()} headers",
+                "Skipping storing headers",
+                kind=event.message.kind,
                 transaction_id=event.transaction.id,
                 summary=serializer.summary,
             )
@@ -311,7 +313,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             self._shed("bodies")
         else:
             logger.debug(
-                f"Skipping storing {event.message.kind.capitalize()} body",
+                "Skipping storing body",
+                kind=event.message.kind,
                 transaction_id=event.transaction.id,
                 summary=serializer.summary,
             )

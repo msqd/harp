@@ -16,5 +16,3 @@ services:
       - api2
       - api3
       - api4
-    environment:
-      - HARP_LOG_LEVEL=DEBUG

@@ -131,7 +131,7 @@ async def test_dropped_transactions_are_counted_and_warned(worker, backlog, capl
         await start(worker, new_transaction())
 
     assert dropped("transactions") == before + 1
-    assert "transactions=1" in caplog.text
+    assert "'transactions': 1" in caplog.text
 
 
 async def test_dropped_messages_are_counted(worker, backlog):
@@ -162,13 +162,13 @@ async def test_warning_is_periodic_and_carries_counts_since_last_warning(worker,
         await start(worker, new_transaction())  # first drop warns right away
         await start(worker, new_transaction())  # within the interval: silent
         await start(worker, new_transaction())
-        assert caplog.text.count("transactions=") == 1
+        assert caplog.text.count("'transactions': ") == 1
 
         clock.advance(worker.shed_warning_interval)
         await start(worker, new_transaction())
 
-    assert caplog.text.count("transactions=") == 2
-    assert "transactions=3" in caplog.text
+    assert caplog.text.count("'transactions': ") == 2
+    assert "'transactions': 3" in caplog.text
 
 
 async def test_pressure_follows_pushes_while_consumer_is_stalled(worker, backlog):
@@ -250,7 +250,7 @@ async def test_pressure_and_gauge_return_to_zero_once_drained(worker, stall, clo
 
 
 def warned_counts(caplog, kind: str) -> int:
-    return sum(int(m) for m in re.findall(rf"{kind}=(\d+)", caplog.text))
+    return sum(int(m) for m in re.findall(rf"'{kind}': (\d+)", caplog.text))
 
 
 async def test_headers_are_not_a_shed_kind():
@@ -370,7 +370,7 @@ async def test_flushed_warning_carries_no_backlog_figure(worker, backlog, caplog
 
     flushed = [r.getMessage() for r in caplog.records if "Storage dropped since last warning" in r.getMessage()]
     assert len(flushed) == 1
-    assert "transactions=1" in flushed[0]
+    assert "'transactions': 1" in flushed[0]
     assert "backlog" not in flushed[0]
 
 
