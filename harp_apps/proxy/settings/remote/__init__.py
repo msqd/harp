@@ -10,7 +10,7 @@ from harp import get_logger
 from harp.config import Configurable, Stateful
 from harp.utils.background import is_event_loop_running
 from harp.utils.urls import normalize_url
-from harp_apps.proxy.adapters import strip_credentials
+from harp_apps.proxy.adapters import metric_url
 from harp_apps.metrics.constants import PROXY_ENDPOINT_STATE_CHANGES, PROXY_ENDPOINT_UP, PROXY_POOL_SIZE
 from harp_apps.proxy.constants import (
     ALL_BREAK_ON_VALUES,
@@ -118,7 +118,7 @@ class Remote(Stateful[RemoteSettings]):
     #: Remote endpoints with current status.
     _endpoints: Mapping[str, RemoteEndpoint] = None
 
-    #: Last state exposed as metrics, by url, to count transitions whatever changed them.
+    #: Last state exposed as metrics, by ``_endpoints`` key, to count transitions whatever changed them.
     _exposed_states: dict[str, int] = None
 
     @computed_field
@@ -137,6 +137,15 @@ class Remote(Stateful[RemoteSettings]):
             normalize_url(str(endpoint_settings.url)): RemoteEndpoint(settings=endpoint_settings)
             for endpoint_settings in (self.settings.endpoints or ())
         }
+        labels: set[str] = set()
+        for endpoint in self._endpoints.values():
+            label = metric_url(str(endpoint.settings.url))
+            if label in labels:
+                raise ValueError(
+                    f"Endpoint urls must differ by more than credentials, query or fragment: two urls of one remote "
+                    f'are both exposed as "{label}" in metrics.'
+                )
+            labels.add(label)
         self._current_pool = deque()
         self.probe = RemoteProbe(settings=self.settings.probe) if self.settings.probe else None
 
@@ -185,19 +194,19 @@ class Remote(Stateful[RemoteSettings]):
     def _expose_metrics(self):
         """Publish the state of each url and the size of each pool, counting the transitions since last time.
 
-        Labels come from the configuration only: the endpoint name, its urls without credentials, the two pool names."""
+        Labels come from the configuration only: the endpoint name, its urls without credentials, query or fragment, the two pool names."""
         if self.name is None:
             return
         if self._exposed_states is None:
             self._exposed_states = {}
-        for endpoint in self._endpoints.values():
-            url = strip_credentials(str(endpoint.settings.url))
-            previous = self._exposed_states.get(url)
+        for key, endpoint in self._endpoints.items():
+            url = metric_url(str(endpoint.settings.url))
+            previous = self._exposed_states.get(key)
             if previous is not None and previous != endpoint.status:
                 PROXY_ENDPOINT_STATE_CHANGES.labels(
                     self.name, url, STATE_NAMES[previous], STATE_NAMES[endpoint.status]
                 ).inc()
-            self._exposed_states[url] = endpoint.status
+            self._exposed_states[key] = endpoint.status
             PROXY_ENDPOINT_UP.labels(self.name, url).set(1 if endpoint.status == UP else 0)
         for pool in (DEFAULT_POOL, FALLBACK_POOL):
             size = sum(

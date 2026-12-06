@@ -149,3 +149,40 @@ def test_url_labels_never_carry_credentials(name):
     assert "@c.test" not in scraped
     assert up(name, "http://c.test/") == 0
     assert changes(name, "http://c.test/", "UP", "DOWN") == 1
+
+
+@pytest.mark.parametrize(
+    "configured, label",
+    [
+        ("http://c.test/x?api_key=SECRET", "http://c.test/x"),
+        ("http://c.test/x#access_token=S", "http://c.test/x"),
+        ("http://user:pw@c.test:8080/x?a=SECRET#frag", "http://c.test:8080/x"),
+        ("http://[::1]:8080/x?a=SECRET", "http://[::1]:8080/x"),
+    ],
+)
+def test_url_labels_keep_scheme_host_port_and_path_only(name, configured, label):
+    remote = make_remote(name, endpoints=[{"url": configured}])
+
+    remote.set_up(configured)
+
+    assert up(name, label) == 1
+    scraped = generate_latest().decode()
+    for secret in ("SECRET", "access_token", "frag", "pw@"):
+        assert secret not in scraped
+
+
+def test_two_urls_with_the_same_label_are_refused(name):
+    with pytest.raises(ValueError) as exc_info:
+        make_remote(name, endpoints=[{"url": "http://c.test/?k=SECRET1"}, {"url": "http://u:SECRET2@c.test/"}])
+
+    assert "http://c.test/" in str(exc_info.value)
+    assert "SECRET" not in str(exc_info.value)
+
+
+def test_urls_with_distinct_labels_keep_independent_transitions(name):
+    remote = make_remote(name, endpoints=[{"url": "http://c.test/a?k=1"}, {"url": "http://c.test/b?k=1"}])
+
+    remote.set_up("http://c.test/a?k=1")
+
+    assert changes(name, "http://c.test/a", "CHECKING", "UP") == 1
+    assert changes(name, "http://c.test/b", "CHECKING", "UP") is None

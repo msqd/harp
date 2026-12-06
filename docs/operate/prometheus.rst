@@ -94,25 +94,32 @@ Metrics at the http client level (the innermost layer, when the proxy controller
   Labels: ``name``, ``method``, ``exception`` (the exception type).
 
 Metrics about the state of the endpoints. ``endpoint`` is the endpoint name and ``url`` one of the urls of its remote,
-both from the configuration: an endpoint or url that is not configured has no series. ``url`` labels never carry
-credentials: the ``user:password@`` part of a configured url is dropped.
+both from the configuration: an endpoint or url that is not configured has no series. A ``url`` label is the
+configured url reduced to scheme, host, port and path: the ``user:password@`` part, the query and the fragment are
+dropped, so a label never carries credentials. Two urls of one remote that give the same label are refused at startup.
+Like ``harp_dropped_total``, these metrics and the http cache ones below are collected and exposed on ``/metrics``
+whether or not the ``metrics`` application is enabled.
 
 * ``harp_proxy_endpoint_up``, a gauge that is ``1`` when the url is ``UP``, ``0`` when it is ``DOWN`` or ``CHECKING``.
-  It follows every change of state: liveness, probe, dashboard or the end of ``check_after``.
+  It follows every change of state: liveness, probe, dashboard or the end of ``check_after``. An endpoint that is idle
+  or only answered from the cache stays ``CHECKING``, so ``up == 0`` does not mean it is failing: alert on
+  ``harp_proxy_pool_size == 0`` or on transitions to ``DOWN`` instead.
   Labels: ``endpoint``, ``url``.
 * ``harp_proxy_pool_size``, a gauge of the urls of a pool that are available (not ``DOWN``).
   Labels: ``endpoint``, ``pool`` (``default`` or ``fallback``).
-* ``harp_proxy_endpoint_state_changes_total``, a counter of the state transitions of a url.
+* ``harp_proxy_endpoint_state_changes_total``, a counter of the state transitions of a url, counted as seen at each
+  refresh of the pool: a state that came and went between two refreshes is not counted.
   Labels: ``endpoint``, ``url``, ``from`` and ``to`` (each one of ``UP``, ``DOWN``, ``CHECKING``).
 
 Metrics about the http cache, for the ``GET`` and ``HEAD`` requests that look into it (a request that forbids storage
 with ``Cache-Control: no-store`` does not).
 
 * ``harp_http_cache_lookups_total``, a counter of lookups. Label: ``result``, one of ``hit`` (answered from the cache),
-  ``stale`` (a stored response had expired and was revalidated with the upstream) or ``miss``.
+  ``stale`` (a stored response had expired, was revalidated with the upstream and confirmed by a ``304``) or ``miss``.
 * ``harp_http_cache_store_errors_total``, a counter of cache writes that failed. The response is served anyway.
 
-Every label has a bounded set of values: request paths and URLs are never used as labels.
+Every label has a bounded set of values: request paths and request URLs are never used as labels. The only urls used
+are the configured endpoint urls above, without credentials, query or fragment.
 
 Additionally, a few python-related metrics and info are available, check the metrics endpoint.
 
