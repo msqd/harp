@@ -346,7 +346,7 @@
     },
     "RemoteEndpointSettings": {
       "additionalProperties": false,
-      "description": "A ``HttpEndpoint`` is an instrumented target URL that a proxy will use to route requests. It is used as the\nconfiguration parser for ``proxy.endpoints[].remote.endpoints[]`` settings.\n\n.. code-block:: yaml\n\n    url: \"http://my-endpoint:8080\"\n    pools: [fallback]  # omit for default pool\n    failure_threshold: 3\n    success_threshold: 1",
+      "description": "A ``HttpEndpoint`` is an instrumented target URL that a proxy will use to route requests. It is used as the\nconfiguration parser for ``proxy.endpoints[].remote.endpoints[]`` settings.\n\n.. code-block:: yaml\n\n    url: \"http://my-endpoint:8080\"\n    pools: [fallback]  # omit for default pool\n    liveness:\n      type: naive\n      failure_threshold: 3\n      success_threshold: 1",
       "properties": {
         "url": {
           "format": "uri",
