@@ -1,11 +1,20 @@
 from operator import itemgetter
+from typing import Iterable
 
 from sqlalchemy import text
 
 
 def without_nul(value: str) -> str:
-    """User text for a query, without NUL bytes: PostgreSQL refuses them in text, SQLite keeps them."""
+    """Free text for a query, without NUL bytes: PostgreSQL refuses them in text, SQLite keeps them."""
     return value.replace("\x00", "")
+
+
+def valid_identifiers(values: Iterable[str]) -> list[str]:
+    """
+    Identifiers (ids, endpoints) that can be matched. One holding a NUL byte can equal no stored value (PostgreSQL
+    refuses it in text), so it is dropped, never stripped: stripping would alias another record.
+    """
+    return [value for value in values if "\x00" not in value]
 
 
 async def run_sql(engine, sql, *, autocommit=True):

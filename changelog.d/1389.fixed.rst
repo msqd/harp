@@ -1,1 +1,1 @@
-Dashboard API: NUL bytes in the transaction cursor, id and flag id, and in the overview ``endpoint`` parameter are dropped (they answered 500 on PostgreSQL), and a non-numeric ``page`` answers 400.
+Dashboard API: a NUL byte in the transaction search text is dropped, and in an id, cursor or endpoint it matches nothing (404, 400 for the cursor, empty result) instead of answering 500 on PostgreSQL; a non-numeric ``page`` answers 400.

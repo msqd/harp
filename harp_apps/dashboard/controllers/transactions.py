@@ -89,16 +89,19 @@ class TransactionsController(RoutingController):
         except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
-        results = await self.storage.get_transaction_list(
-            with_messages=True,
-            filters=filters,
-            page=page,
-            cursor=cursor,
-            username=request.extensions.get("user") or "anonymous",
-            text_search=request.query.get("search", ""),
-            from_=from_,
-            to=to,
-        )
+        try:
+            results = await self.storage.get_transaction_list(
+                with_messages=True,
+                filters=filters,
+                page=page,
+                cursor=cursor,
+                username=request.extensions.get("user") or "anonymous",
+                text_search=request.query.get("search", ""),
+                from_=from_,
+                to=to,
+            )
+        except ValueError as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
 
         return json(
             {

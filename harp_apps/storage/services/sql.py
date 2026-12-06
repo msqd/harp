@@ -16,7 +16,7 @@ from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import TimeBucket
-from harp_apps.storage.utils.sql import without_nul
+from harp_apps.storage.utils.sql import valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
     FLAGS_BY_TYPE,
@@ -78,7 +78,7 @@ def _filter_query(query, name, values):
             getattr(
                 SqlTransaction,
                 _FILTER_COLUMN_NAMES.get(name, name),
-            ).in_(values)
+            ).in_(valid_identifiers(values))
         )
     return query
 
@@ -404,7 +404,9 @@ class SqlStorage(IStorage):
 
         # apply cursor (before count)
         if page and cursor:
-            query = query.filter(SqlTransaction.id <= without_nul(cursor))
+            if not valid_identifiers([cursor]):
+                raise ValueError("Invalid 'cursor'")
+            query = query.filter(SqlTransaction.id <= cursor)
 
         async with self.begin() as session:
             # count items from query
@@ -429,7 +431,7 @@ class SqlStorage(IStorage):
 
         try:
             transaction = await self.transactions.find_one_by_id(
-                without_nul(id),
+                id,
                 with_messages=True,
                 with_user_flags=user.id if user else False,
                 with_tags=True,
@@ -474,7 +476,7 @@ class SqlStorage(IStorage):
         )
 
         if endpoint:
-            query = query.where(SqlTransaction.endpoint == without_nul(endpoint))
+            query = query.where(SqlTransaction.endpoint.in_(valid_identifiers([endpoint])))
 
         if start_datetime:
             query = query.where(c_started_at >= start_datetime.astimezone(UTC))
@@ -506,7 +508,7 @@ class SqlStorage(IStorage):
         """Sets or unsets a user flag on a transaction, idempotently. Raises NoResultFound if the transaction is unknown."""
         async with self.begin() as session:
             user = await self.users.find_one_by_username(username)
-            transaction = await self.transactions.find_one_by_id(without_nul(transaction_id))
+            transaction = await self.transactions.find_one_by_id(transaction_id)
 
             criteria = (
                 SqlUserFlag.transaction_id == transaction.id,

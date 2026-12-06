@@ -137,8 +137,8 @@ class TestOverviewControllerNulByteThroughASGI(
     async def test_endpoint_with_nul_byte(self, client: ASGICommunicator, sql_storage: SqlStorage):
         await self.create_transaction(sql_storage, endpoint="ab")
 
-        with_nul = await client.http_get("/api/overview/?endpoint=a%00b")
-        without = await client.http_get("/api/overview/?endpoint=ab")
+        response = await client.http_get("/api/overview/?endpoint=a%00b")
 
-        assert with_nul["status"] == 200
-        assert orjson.loads(with_nul["body"])["transactions"] == orjson.loads(without["body"])["transactions"]
+        assert response["status"] == 200
+        assert orjson.loads(response["body"])["errors"]["count"] == 0
+        assert all(not bucket["count"] for bucket in orjson.loads(response["body"])["transactions"])
