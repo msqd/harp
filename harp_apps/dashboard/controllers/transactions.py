@@ -17,9 +17,10 @@ from ..filters import (
     TransactionFlagFacet,
     TransactionMethodFacet,
     TransactionStatusFacet,
+    TransactionTagFacet,
     TransactionTpdexFacet,
 )
-from ..filters.sidebar import choices_filter, min_max_filter
+from ..filters.sidebar import choices_filter, min_max_filter, tag_filter
 
 
 def _datetime_from_query(request: HttpRequest, name: str):
@@ -49,6 +50,8 @@ class TransactionsController(RoutingController):
             )
         }
 
+        self.tag_facet = TransactionTagFacet()
+
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
@@ -58,6 +61,7 @@ class TransactionsController(RoutingController):
             from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
             for facet in self.facets.values():
                 facet.parse(request.query)
+            self.tag_facet.parse(request.query)
         except ValueError as exc:  # includes TooManyFacetValues
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
@@ -67,7 +71,9 @@ class TransactionsController(RoutingController):
             from_=from_,
             to=to,
         )
-        return json({name: self._sidebar_filter(facet, request.query, counts) for name, facet in self.facets.items()})
+        sidebar = {name: self._sidebar_filter(facet, request.query, counts) for name, facet in self.facets.items()}
+        sidebar["tags"] = tag_filter(self.tag_facet, request.query, counts=counts["tags"])
+        return json(sidebar)
 
     def _sidebar_filter(self, facet, query, counts):
         if isinstance(facet, AbstractMinMaxFacet):
@@ -85,6 +91,7 @@ class TransactionsController(RoutingController):
 
         try:
             filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
+            filters[self.tag_facet.name] = self.tag_facet.parse(request.query)
             from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
         except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)

@@ -12,6 +12,7 @@ from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.transactions import TransactionsController
 from harp_apps.dashboard.filters.base import MAX_FACET_VALUES
+from harp_apps.dashboard.filters.transaction_tag import MAX_TAG_KEYS
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 METHODS = [{"name": name, "count": 0} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
@@ -46,6 +47,7 @@ class TestTransactionsController(TransactionsControllerTestFixtureMixin, Storage
             "method": {"current": None, "values": METHODS},
             "status": {"current": None, "values": STATUSES},
             "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
+            "tags": {"current": None, "values": {}},
         }
 
 
@@ -126,6 +128,7 @@ class TestTransactionsControllerThroughASGI(
             "method": {"current": None, "values": METHODS},
             "status": {"current": None, "values": STATUSES},
             "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
+            "tags": {"current": None, "values": {}},
         }
 
 
@@ -177,6 +180,7 @@ class TestTransactionsFilterCountsThroughASGI(
                 "values": [{**value, "count": 1 if value["name"] in ("2xx", "5xx") else 0} for value in STATUSES],
             },
             "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
+            "tags": {"current": None, "values": {}},
         }
 
     @parametrize_with_database_urls("sqlite", "postgresql")
@@ -332,6 +336,143 @@ class TestTransactionsListFiltersThroughASGI(
         await self.create_transaction(controller.storage, endpoint="other")
 
         assert await self.endpoints_of(client, "?search=a%00b") == ["ab"]
+
+
+class TestTransactionsTagsThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """The ``tag`` filter of the list and the ``tags`` facet, over the same scope."""
+
+    T0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    async def tagged(self, sql_storage, endpoint, minutes=0, **tags):
+        transaction = await self.create_transaction(
+            sql_storage, endpoint=endpoint, started_at=self.T0 + timedelta(minutes=minutes)
+        )
+        if tags:
+            await sql_storage.transactions.set_tags(transaction, tags)
+        return transaction
+
+    async def get(self, client: ASGICommunicator, path: str):
+        response = await client.http_get(path)
+        assert response["status"] == 200
+        return orjson.loads(response["body"])
+
+    async def endpoints_of(self, client: ASGICommunicator, query: str):
+        body = await self.get(client, "/api/transactions/?" + query)
+        assert body["total"] == len(body["items"])
+        return sorted(item["endpoint"] for item in body["items"])
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_both_pairs_must_be_carried(self, controller, client):
+        await self.tagged(controller.storage, "both", client="acme", env="prod")
+        await self.tagged(controller.storage, "one", client="acme", env="dev")
+
+        assert await self.endpoints_of(client, "tag=client:acme&tag=env:prod") == ["both"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_values_of_one_key_match_any(self, controller, client):
+        await self.tagged(controller.storage, "acme", client="acme")
+        await self.tagged(controller.storage, "globex", client="globex")
+        await self.tagged(controller.storage, "other", client="other")
+
+        assert await self.endpoints_of(client, "tag=client:acme&tag=client:globex") == ["acme", "globex"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_unknown_tag_lists_nothing(self, controller, client):
+        await self.tagged(controller.storage, "acme", client="acme")
+
+        assert await self.endpoints_of(client, "tag=unknown:x") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_splits_on_the_first_colon(self, controller, client):
+        await self.tagged(controller.storage, "url", target="http://host:80")
+
+        assert await self.endpoints_of(client, "tag=target:http://host:80") == ["url"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_value_with_a_comma_is_not_split(self, controller, client):
+        await self.tagged(controller.storage, "list", region="eu,us")
+        await self.tagged(controller.storage, "eu", region="eu")
+
+        assert await self.endpoints_of(client, "tag=region:eu,us") == ["list"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_combines_with_other_filters_search_and_range(self, controller, client):
+        await self.tagged(controller.storage, "needle", 5, client="acme")
+        await self.tagged(controller.storage, "hay", 5, client="acme")
+        await self.tagged(controller.storage, "outside", -5, client="acme")
+
+        query = "tag=client:acme&search=needle&from=2026-10-01T12:00:00Z&to=2026-10-01T12:10:00Z&endpoint=needle"
+        assert await self.endpoints_of(client, query) == ["needle"]
+        assert await self.endpoints_of(client, "tag=client:acme&endpoint=hay&search=needle") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_nul_byte_matches_nothing(self, controller, client):
+        await self.tagged(controller.storage, "acme", client="acme")
+
+        assert await self.endpoints_of(client, "tag=client:ac%00me") == []
+        assert await self.endpoints_of(client, "tag=cl%00ient:acme") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("pair", ["acme", ":acme", "%00"])
+    async def test_malformed_pair_is_a_client_error(self, controller, client, pair):
+        for path in ("/api/transactions/", "/api/transactions/filters"):
+            response = await client.http_get(f"{path}?tag={pair}")
+            assert response["status"] == 400
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("path", ["/api/transactions/", "/api/transactions/filters"])
+    async def test_too_many_pairs_is_a_client_error(self, controller, client, path):
+        query = "&".join(f"tag=k:{index}" for index in range(MAX_FACET_VALUES + 1))
+
+        assert (await client.http_get(f"{path}?{query}"))["status"] == 400
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("path", ["/api/transactions/", "/api/transactions/filters"])
+    async def test_too_many_distinct_keys_is_a_client_error(self, controller, client, path):
+        at_limit = "&".join(f"tag=k{index}:v" for index in range(MAX_TAG_KEYS))
+
+        assert (await client.http_get(f"{path}?{at_limit}"))["status"] == 200
+        assert (await client.http_get(f"{path}?{at_limit}&tag=extra:v"))["status"] == 400
+        # many values of one key stay allowed
+        many_values = "&".join(f"tag=k:{index}" for index in range(MAX_FACET_VALUES))
+        assert (await client.http_get(f"{path}?{many_values}"))["status"] == 200
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_facet_lists_values_with_counts_and_current(self, controller, client):
+        await self.tagged(controller.storage, "a", client="acme", env="prod")
+        await self.tagged(controller.storage, "b", client="globex", env="prod")
+        await self.tagged(controller.storage, "c", client="globex")
+
+        payload = await self.get(client, "/api/transactions/filters?tag=client:acme")
+
+        assert payload["tags"] == {
+            "current": {"client": ["acme"]},
+            "values": {
+                "client": [{"name": "globex", "count": 2}, {"name": "acme", "count": 1}],
+                "env": [{"name": "prod", "count": 2}],
+            },
+        }
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_facet_counts_agree_with_the_list(self, controller, client):
+        await self.tagged(controller.storage, "needle", 5, client="acme")
+        await self.tagged(controller.storage, "needle", 6, client="acme")
+        await self.tagged(controller.storage, "hay", 7, client="acme")
+        await self.tagged(controller.storage, "needle", -5, client="acme")
+        await self.tagged(controller.storage, "needle", 8, client="acme", env="prod")
+        scope = "search=needle&from=2026-10-01T12:00:00Z&to=2026-10-01T12:10:00Z"
+
+        facet = (await self.get(client, f"/api/transactions/filters?{scope}"))["tags"]["values"]
+        listed = await self.get(client, f"/api/transactions/?{scope}&tag=client:acme")
+        listed_prod = await self.get(client, f"/api/transactions/?{scope}&tag=env:prod")
+
+        assert facet["client"] == [{"name": "acme", "count": listed["total"]}]
+        assert facet["env"] == [{"name": "prod", "count": listed_prod["total"]}]
+        assert listed["total"] == 3
 
 
 class TestTransactionsNulBytesThroughASGI(
