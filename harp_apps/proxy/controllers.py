@@ -2,7 +2,7 @@ import re
 import unicodedata
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
 from httpx import AsyncClient, codes
@@ -28,7 +28,6 @@ from .adapters import HttpClientProxyAdapter, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
-    CHECKING,
     ERR_BAD_REQUEST_MESSAGE,
     ERR_BAD_REQUEST_STATUS_CODE,
     ERR_BAD_REQUEST_VERBOSE_MESSAGE,
@@ -305,18 +304,21 @@ class HttpProxyController(AbstractHttpProxyController):
         """
         response = await self.proxy.send(context.request, full_url, transaction=transaction)
 
-        # Update the status of the remote URL based on the response status code
-        self.remote.notify_url_status(base_url, response.status_code)
-
         # Our cache answers this in the response extensions, and the adapter copies that answer into
         # `X-Cache` for the client's benefit. Reading the header back here instead would take the
         # answer from a public channel: an upstream behind a CDN sets `X-Cache` for its own cache
         # (CloudFront, Fastly and Varnish all do), and its hit would be recorded as ours.
         is_response_from_cache = bool(response.extensions.get("hishel_from_cache"))
 
-        # If the remote URL is in CHECKING status and the response is successful, set it up
-        if self.remote[base_url].status == CHECKING and 200 <= response.status_code < 400:
-            self.remote.set_up(base_url)
+        # Update the liveness of the remote URL. A response served from the cache never reached it: it says nothing.
+        # A break_on status is a failure as soon as it is known; any other response is a success once its body
+        # has been read whole (a body failing midway is reported as a failure instead, when the stream ends).
+        on_complete = None
+        if not is_response_from_cache:
+            if self.remote.is_break_status(response.status_code):
+                self.remote.notify_url_status(base_url, response.status_code)
+            else:
+                on_complete = partial(self.remote.notify_url_status, base_url, response.status_code)
 
         self.debug(
             f"◀◀ {response.status_code} {response.reason_phrase}{' (cached)' if is_response_from_cache else ''}",
@@ -343,7 +345,7 @@ class HttpProxyController(AbstractHttpProxyController):
                 transaction.extras["cache_age"] = int(time() - created_at)
 
         proxied = HttpResponse(b"", status=response.status_code, headers=headers)
-        proxied.stream = UpstreamResponseStream(response)
+        proxied.stream = UpstreamResponseStream(response, on_complete=on_complete)
         return proxied
 
     async def _get_next_url_for(self, context) -> tuple[str, str]:

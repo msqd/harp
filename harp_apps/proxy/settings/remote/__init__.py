@@ -133,14 +133,12 @@ class Remote(Stateful[RemoteSettings]):
         if self.settings.liveness.type == "inherit":
             self.liveness = self.DEFAULT_LIVENESS
         else:
-            # If it quacks, it's a duck.
-            try:
-                self.liveness = self.settings.liveness.build_impl()
-            except AttributeError as exc:
+            if not hasattr(self.settings.liveness, "build_impl"):
                 raise NotImplementedError(
                     f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
                     f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                ) from exc
+                )
+            self.liveness = self.settings.liveness.build_impl()
 
         # replace the endpoint liveness object by ours if it is set to inherit
         for url, endpoint in self._endpoints.items():
@@ -170,6 +168,30 @@ class Remote(Stateful[RemoteSettings]):
             self.current_pool_name = DEFAULT_POOL
 
         self._current_pool = refreshed
+        self._schedule_recovery()
+
+    def _schedule_recovery(self):
+        """Whatever took an endpoint DOWN (liveness, probe, dashboard), it goes back to CHECKING after check_after."""
+        for url, endpoint in self._endpoints.items():
+            pending = getattr(endpoint, "_delayed_set_checking", None)
+            if endpoint.status != DOWN:
+                if pending:
+                    pending.cancel()
+                    del endpoint._delayed_set_checking
+                continue
+            if (pending and not pending.done()) or not is_event_loop_running():
+                continue
+
+            async def delayed_set_checking(url=url, endpoint=endpoint):
+                await asyncio.sleep(self.settings.check_after)
+                del endpoint._delayed_set_checking
+                if endpoint.status == DOWN:
+                    self.set_checking(url)
+
+            try:
+                endpoint._delayed_set_checking = asyncio.create_task(delayed_set_checking())
+            except RuntimeError as exc:
+                warnings.warn(f"Failed to schedule delayed checking state: {exc}")
 
     def get_url(self) -> str:
         """Get next candidate url from the current pool, then rotate."""
@@ -181,46 +203,39 @@ class Remote(Stateful[RemoteSettings]):
         finally:
             self._current_pool.rotate(-1)
 
+    def is_break_status(self, status: int) -> bool:
+        """Whether a response with this http status code is a failure for the circuit breaker (see ``break_on``)."""
+        return ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
+            "http_4xx" in self.settings.break_on and 400 <= status < 500
+        )
+
     def notify_url_status(self, url, status):
         """
         Take into account a http status code to update the status of the url. Behaviour differs depending on the
         instance configuration (some considers 5xx as down, some ignores non-network errors).
         """
-        if ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
-            "http_4xx" in self.settings.break_on and 400 <= status < 500
-        ):
-            if self[url].failure(f"HTTP_{status}"):
-                self.refresh()
+        if self.is_break_status(status):
+            changed = self[url].failure(f"HTTP_{status}")
+        elif self[url].status == DOWN:
+            # A response in flight when the endpoint went DOWN does not bring it back: check_after (or a probe) does.
+            changed = False
+        else:
+            changed = self[url].success()
+        if changed:
+            self.refresh()
 
     def set_down(self, url):
-        old_status = self[url].status
-
         self[url].status = DOWN
-
-        if old_status > DOWN:
-            if is_event_loop_running():
-                if pending := getattr(self[url], "_delayed_set_checking", None):
-                    pending.cancel()
-
-                async def delayed_set_checking():
-                    await asyncio.sleep(self.settings.check_after)
-                    if self[url].status == DOWN:
-                        self.set_checking(url)
-                    del self[url]._delayed_set_checking
-
-                try:
-                    self[url]._delayed_set_checking = asyncio.create_task(delayed_set_checking())
-                except RuntimeError as exc:
-                    warnings.warn(f"Failed to schedule delayed checking state: {exc}")
-
         self.refresh()
 
     def set_checking(self, url):
         self[url].status = CHECKING
+        self[url].reset_liveness()
         self.refresh()
 
     def set_up(self, url):
         self[url].status = UP
+        self[url].reset_liveness()
         self.refresh()
 
     async def check(self):
