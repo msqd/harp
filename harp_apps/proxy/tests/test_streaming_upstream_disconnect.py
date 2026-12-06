@@ -18,11 +18,12 @@ from harp_apps.proxy.settings.remote import Remote
 UPSTREAM_URL = "http://upstream.test/"
 
 
-@pytest.mark.asyncio
-async def test_upstream_breaking_mid_body_is_one_warning_and_the_client_sees_a_truncated_body(caplog):
+async def _serve_failing_body(error: Exception, caplog):
+    """Serve a proxy through hypercorn whose upstream breaks mid-body with ``error``; return what the client saw."""
+
     async def upstream_body():
         yield b"partial"
-        raise httpx.ReadError("connection reset")
+        raise error
 
     controller = HttpProxyController(
         Remote.from_settings_dict({"endpoints": [{"url": UPSTREAM_URL}]}),
@@ -53,7 +54,19 @@ async def test_upstream_breaking_mid_body_is_one_warning_and_the_client_sees_a_t
         shutdown.set()
         await server
 
+
+async def test_upstream_breaking_mid_body_is_one_warning_and_the_client_sees_a_truncated_body(caplog):
+    await _serve_failing_body(httpx.ReadError("connection reset"), caplog)
+
     noisy = [r for r in caplog.records if r.levelno >= logging.WARNING or r.exc_info]
     assert len(noisy) == 1, [(r.name, r.getMessage()) for r in noisy]
     assert noisy[0].levelno == logging.WARNING
     assert noisy[0].exc_info is None
+
+
+async def test_a_failure_that_is_not_the_upstream_going_away_keeps_its_traceback(caplog):
+    await _serve_failing_body(KeyError("bug"), caplog)
+
+    with_traceback = [r for r in caplog.records if r.exc_info]
+    assert len(with_traceback) == 1
+    assert with_traceback[0].exc_info[0] is KeyError

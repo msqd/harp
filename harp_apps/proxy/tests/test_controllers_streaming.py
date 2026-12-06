@@ -173,6 +173,42 @@ async def test_upstream_failing_mid_body_is_recorded_as_the_response_the_client_
 
 
 @respx.mock
+async def test_warning_omits_an_empty_exception_message(caplog):
+    async def upstream_body():
+        yield b"partial"
+        raise httpx.ReadError("")
+
+    respx.get(BASE_URL).mock(side_effect=lambda request: httpx.Response(200, content=upstream_body()))
+    controller = create_controller(RecordingDispatcher())
+
+    response = await controller(HttpRequest())
+    with caplog.at_level(logging.DEBUG), pytest.raises(UpstreamDisconnected):
+        await read_all(response)
+
+    (warning,) = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert "(ReadError)" in str(warning.msg)
+
+
+@respx.mock
+async def test_a_failure_that_is_not_the_upstream_going_away_is_recorded_as_an_error_and_propagates():
+    async def upstream_body():
+        yield b"partial"
+        raise KeyError("bug")
+
+    respx.get(BASE_URL).mock(side_effect=lambda request: httpx.Response(200, content=upstream_body()))
+    dispatcher = RecordingDispatcher()
+    controller = create_controller(dispatcher)
+
+    response = await controller(HttpRequest())
+    with pytest.raises(KeyError):
+        await read_all(response)
+
+    (_, ended) = dispatcher.events[-1]
+    assert ended.transaction.extras["status_class"] == "ERR"
+    assert UPSTREAM_DISCONNECTED not in ended.transaction.markers
+
+
+@respx.mock
 async def test_upstream_completing_its_body_is_not_marked_as_disconnected():
     respx.get(BASE_URL).mock(return_value=httpx.Response(200, content=b"hello"))
     dispatcher = RecordingDispatcher()

@@ -51,9 +51,13 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
         except _ClientGone:
             pass
         except UpstreamDisconnected:
-            # The response is already started and its body cut short: ending the call without the final message makes
-            # the server close the connection, so the client sees a truncated body. Raising would only make the server
-            # log a traceback for a failure that is already recorded.
+            # The upstream cut the body of a response already started, and the transaction is recorded. Ending the
+            # call without the final message, instead of raising, keeps the server from logging a traceback for it.
+            # What the client sees depends on the protocol:
+            # - HTTP/1.1: the server closes the connection at once, the chunked body is truncated and the client
+            #   notices it.
+            # - HTTP/2: the stream is not reset yet (https://github.com/msqd/harp/issues/1824).
+            # - HTTP/1.0: the body runs until the connection closes, so the client cannot tell it is short.
             pass
         finally:
             if client_gone is not None:

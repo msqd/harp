@@ -275,14 +275,18 @@ class HttpProxyController(AbstractHttpProxyController):
         An upstream breaking the body midway leaves it recorded the same way, with the ``upstream-disconnected`` marker.
         """
 
-        async def on_end(stream: RecordingStream, error: Optional[Exception]):
+        async def on_end(stream: RecordingStream, error: Optional[Exception]) -> bool:
+            disconnected = error is not None and _get_base_network_error_type(type(error)) is not None
+            if error is not None and not disconnected:
+                # Not the upstream going away (a decoding error, a bug): recorded as a failure, and it propagates.
+                await self.failure(transaction, base_url, error)
+                return False
             if error is not None:
                 # The client already got the status and the headers: record that, not an error it never saw.
                 await self.report_error(transaction, base_url, error)
                 transaction.markers.add(UPSTREAM_DISCONNECTED)
-                self.warning(
-                    f"upstream disconnected mid-body ({type(error).__name__}: {error})", transaction=transaction
-                )
+                detail = f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
+                self.warning(f"upstream disconnected mid-body ({detail})", transaction=transaction)
             if stream.truncated:
                 transaction.markers.add(TRUNCATED_RESPONSE_BODY)
             if error is None and stream.abandoned:
@@ -292,6 +296,7 @@ class HttpProxyController(AbstractHttpProxyController):
             )
             recorded.created_at = response.created_at
             await self.end_transaction(transaction, recorded)
+            return disconnected
 
         response.stream = RecordingStream(response.stream, limit=self.max_recorded_body_size, on_end=on_end)
         return response

@@ -128,7 +128,9 @@ class RecordingStream(AsyncByteStream):
     """Passes a body through as it arrives and keeps at most its first ``limit`` bytes.
 
     ``on_end`` is awaited once, when the body is over: with ``None`` once it was read to the end or abandoned (see
-    :attr:`abandoned`), with the exception that interrupted it otherwise. The memory held is the recorded prefix, never
+    :attr:`abandoned`), with the exception that interrupted it otherwise. When ``on_end`` returns true for an error,
+    the error is replaced by :class:`UpstreamDisconnected` (the upstream broke the body and the transaction is
+    recorded), otherwise it propagates as it is. The memory held is the recorded prefix, never
     the whole body.
     """
 
@@ -137,7 +139,7 @@ class RecordingStream(AsyncByteStream):
         stream: AsyncByteStream,
         *,
         limit: int,
-        on_end: Callable[["RecordingStream", Optional[Exception]], Awaitable[None]],
+        on_end: Callable[["RecordingStream", Optional[Exception]], Awaitable[Optional[bool]]],
     ):
         self._stream = stream
         self._limit = limit
@@ -169,8 +171,9 @@ class RecordingStream(AsyncByteStream):
                 yield chunk
             self._exhausted = True
         except Exception as exc:
-            await self._end(exc)
-            raise UpstreamDisconnected(str(exc)) from exc
+            if await self._end(exc):
+                raise UpstreamDisconnected(str(exc)) from exc
+            raise
         finally:
             await self._end(None)
 
@@ -186,8 +189,8 @@ class RecordingStream(AsyncByteStream):
         if room > 0:
             self._recorded += chunk[:room]
 
-    async def _end(self, error: Optional[Exception]) -> None:
+    async def _end(self, error: Optional[Exception]) -> Optional[bool]:
         if self._ended:
-            return
+            return None
         self._ended = True
-        await self._on_end(self, error)
+        return await self._on_end(self, error)
