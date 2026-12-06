@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from functools import partial
 
 from prometheus_client import Counter
@@ -35,7 +35,7 @@ from harp_apps.storage.constants import (
 )
 from harp_apps.storage.models import Message as SqlMessage
 from harp_apps.storage.models import Transaction as SqlTransaction
-from harp_apps.storage.types import IBlobStorage, IStorage
+from harp_apps.storage.types import DroppedAlreadyRecorded, IBlobStorage, IStorage
 
 logger = get_logger(__name__)
 
@@ -70,12 +70,23 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self.seen = set()
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
         self._last_shed_warning_at = None
+        #: Drops not persisted yet, by UTC hour: ``{hour: (time of the last drop, counts per kind)}``.
+        self._unpersisted: dict[datetime, tuple[datetime, dict[str, int]]] = {}
+        #: Batches whose write failed, kept as they were stamped: a write that succeeded without telling collides on
+        #: its stamp when retried, which tells it was written. New drops never merge into them.
+        self._failed: dict[datetime, dict[str, int]] = {}
+        self._persist_queued = False
+        self._closing = False
+        self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
     pressure_hold = 2.0
 
     #: Minimum delay (seconds) between two shedding warnings.
     shed_warning_interval = 10.0
+
+    #: Minimum delay (seconds) between two writes of the drop counts to the metric values.
+    persist_interval = 60.0
 
     #: Seconds without a job after which the drops not warned about yet are reported.
     idle_interval = shed_warning_interval
@@ -84,6 +95,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """Counts a dropped item and, at most once per interval, logs what was dropped since the last warning."""
         DROPPED_COUNTER.labels(kind).inc()
         self._dropped_since_warning[kind] += 1
+        self._keep_unpersisted(datetime.now(UTC), {kind: 1})
 
         now = self.clock()
         if self._last_shed_warning_at is not None and now - self._last_shed_warning_at < self.shed_warning_interval:
@@ -96,15 +108,96 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         last = self._last_shed_warning_at
         if last is not None and self.clock() - last >= self.shed_warning_interval:
             self.flush_shed_warning()
+        self._schedule_persist()
 
     def on_idle(self):
         """Reports the pending drops: the last batch, which no later drop will trigger."""
         self.flush_shed_warning()
+        self._schedule_persist()
 
     def flush_shed_warning(self):
         """Reports the drops no warning covered yet, without a backlog figure, which is not meaningful once the pressure is gone."""
         if any(self._dropped_since_warning.values()):
             self._warn_shed(self.clock(), flushed=True)
+
+    def _schedule_persist(self):
+        """Queues the write of the drops not persisted yet, unless one was queued less than :attr:`persist_interval` ago.
+
+        The job goes straight to the queue, past the shedding: it is the record of what shedding dropped.
+        """
+        if not (self._unpersisted or self._failed):
+            return
+        if self._closing or self._persist_queued:
+            return  # one at a time: a second job would retry a batch the first one may have written
+        now = self.clock()
+        if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
+            return
+        self._last_persist_at = now
+        batches = self._take_unpersisted()
+
+        async def persist():
+            try:
+                await self._persist(batches)
+            finally:
+                self._persist_queued = False
+
+        self._persist_queued = True
+        self._queue.put_nowait((persist, True))
+
+    async def wait_until_persisted(self):
+        """For shutdown: waits until the queue is drained and the pending persist job is done, queuing no other.
+
+        A job's last hook may queue a persist job as the queue joins: the join then returns with that job still to run.
+        Once closing, no more is queued, so a database slower than the persist interval cannot keep this waiting: what
+        the pending job did not write is left to :meth:`flush_dropped`, which tries once.
+        """
+        self._closing = True
+        while True:
+            await self.wait_until_empty()
+            if not self._persist_queued:
+                return
+
+    async def flush_dropped(self):
+        """Persists the drops not persisted yet, whatever the interval: for shutdown."""
+        if self._unpersisted or self._failed:
+            await self._persist(self._take_unpersisted())
+
+    def _keep_unpersisted(self, at: datetime, counts: dict[str, int]):
+        """Adds drops to the hour of ``at``. The hour keeps the latest ``at``: the metric value is stamped inside it."""
+        hour = at.replace(minute=0, second=0, microsecond=0)
+        kept_at, kept = self._unpersisted.get(hour, (at, {}))
+        merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
+        self._unpersisted[hour] = (max(kept_at, at), merged)
+
+    def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int], bool]]:
+        """The batches to write, the failed ones (flagged) first."""
+        batches = [(at, counts, True) for at, counts in self._failed.items()]
+        batches += [(at, counts, False) for at, counts in self._unpersisted.values()]
+        self._failed = {}
+        self._unpersisted = {}
+        return batches
+
+    async def _persist(self, batches: list[tuple[datetime, dict[str, int], bool]]):
+        """Writes each batch (one hour) in its own transaction, and stops at the first failure.
+
+        The batch that failed may have been written all the same (a lost answer): it is kept under its stamp, so that
+        its retry collides, which tells. The ones after it were not tried: those that had failed before stay apart, the
+        others go back to their hour, merged with the drops that came since: a long outage keeps one failed batch and one per hour, never one per attempt.
+        """
+        for index, (at, counts, _) in enumerate(batches):
+            try:
+                await self.storage.record_dropped({at: counts})
+            except DroppedAlreadyRecorded:
+                logger.warning("Drop counts already written, skipped", at=at.isoformat(), **counts)
+            except Exception as exc:
+                logger.exception("Could not persist the drop counts", at=at.isoformat(), error=str(exc))
+                self._failed[at] = counts
+                for untried_at, untried, was_failed in batches[index + 1 :]:
+                    if was_failed:
+                        self._failed[untried_at] = untried  # may have been written: kept apart, under its stamp
+                    else:
+                        self._keep_unpersisted(untried_at, untried)
+                return
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = dict(self._dropped_since_warning)

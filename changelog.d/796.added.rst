@@ -1,0 +1,1 @@
+The kitchen-sink demo runs Prometheus (with the shipped alert rules) and Grafana, with a provisioned dashboard of request rate, latency, errors, upstream requests and pool availability per endpoint.

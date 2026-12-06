@@ -37,6 +37,11 @@ whole transactions are not stored. A level engages only once the backlog has sta
   application shuts down.
 * ``harp_dropped_total{kind="transactions|messages|bodies"}`` counts the same items.
 * ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
+* The drop counts are also kept in the storage, as the ``storage.dropped.transactions``, ``storage.dropped.messages``
+  and ``storage.dropped.bodies`` values of the ``metric_values`` table, so they survive a restart. They are written at
+  most once a minute (and at shutdown), only when non-zero. The shutdown tries once: counts it cannot write because
+  the database is unreachable are lost. ``GET /api/overview`` uses them to flag the incomplete time
+  buckets: see :ref:`dashboard-overview-partial`.
 
 These two metrics are always available on ``/metrics``, whether or not the ``metrics`` application is enabled.
 
@@ -190,6 +195,15 @@ authentication: add ``basic_auth`` credentials, or scrape ``dashboard.metrics_po
         static_configs:
           - targets:
               - url.or.ip.for.harp.example.com:4080
+
+
+Demo with Grafana
+:::::::::::::::::
+
+The kitchen-sink demo (``misc/kitchen-sink`` in the source repository) runs Prometheus, with the alert rules above, and
+Grafana with a provisioned dashboard: request rate, latency (p50, p95, p99), error rate, upstream requests and the urls
+available in each pool, per endpoint. See its ``README.md``. ``misc/kitchen-sink/grafana/dashboards/harp.json`` can be
+imported in your own Grafana: pick your Prometheus datasource, its uid is ``prometheus`` in the demo.
 
 
 .. seealso::
