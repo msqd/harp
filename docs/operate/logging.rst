@@ -73,6 +73,12 @@ image where it is ``json``: one JSON object per line, without colors.
 
     LOGGING_FORMAT=json harp-proxy server ...
 
+.. warning::
+
+   When ``dashboard.auth`` is not set, HARP generates credentials and logs them once per boot in a WARNING line. In
+   ``json`` format that line is the ``event`` of the log record, so any log pipeline collecting the output captures the
+   generated password. Set ``dashboard.auth`` to choose your own credentials.
+
 An unknown value is refused at startup: the command exits with a non-zero status and a single line on stderr naming the
 accepted values.
 

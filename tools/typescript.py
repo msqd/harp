@@ -99,7 +99,7 @@ def collect_models(application_name):
         try:
             module = getattr(__import__(mod_path, fromlist=[mod_name]), mod_name)
         except Exception as e:
-            logger.debug(f"{mod_fullpath} (skip: {e})")
+            logger.debug("skip", module=mod_fullpath, reason=str(e))
             continue
         by_module.setdefault(mod_fullpath, {})
         for name in dir(module):
@@ -111,22 +111,22 @@ def collect_models(application_name):
 
             # ignore non-type
             if not isinstance(obj, type):
-                logger.debug(f"{mod_fullpath}.{name} (skip: not a type)")
+                logger.debug("skip", object=f"{mod_fullpath}.{name}", reason="not a type")
                 continue
 
             if not hasattr(obj, "model_json_schema"):
-                logger.debug(f"{mod_fullpath}.{name} (skip: no json schema generator)")
+                logger.debug("skip", object=f"{mod_fullpath}.{name}", reason="no json schema generator")
                 continue
 
             origin = _parametrization_origin(obj)
             if origin is Stateful:
-                logger.debug(f"{mod_fullpath}.{name} (skip: Stateful parametrization)")
+                logger.debug("skip", object=f"{mod_fullpath}.{name}", reason="Stateful parametrization")
                 continue
 
             # ignore non local (a parametrization is local to the module of its generic)
             owner = _home_module(obj)
             if owner != mod_fullpath and not (origin and obj.__module__ == mod_fullpath):
-                logger.debug(f"{mod_fullpath}.{name} (skip: non local)")
+                logger.debug("skip", object=f"{mod_fullpath}.{name}", reason="non local")
                 continue
 
             by_module.setdefault(owner, {}).setdefault(obj.__name__, obj)
