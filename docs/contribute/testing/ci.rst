@@ -354,6 +354,7 @@ For maintainers
 3. **Version compatibility**
 
    * Currently testing Python 3.13 and 3.14
+   * Each matrix job sets ``UV_PYTHON`` to its matrix version, so ``uv`` ignores the tracked ``.python-version``
    * Keep dependencies in sync with ``uv.lock``
    * Test wheel installation before release
 

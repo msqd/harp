@@ -65,3 +65,17 @@ def test_every_uv_job_has_a_pinned_interpreter():
                 continue
             explicit = re.search(r"python-version:|uses: actions/setup-python|--python[ =]|UV_PYTHON", job)
             assert explicit or default_pinned, f"{workflow.name}:{name} may pick any interpreter"
+
+
+def test_every_matrix_job_pins_uv_to_the_matrix_interpreter():
+    """`.python-version` overrides the setup-python interpreter on PATH: uv must be told the matrix version."""
+    checked = 0
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _split_jobs(workflow.read_text()).items():
+            if not re.search(r"^\s+- python-version:", job, flags=re.MULTILINE):
+                continue
+            checked += 1
+            env = re.search(r"^    env:\n((?:      .*\n|\n)*)", job, flags=re.MULTILINE)
+            assert env, f"{workflow.name}:{name} has no job-level env"
+            assert "      UV_PYTHON: ${{ matrix.python-version }}\n" in env.group(1), f"{workflow.name}:{name}"
+    assert checked >= len(PYTHON_JOBS)

@@ -259,6 +259,8 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -299,6 +301,8 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -340,6 +344,8 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -383,6 +389,8 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -689,6 +697,8 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:

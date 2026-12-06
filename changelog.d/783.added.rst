@@ -1,1 +1,1 @@
-HARP is now tested on Python 3.14 in CI, in every Python test job and in the wheel test.
+HARP is now tested on Python 3.14 in CI, in every Python test job and in the wheel test; each matrix job sets ``UV_PYTHON`` so ``uv`` uses the matrix interpreter instead of ``.python-version``.
