@@ -40,8 +40,17 @@ class IStorage(Protocol):
         """Find a transaction, by id."""
         ...
 
-    async def get_facet_meta(self, name):
-        """Retrieve a facet's metadata, by name."""
+    async def get_facet_counts(
+        self,
+        *,
+        username: str,
+        text_search: str = "",
+        from_: datetime | None = None,
+        to: datetime | None = None,
+    ) -> dict[str, dict[str, int]]:
+        """Transaction counts per value for the endpoint, method, status and flag facets (flags of ``username``), over
+        the transactions matching ``text_search`` and started in ``[from_, to)``. Facets do not narrow each other. Never
+        cached: the counts belong to one query."""
         ...
 
     async def transactions_grouped_by_time_bucket(

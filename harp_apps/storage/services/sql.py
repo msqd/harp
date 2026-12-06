@@ -1,10 +1,11 @@
 import asyncio
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import and_, case, delete, func, literal, null, or_, select, text
+from sqlalchemy import String, and_, case, cast, delete, func, literal, null, or_, select, text, union_all
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
@@ -17,6 +18,7 @@ from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import TimeBucket
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
+    FLAGS_BY_TYPE,
     Base,
     BlobsRepository,
     FlagsRepository,
@@ -112,21 +114,28 @@ def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
-    """Keep transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
+def _period_clauses(from_: Optional[datetime], to: Optional[datetime]) -> list:
+    """Conditions keeping transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
+    clauses = []
     if from_ is not None:
-        query = query.filter(SqlTransaction.started_at >= _as_utc(from_))
+        clauses.append(SqlTransaction.started_at >= _as_utc(from_))
     if to is not None:
-        query = query.filter(SqlTransaction.started_at < _as_utc(to))
-    return query
+        clauses.append(SqlTransaction.started_at < _as_utc(to))
+    return clauses
 
 
-def _filter_transactions_based_on_text(query, search_text: str):
+def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
+    return query.filter(*_period_clauses(from_, to))
+
+
+def _text_clause(search_text: str):
     """
-    Keep transactions whose endpoint or any message summary contains ``search_text``, matched literally (``%`` and
-    ``_`` are not wildcards). Messages are tested with ``EXISTS``, not joined, so a transaction is one row however many
-    messages match, and the count and the page apply to transactions.
+    Condition keeping transactions whose endpoint or any message summary contains ``search_text``, matched literally
+    (``%`` and ``_`` are not wildcards). Messages are tested with ``EXISTS``, not joined, so a transaction is one row
+    however many messages match, and the count and the page apply to transactions. NUL bytes are dropped: PostgreSQL
+    refuses them in text.
     """
+    search_text = search_text.replace("\x00", "")
     message_matches = (
         select(SqlMessage.id)
         .where(
@@ -134,7 +143,45 @@ def _filter_transactions_based_on_text(query, search_text: str):
         )
         .exists()
     )
-    return query.filter(SqlTransaction.endpoint.icontains(search_text, autoescape=True) | message_matches)
+    return SqlTransaction.endpoint.icontains(search_text, autoescape=True) | message_matches
+
+
+def _filter_transactions_based_on_text(query, search_text: str):
+    return query.filter(_text_clause(search_text))
+
+
+def _facet_counts_statement(user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime]):
+    """The single ``UNION ALL`` statement behind :meth:`SqlStorage.get_facet_counts` (pure, nothing is executed)."""
+    scope = [*_period_clauses(from_, to)]
+    if text_search:
+        scope.append(_text_clause(text_search))
+
+    in_scope = (
+        select(SqlTransaction.id, SqlTransaction.endpoint, SqlTransaction.x_method, SqlTransaction.x_status_class)
+        .where(*scope)
+        .cte("in_scope")
+    )
+    if not text_search:
+        # without search, the period alone is cheaper re-read from its index per facet than materialized
+        in_scope = in_scope.prefix_with("NOT MATERIALIZED", dialect="postgresql")
+    elif sqlite3.sqlite_version_info >= (3, 35):
+        # SQLite inlines a CTE into each UNION ALL branch unless told otherwise (keyword since 3.35.0)
+        in_scope = in_scope.prefix_with("MATERIALIZED", dialect="sqlite")
+    flags = and_(SqlUserFlag.transaction_id == in_scope.c.id, SqlUserFlag.user_id == user_id)
+    grouped = union_all(
+        *(
+            select(literal(name), cast(column, String), func.count()).group_by(column)
+            for name, column in (
+                ("endpoint", in_scope.c.endpoint),
+                ("method", in_scope.c.x_method),
+                ("status", in_scope.c.x_status_class),
+            )
+        ),
+        select(literal("flag"), cast(SqlUserFlag.type, String), func.count())
+        .select_from(in_scope.outerjoin(SqlUserFlag, flags))
+        .group_by(SqlUserFlag.type),
+    )
+    return grouped
 
 
 class SqlStorage(IStorage):
@@ -270,15 +317,46 @@ class SqlStorage(IStorage):
         return self._worker
 
     @override
-    async def get_facet_meta(self, name):
-        if name == "endpoint":
-            # get transaction count grouped by endpoint
-            async with self.begin() as session:
-                query = select(SqlTransaction.endpoint, func.count()).group_by(SqlTransaction.endpoint)
-                result = await session.execute(query)
-                return {row[0]: row[1] for row in result.fetchall()}
+    async def get_facet_counts(
+        self,
+        *,
+        username: str,
+        text_search: str = "",
+        from_: Optional[datetime] = None,
+        to: Optional[datetime] = None,
+    ) -> dict[str, dict[str, int]]:
+        """
+        Implements :meth:`IStorage.get_facet_counts`. The scope (period and search) is evaluated once, as a CTE of the
+        matching transactions, and one statement groups it per facet (``UNION ALL``); facets do not narrow each other.
+        With a search, the CTE is materialized: PostgreSQL does it by default, SQLite only when told (``MATERIALIZED``,
+        SQLite >= 3.35.0; older versions inline it and run the search once per facet). Without search, PostgreSQL
+        re-reads the period from the ``started_at`` index per facet instead, and SQLite inlines the CTE the same way.
 
-        raise NotImplementedError(f"Unknown facet: {name}")
+        - endpoint: the scope grouped by endpoint, zero-filled from ``SELECT DISTINCT endpoint`` (indexed), so endpoints
+          with no match in scope are still listed, with 0.
+        - method, status: the scope grouped by ``x_method`` / ``x_status_class``.
+        - flag: the scope left-joined to the user's flags on ``transaction_id``, grouped by flag type; no flag is
+          ``NULL``.
+        """
+        user = await self.users.find_one_by_username(username)
+        grouped = _facet_counts_statement(user.id if user else None, text_search, from_, to)
+
+        async with self.begin() as session:
+            endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()
+            rows = (await session.execute(grouped)).all()
+
+        counts = {
+            "endpoint": dict.fromkeys((e for e in endpoints if e is not None), 0),
+            "method": {},
+            "status": {},
+            "flag": {},
+        }
+        for name, key, total in rows:
+            if name == "flag":
+                key = "NULL" if key is None else FLAGS_BY_TYPE.get(int(key))
+            if key is not None:
+                counts[name][key] = int(total)
+        return counts
 
     @override
     async def get_transaction_list(
