@@ -1,0 +1,1 @@
+``GET /api/transactions`` filters on ``tag=key:value`` (several values of one key match any, different keys all), and ``GET /api/transactions/filters`` returns a ``tags`` facet with the 20 most frequent values per key over the same search and period.
