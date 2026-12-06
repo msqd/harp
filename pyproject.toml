@@ -7,7 +7,7 @@ name = "harp-proxy"
 version = "0.14.0.dev0"
 description = "HARP is an API Runtime Proxy, a toolkit to enhance the speed, reliability and observability of external APIs."
 authors = [{ name = "Romain Dorgueil", email = "romain@makersquad.fr" }]
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.13,<3.15"
 readme = "README.rst"
 license = "LGPL-3.0-or-later"
 license-files = ["LICENSE.rst"]
@@ -20,6 +20,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Internet :: Proxy Servers",
     "Topic :: Internet :: WWW/HTTP",
 ]
@@ -36,7 +37,7 @@ dependencies = [
     "essentials-configuration>=2.0,<3",
     # Capped below 1.1.10: it regresses the RFC 9111 suite (conditional-etag-vary-headers-mismatch, see #869).
     "hishel>=1.1.7,<1.1.10",
-    "http-router>=5.0,<6.0",
+    "http-router>=10.1,<11",
     # Imported directly (harp.utils.urls, http_cache). httpx 0.28 itself requires httpcore 1.*.
     "httpcore>=1.0,<2",
     "httpx>=0.27,<0.29",
@@ -57,7 +58,8 @@ dependencies = [
     "rich>=14.0,<15",
     "rich-click>=1.9,<2",
     "rodi>=2.0,<3",
-    "sqlalchemy[asyncio]>=2.0,<3",
+    # 2.0.45 is the first with cp314 wheels (the C extensions), older ones fall back to pure Python on 3.14.
+    "sqlalchemy[asyncio]>=2.0.45,<3",
     "structlog>=25,<27",
     "svix-ksuid>=0.6,<0.7",
     "whistle>=2.0.1,<3",
@@ -65,7 +67,7 @@ dependencies = [
 
 [project.optional-dependencies]
 argon2 = ["argon2-cffi>=23.1,<26"]
-postgresql = ["asyncpg>=0.30,<0.31"]
+postgresql = ["asyncpg>=0.32,<0.33"]
 sentry = ["sentry-sdk>=2.18,<3"]
 
 [project.urls]
@@ -81,7 +83,7 @@ harp = "harp.commandline:entrypoint"
 
 [dependency-groups]
 dev = [
-    "asgi-tools>=1.3,<1.4",
+    "asgi-tools>=1.4,<1.5",
     "colorama>=0.4,<0.5",
     "cookiecutter>=2.6,<2.7",
     "freezegun>=1.5.5,<2",

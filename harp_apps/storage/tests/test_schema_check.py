@@ -61,7 +61,7 @@ async def test_database_behind_alembic_head_is_refused(sql_engine):
     import asyncio
 
     with ThreadPoolExecutor() as executor:
-        await asyncio.get_event_loop().run_in_executor(executor, partial(command.downgrade, alembic_cfg, "-1"))
+        await asyncio.get_running_loop().run_in_executor(executor, partial(command.downgrade, alembic_cfg, "-1"))
 
     with pytest.raises(OutdatedSchemaError) as exc_info:
         await ensure_schema_is_current(sql_engine)
