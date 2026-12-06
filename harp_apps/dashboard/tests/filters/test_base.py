@@ -103,3 +103,10 @@ class TestTagFacetParse:
         query = MultiDict([("tag", f"k:{index}") for index in range(MAX_FACET_VALUES + 1)])
         with pytest.raises(TooManyFacetValues):
             TransactionTagFacet().parse(query)
+
+    def test_too_many_distinct_keys_are_refused(self):
+        from harp_apps.dashboard.filters.transaction_tag import MAX_TAG_KEYS
+
+        query = MultiDict([("tag", f"k{index}:v") for index in range(MAX_TAG_KEYS + 1)])
+        with pytest.raises(TooManyFacetValues, match="keys"):
+            TransactionTagFacet().parse(query)

@@ -410,7 +410,7 @@ class SqlStorage(IStorage):
         from_: Optional[datetime] = None,
         to: Optional[datetime] = None,
         now: Optional[datetime] = None,
-    ) -> dict[str, dict[str, int]]:
+    ) -> dict[str, dict[str, int] | dict[str, dict[str, int]]]:
         """
         Implements :meth:`IStorage.get_facet_counts`. The scope (period and search) is evaluated once, as a CTE of the
         matching transactions, and one statement groups it per facet (``UNION ALL``); facets do not narrow each other.

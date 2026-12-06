@@ -131,8 +131,8 @@ combines with the other filters, ``search``, ``from`` and ``to``.
 
     $ curl 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
 
-A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, or more than 100 pairs, is
-answered ``400``. A key or value holding a NUL byte matches nothing.
+A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, more than 100 pairs, or more than 20 distinct keys is answered
+``400``. A key or value holding a NUL byte matches nothing.
 
 ``GET /api/transactions/filters`` returns a ``tags`` facet: per key, the 20 most frequent values with their counts, most
 frequent first (ties by value), counted over the same ``search``, ``from`` and ``to`` as the other facets, transactions

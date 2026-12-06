@@ -5,6 +5,11 @@ from harp_apps.storage.constants import TAG_NAME_MAX_LENGTH, TAG_VALUE_MAX_LENGT
 from .base import MAX_FACET_VALUES, AbstractFacet, TooManyFacetValues
 
 
+MAX_TAG_KEYS = 20
+"""Most distinct keys a request may filter on: each adds a correlated ``EXISTS`` whose planning cost grows quickly on
+PostgreSQL, and a transaction carries 20 tags at most by default, so more keys never match."""
+
+
 class TransactionTagFacet(AbstractFacet):
     """
     Filter on tags, ``tag=key:value`` repeated, split on the first ``:``. Values of one key match any, different keys
@@ -25,6 +30,8 @@ class TransactionTagFacet(AbstractFacet):
             if not separator or not key:
                 raise ValueError(f"Invalid {self.name!r} filter: expected key:value, got {_shorten(pair)!r}")
             tags.setdefault(key, []).append(value)
+        if len(tags) > MAX_TAG_KEYS:
+            raise TooManyFacetValues(f"Too many keys for the {self.name} filter (at most {MAX_TAG_KEYS})")
         return tags or None
 
 

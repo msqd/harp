@@ -12,6 +12,7 @@ from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.transactions import TransactionsController
 from harp_apps.dashboard.filters.base import MAX_FACET_VALUES
+from harp_apps.dashboard.filters.transaction_tag import MAX_TAG_KEYS
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 METHODS = [{"name": name, "count": 0} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
@@ -428,6 +429,17 @@ class TestTransactionsTagsThroughASGI(
         query = "&".join(f"tag=k:{index}" for index in range(MAX_FACET_VALUES + 1))
 
         assert (await client.http_get(f"{path}?{query}"))["status"] == 400
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("path", ["/api/transactions/", "/api/transactions/filters"])
+    async def test_too_many_distinct_keys_is_a_client_error(self, controller, client, path):
+        at_limit = "&".join(f"tag=k{index}:v" for index in range(MAX_TAG_KEYS))
+
+        assert (await client.http_get(f"{path}?{at_limit}"))["status"] == 200
+        assert (await client.http_get(f"{path}?{at_limit}&tag=extra:v"))["status"] == 400
+        # many values of one key stay allowed
+        many_values = "&".join(f"tag=k:{index}" for index in range(MAX_FACET_VALUES))
+        assert (await client.http_get(f"{path}?{many_values}"))["status"] == 200
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_facet_lists_values_with_counts_and_current(self, controller, client):
