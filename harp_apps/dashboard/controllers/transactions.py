@@ -108,6 +108,7 @@ class TransactionsController(RoutingController):
                 "items": list(map(Transaction.to_dict, results.items)),
                 "pages": math.ceil(results.meta.get("total", 0) / PAGE_SIZE),
                 "total": results.meta.get("total", 0),
+                "inProgress": results.meta.get("in_progress", 0),
                 "perPage": PAGE_SIZE,
             }
         )

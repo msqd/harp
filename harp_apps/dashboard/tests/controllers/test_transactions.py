@@ -407,7 +407,11 @@ class TestTransactionsJsonThroughASGI(
     async def _create_unfinished(self, sql_storage):
         with freeze_time("2024-01-01 12:00:00"):
             return await self.create_transaction(
-                sql_storage, id="tx-json-2", endpoint="foo", started_at=datetime(2024, 1, 1, 12, 0, 5, tzinfo=UTC)
+                sql_storage,
+                id="tx-json-2",
+                endpoint="foo",
+                started_at=datetime(2024, 1, 1, 12, 0, 5, tzinfo=UTC),
+                finished_at=None,
             )
 
     async def test_detail_json(self, client: ASGICommunicator, sql_storage, snapshot):
@@ -500,3 +504,65 @@ class TestTransactionsListTimeRangeThroughASGI(
 
         assert status == 200
         assert body["total"] == 2
+
+
+class TestTransactionsInProgressThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """``GET /api/transactions`` leaves out transactions in progress and counts them; the facets follow."""
+
+    async def _get(self, client: ASGICommunicator, path: str):
+        response = await client.http_get(path)
+        assert response["status"] == 200
+        return orjson.loads(response["body"])
+
+    async def _started(self, sql_storage, age: timedelta, id: str, *, finished: bool = False, **kwargs):
+        started_at = datetime.now(UTC) - age
+        return await self.create_transaction(
+            sql_storage,
+            id=id,
+            started_at=started_at,
+            finished_at=started_at + timedelta(seconds=1) if finished else None,
+            **kwargs,
+        )
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_list_excludes_in_progress_and_counts_them(self, client: ASGICommunicator, sql_storage):
+        await self._started(sql_storage, timedelta(seconds=30), "tx-done", finished=True)
+        await self._started(sql_storage, timedelta(seconds=20), "tx-running")
+
+        body = await self._get(client, "/api/transactions")
+
+        assert [item["id"] for item in body["items"]] == ["tx-done"]
+        assert body["total"] == 1
+        assert body["inProgress"] == 1
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_abandoned_is_listed_with_its_marker_and_not_counted(self, client: ASGICommunicator, sql_storage):
+        await self._started(sql_storage, timedelta(minutes=6), "tx-lost")
+
+        body = await self._get(client, "/api/transactions")
+
+        assert [(item["id"], item["markers"]) for item in body["items"]] == [("tx-lost", ["abandoned"])]
+        assert body["inProgress"] == 0
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_in_progress_follows_the_search(self, client: ASGICommunicator, sql_storage):
+        await self._started(sql_storage, timedelta(seconds=20), "tx-1", endpoint="needle")
+        await self._started(sql_storage, timedelta(seconds=20), "tx-2", endpoint="hay")
+
+        body = await self._get(client, "/api/transactions?search=needle")
+
+        assert body["inProgress"] == 1
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_facets_leave_out_in_progress_like_the_list(self, client: ASGICommunicator, sql_storage):
+        await self._started(sql_storage, timedelta(seconds=30), "tx-done", finished=True, endpoint="a")
+        await self._started(sql_storage, timedelta(seconds=20), "tx-running", endpoint="a")
+
+        payload = await self._get(client, "/api/transactions/filters")
+        listed = await self._get(client, "/api/transactions")
+
+        assert {v["name"]: v["count"] for v in payload["endpoint"]["values"]} == {"a": listed["total"]} == {"a": 1}

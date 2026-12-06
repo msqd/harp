@@ -15,7 +15,7 @@ from harp.models import Results, Transaction
 from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
-from harp_apps.storage.constants import DROPPED_METRIC_PREFIX, TimeBucket
+from harp_apps.storage.constants import ABANDONED, DROPPED_METRIC_PREFIX, IN_PROGRESS_MAX_AGE, TimeBucket
 from harp_apps.storage.utils.sql import valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
@@ -133,6 +133,18 @@ def _period_clauses(from_: Optional[datetime], to: Optional[datetime]) -> list:
     return clauses
 
 
+def _in_progress_clause(now: datetime):
+    """Condition keeping transactions in progress at ``now``: unfinished and younger than ``IN_PROGRESS_MAX_AGE``."""
+    return and_(SqlTransaction.finished_at.is_(None), SqlTransaction.started_at > _as_utc(now) - IN_PROGRESS_MAX_AGE)
+
+
+def _mark_abandoned(transaction: Transaction, now: datetime) -> Transaction:
+    """Add the ``abandoned`` marker (never stored) to a transaction unfinished for at least ``IN_PROGRESS_MAX_AGE``."""
+    if transaction.finished_at is None and transaction.started_at <= _as_utc(now) - IN_PROGRESS_MAX_AGE:
+        transaction.markers.add(ABANDONED)
+    return transaction
+
+
 def _filter_period(query, from_: Optional[datetime], to: Optional[datetime]):
     return query.filter(*_period_clauses(from_, to))
 
@@ -159,9 +171,11 @@ def _filter_transactions_based_on_text(query, search_text: str):
     return query.filter(_text_clause(search_text))
 
 
-def _facet_counts_statement(user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime]):
+def _facet_counts_statement(
+    user_id, text_search: str, from_: Optional[datetime], to: Optional[datetime], now: Optional[datetime] = None
+):
     """The single ``UNION ALL`` statement behind :meth:`SqlStorage.get_facet_counts` (pure, nothing is executed)."""
-    scope = [*_period_clauses(from_, to)]
+    scope = [*_period_clauses(from_, to), ~_in_progress_clause(now or datetime.now(UTC))]
     if text_search:
         scope.append(_text_clause(text_search))
 
@@ -333,6 +347,7 @@ class SqlStorage(IStorage):
         text_search: str = "",
         from_: Optional[datetime] = None,
         to: Optional[datetime] = None,
+        now: Optional[datetime] = None,
     ) -> dict[str, dict[str, int]]:
         """
         Implements :meth:`IStorage.get_facet_counts`. The scope (period and search) is evaluated once, as a CTE of the
@@ -348,7 +363,7 @@ class SqlStorage(IStorage):
           ``NULL``.
         """
         user = await self.users.find_one_by_username(username)
-        grouped = _facet_counts_statement(user.id if user else None, text_search, from_, to)
+        grouped = _facet_counts_statement(user.id if user else None, text_search, from_, to, now)
 
         async with self.begin() as session:
             endpoints = (await session.scalars(select(SqlTransaction.endpoint).distinct())).all()
@@ -379,13 +394,19 @@ class SqlStorage(IStorage):
         text_search="",
         from_: Optional[datetime] = None,
         to: Optional[datetime] = None,
+        now: Optional[datetime] = None,
     ):
         """
         Implements :meth:`Storage.find_transactions <harp.typedefs.storage.Storage.find_transactions>`.
 
         Transactions are listed newest first. ``from_`` (included) and ``to`` (excluded) bound ``started_at``, naive
         values being UTC; the text search is applied together with that bound.
+
+        Transactions in progress at ``now`` (default: the current time) are left out of the list and of ``total``, and
+        counted in ``meta["in_progress"]`` under the same filters, search and period, whatever the cursor. Unfinished
+        transactions older than :data:`IN_PROGRESS_MAX_AGE` are listed, with the ``abandoned`` marker.
         """
+        now = now or datetime.now(UTC)
 
         user = await self.users.find_one_by_username(username)
 
@@ -408,19 +429,29 @@ class SqlStorage(IStorage):
         if text_search:
             query = _filter_transactions_based_on_text(query, text_search)
 
+        in_progress = _in_progress_clause(now)
+
         query = query.order_by(SqlTransaction.started_at.desc(), SqlTransaction.id.desc())
 
-        # apply cursor (before count)
+        # the cursor bounds the page and its total, not the count of transactions in progress
+        listed = ~in_progress
         if page and cursor:
             if not valid_identifiers([cursor]):
                 raise InvalidCursor("Invalid 'cursor'")
-            query = query.filter(SqlTransaction.id <= cursor)
+            listed = and_(listed, SqlTransaction.id <= cursor)
 
         async with self.begin() as session:
             # count items from query
-            result.meta["total"] = await session.scalar(
-                query.with_only_columns(func.count(SqlTransaction.id)).order_by(None)
-            )
+            # (transactions in progress are left out of the total and counted apart, in the same statement, whatever the cursor)
+            result.meta["total"], result.meta["in_progress"] = (
+                await session.execute(
+                    query.with_only_columns(
+                        func.count(SqlTransaction.id).filter(listed),
+                        func.count(SqlTransaction.id).filter(in_progress),
+                    ).order_by(None)
+                )
+            ).one()
+            query = query.filter(listed)
 
             # apply limit/offset (after count), then read the page in the same session so count and
             # list share one transaction (one round-trip setup, consistent snapshot).
@@ -429,12 +460,16 @@ class SqlStorage(IStorage):
                 query = query.offset(max(0, (page - 1) * PAGE_SIZE))
 
             for transaction in (await session.scalars(query)).unique().all():
-                result.append(transaction.to_model(with_user_flags=True, with_messages=with_messages))
+                result.append(
+                    _mark_abandoned(transaction.to_model(with_user_flags=True, with_messages=with_messages), now)
+                )
 
         return result
 
     @override
-    async def get_transaction(self, id: str, /, *, username: str) -> Optional[Transaction]:
+    async def get_transaction(
+        self, id: str, /, *, username: str, now: Optional[datetime] = None
+    ) -> Optional[Transaction]:
         user = await self.users.find_one_by_username(username)
 
         try:
@@ -447,7 +482,7 @@ class SqlStorage(IStorage):
         except NoResultFound:
             return None
 
-        return transaction.to_model(with_user_flags=True, with_messages=True)
+        return _mark_abandoned(transaction.to_model(with_user_flags=True, with_messages=True), now or datetime.now(UTC))
 
     @override
     async def transactions_grouped_by_time_bucket(
