@@ -43,7 +43,7 @@ class Service(BaseConfigurable):
     @model_serializer(mode="wrap")
     def __serialize(self, wrapped, context):
         """Enhance serialization logic to inline arguments, unless they conflict with a model field."""
-        data = wrapped(self, context)
+        data = wrapped(self)
         arguments = data.pop("arguments", {})
         inline_arguments = {}
         for k in list(arguments.keys()):
@@ -88,4 +88,4 @@ class LazyService(BaseConfigurable):
     @model_serializer(mode="wrap")
     def __serialize(self, wrapped, context):
         """Enhance serialization logic to inline arguments, unless they conflict with a model field."""
-        return wrapped(self, context)
+        return wrapped(self)
