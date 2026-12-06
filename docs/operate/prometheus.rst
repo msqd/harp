@@ -93,6 +93,24 @@ Metrics at the http client level (the innermost layer, when the proxy controller
 * ``harp_remote_exceptions_total``, an http client exceptions counter.
   Labels: ``name``, ``method``, ``exception`` (the exception type).
 
+Metrics about the state of the endpoints. ``endpoint`` is the endpoint name and ``url`` one of the urls of its remote,
+both from the configuration: an endpoint or url that is not configured has no series.
+
+* ``harp_proxy_endpoint_up``, a gauge that is ``1`` when the url is ``UP``, ``0`` when it is ``DOWN`` or ``CHECKING``.
+  It follows every change of state: liveness, probe, dashboard or the end of ``check_after``.
+  Labels: ``endpoint``, ``url``.
+* ``harp_proxy_pool_size``, a gauge of the urls of a pool that are available (not ``DOWN``).
+  Labels: ``endpoint``, ``pool`` (``default`` or ``fallback``).
+* ``harp_proxy_endpoint_state_changes_total``, a counter of the state transitions of a url.
+  Labels: ``endpoint``, ``url``, ``from`` and ``to`` (each one of ``UP``, ``DOWN``, ``CHECKING``).
+
+Metrics about the http cache, for the ``GET`` and ``HEAD`` requests that look into it (a request that forbids storage
+with ``Cache-Control: no-store`` does not).
+
+* ``harp_http_cache_lookups_total``, a counter of lookups. Label: ``result``, one of ``hit`` (answered from the cache),
+  ``stale`` (a stored response had expired and was revalidated with the upstream) or ``miss``.
+* ``harp_http_cache_store_errors_total``, a counter of cache writes that failed. The response is served anyway.
+
 Every label has a bounded set of values: request paths and URLs are never used as labels.
 
 Additionally, a few python-related metrics and info are available, check the metrics endpoint.

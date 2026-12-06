@@ -3,12 +3,14 @@ import warnings
 from collections import deque
 from typing import ClassVar, Iterable, List, Mapping, Optional
 
+from pydantic.json_schema import SkipJsonSchema
 from pydantic import Field, computed_field, field_serializer, field_validator, model_validator
 
 from harp import get_logger
 from harp.config import Configurable, Stateful
 from harp.utils.background import is_event_loop_running
 from harp.utils.urls import normalize_url
+from harp_apps.metrics.constants import PROXY_ENDPOINT_STATE_CHANGES, PROXY_ENDPOINT_UP, PROXY_POOL_SIZE
 from harp_apps.proxy.constants import (
     ALL_BREAK_ON_VALUES,
     BREAK_ON_NETWORK_ERROR,
@@ -26,6 +28,8 @@ from .endpoint import RemoteEndpoint, RemoteEndpointSettings
 from .probe import RemoteProbe, RemoteProbeSettings
 
 logger = get_logger(__name__)
+
+STATE_NAMES = {UP: "UP", DOWN: "DOWN", CHECKING: "CHECKING"}
 
 __all__ = [
     "Remote",
@@ -97,6 +101,9 @@ class Remote(Stateful[RemoteSettings]):
     #: be active although some urls from default pool are still available.
     current_pool_name: str = DEFAULT_POOL
 
+    #: Name of the endpoint this remote belongs to, labelling its metrics. A remote without one exposes none.
+    name: SkipJsonSchema[Optional[str]] = Field(None, exclude=True)
+
     #: Probe reference
     probe: Optional[RemoteProbe] = None
 
@@ -109,6 +116,9 @@ class Remote(Stateful[RemoteSettings]):
 
     #: Remote endpoints with current status.
     _endpoints: Mapping[str, RemoteEndpoint] = None
+
+    #: Last state exposed as metrics, by url, to count transitions whatever changed them.
+    _exposed_states: dict[str, int] = None
 
     @computed_field
     @property
@@ -168,7 +178,33 @@ class Remote(Stateful[RemoteSettings]):
             self.current_pool_name = DEFAULT_POOL
 
         self._current_pool = refreshed
+        self._expose_metrics()
         self._schedule_recovery()
+
+    def _expose_metrics(self):
+        """Publish the state of each url and the size of each pool, counting the transitions since last time.
+
+        Labels come from the configuration only: the endpoint name, its urls, the two pool names."""
+        if self.name is None:
+            return
+        if self._exposed_states is None:
+            self._exposed_states = {}
+        for url, endpoint in self._endpoints.items():
+            url = str(endpoint.settings.url)
+            previous = self._exposed_states.get(url)
+            if previous is not None and previous != endpoint.status:
+                PROXY_ENDPOINT_STATE_CHANGES.labels(
+                    self.name, url, STATE_NAMES[previous], STATE_NAMES[endpoint.status]
+                ).inc()
+            self._exposed_states[url] = endpoint.status
+            PROXY_ENDPOINT_UP.labels(self.name, url).set(1 if endpoint.status == UP else 0)
+        for pool in (DEFAULT_POOL, FALLBACK_POOL):
+            size = sum(
+                1
+                for endpoint in self._endpoints.values()
+                if pool in endpoint.settings.pools and endpoint.status >= CHECKING
+            )
+            PROXY_POOL_SIZE.labels(self.name, pool).set(size)
 
     def _schedule_recovery(self):
         """Whatever took an endpoint DOWN (liveness, probe, dashboard), it goes back to CHECKING after check_after."""
