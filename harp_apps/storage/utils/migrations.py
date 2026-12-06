@@ -153,7 +153,7 @@ async def _do_migrate(engine, *, migrator, reset=False):
         logger.info("🛢 [db:migrate] Running database migrations...")
 
         with ThreadPoolExecutor() as executor:
-            await asyncio.get_event_loop().run_in_executor(executor, migrator)
+            await asyncio.get_running_loop().run_in_executor(executor, migrator)
 
     logger.debug("🛢 [db:migrate] Done.")
 

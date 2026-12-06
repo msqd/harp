@@ -116,11 +116,13 @@ class HttpClientProxyAdapter:
         :return: A list of updated headers.
         """
         parsed_url = urlparse(url)
-        request.headers["host"] = parsed_url.netloc.rpartition("@")[2]
+        # Work on a copy: the inbound request keeps what the client sent, for everything running after the adapter.
+        outgoing = request.headers.copy()
+        outgoing["host"] = parsed_url.netloc.rpartition("@")[2]
         if self.user_agent:
-            request.headers["user-agent"] = self.user_agent
-        dropped = hop_by_hop_names(request.headers)
-        headers = [(name, value) for name, value in request.headers.items() if name.lower() not in dropped]
+            outgoing["user-agent"] = self.user_agent
+        dropped = hop_by_hop_names(outgoing)
+        headers = [(name, value) for name, value in outgoing.items() if name.lower() not in dropped]
         # Endpoint credentials are a fallback: any Authorization already on the request wins. Added to the
         # outgoing list only, so they never land on the recorded request.
         if parsed_url.username is not None and "authorization" not in request.headers:

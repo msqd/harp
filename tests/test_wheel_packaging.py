@@ -170,6 +170,8 @@ def test_wheel_metadata_declares_license_classifiers_and_urls():
     assert "License-Expression: LGPL-3.0-or-later" in metadata
     assert "License-File: LICENSE.rst" in metadata
     assert "Classifier: Programming Language :: Python :: 3.13" in metadata
+    assert "Classifier: Programming Language :: Python :: 3.14" in metadata
+    assert "Requires-Python: <3.15,>=3.13\n" in metadata
     assert "Project-URL: Repository, https://github.com/msqd/harp" in metadata
 
 

@@ -1,5 +1,7 @@
 # Pinned by digest, bumped by Dependabot (docker ecosystem). Keep the tag next to the digest.
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS builder
+# The image runs the newest supported Python (3.14, see requires-python) while CI also tests 3.13 and `.python-version` pins 3.13 for
+# development: the shipped image is the one that follows the upper end of the range.
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS builder
 
 # dist/ holds the CI wheel and constraints.txt, the runtime lock exported by `bin/check_docker_lock.py export`:
 # the image installs the versions CI tested, not the newest in the wheel's ranges.
@@ -8,12 +10,12 @@ COPY dist/*.whl dist/constraints.txt /tmp/wheels/
 RUN pip install --no-cache-dir --prefix=/install -c /tmp/wheels/constraints.txt "harp-proxy[argon2,postgresql,sentry] @ file://$(ls /tmp/wheels/*.whl)"
 
 
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 WORKDIR /app
 
 # zlib1g, libzstd1 and OpenSSL are fixed in Debian (CVE-2026-76844, CVE-2026-85091, CVE-2026-124851; OpenSSL CVE-2026-107494, CVE-2026-124709)
-# but not yet in the python:3.13-slim base. Drop this step once the pinned base ships zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1,
+# but not yet in the python:3.14-slim base. Drop this step once the pinned base ships zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1,
 # libzstd1 >= 1.5.7+dfsg-1+deb13u1 and libssl3t64 >= 3.5.10-1~deb13u1 (Trivy scan passes without it).
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends --only-upgrade zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy \
