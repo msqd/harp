@@ -199,3 +199,17 @@ def test_urls_with_distinct_labels_keep_independent_transitions(name):
 
     assert changes(name, "http://c.test/a", "CHECKING", "UP") == 1
     assert changes(name, "http://c.test/b", "CHECKING", "UP") is None
+
+
+def test_exposition_carries_created_for_the_down_counter(name):
+    """The flapping alert rule counts the first DOWNs of a new url through ``_created`` (#1801)."""
+    make_remote(name).set_down(URL_A)
+
+    exposed = generate_latest(REGISTRY).decode().splitlines()
+
+    assert any(
+        line.startswith("harp_proxy_endpoint_state_changes_created{")
+        and f'endpoint="{name}"' in line
+        and 'to="DOWN"' in line
+        for line in exposed
+    )

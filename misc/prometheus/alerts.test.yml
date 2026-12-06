@@ -32,43 +32,56 @@ tests:
       - {eval_time: 25m, alertname: HarpStorageBacklogHigh}
       - {eval_time: 25m, alertname: HarpHigh5xxRatio}
 
-  - name: one of two instances down fires HarpInstanceNotServing for it only
+  - name: one of two static instances down fires HarpInstanceNotServing for it only
     interval: 15s
     input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x20 0x100'
       - series: 'harp_state{harp_state="up",instance="h:1",job="harp"}'
         values: '1x20 _x100'
+      - series: 'up{instance="h:2",job="harp"}'
+        values: '1x120'
       - series: 'harp_state{harp_state="up",instance="h:2",job="harp"}'
         values: '1x120'
     alert_rule_test:
       - eval_time: 25m
         alertname: HarpInstanceNotServing
         exp_alerts:
-          - exp_labels: {severity: critical, harp_state: up, instance: "h:1", job: harp}
+          - exp_labels: {severity: critical, instance: "h:1", job: harp}
             exp_annotations:
               summary: "HARP instance h:1 is not serving"
-              description: 'No harp_state="up" series from h:1 for 5 minutes: the target is down or not serving.'
+              description: 'Target h:1 is discovered but not scraped for 5 minutes, after serving harp_state="up".'
       # the fleet is not gone
       - {eval_time: 25m, alertname: HarpNotServing}
 
-  - name: both instances down fire HarpInstanceNotServing for each and HarpNotServing once
+  - name: a rolling replacement with a new instance label is silent
     interval: 15s
     input_series:
+      - series: 'up{instance="10.0.0.1:9100",job="harp"}'
+        values: '1x40 _x200'
+      - series: 'harp_state{harp_state="up",instance="10.0.0.1:9100",job="harp"}'
+        values: '1x40 _x200'
+      - series: 'up{instance="10.0.0.2:9100",job="harp"}'
+        values: '_x40 1x200'
+      - series: 'harp_state{harp_state="up",instance="10.0.0.2:9100",job="harp"}'
+        values: '_x40 1x200'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: HarpInstanceNotServing}
+      - {eval_time: 20m, alertname: HarpNotServing}
+
+  - name: a whole fleet gone fires HarpNotServing only
+    interval: 15s
+    input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x20 _x100'
       - series: 'harp_state{harp_state="up",instance="h:1",job="harp"}'
+        values: '1x20 _x100'
+      - series: 'up{instance="h:2",job="harp"}'
         values: '1x20 _x100'
       - series: 'harp_state{harp_state="up",instance="h:2",job="harp"}'
         values: '1x20 _x100'
     alert_rule_test:
-      - eval_time: 25m
-        alertname: HarpInstanceNotServing
-        exp_alerts:
-          - exp_labels: {severity: critical, harp_state: up, instance: "h:1", job: harp}
-            exp_annotations:
-              summary: "HARP instance h:1 is not serving"
-              description: 'No harp_state="up" series from h:1 for 5 minutes: the target is down or not serving.'
-          - exp_labels: {severity: critical, harp_state: up, instance: "h:2", job: harp}
-            exp_annotations:
-              summary: "HARP instance h:2 is not serving"
-              description: 'No harp_state="up" series from h:2 for 5 minutes: the target is down or not serving.'
+      - {eval_time: 25m, alertname: HarpInstanceNotServing}
       - eval_time: 25m
         alertname: HarpNotServing
         exp_alerts:

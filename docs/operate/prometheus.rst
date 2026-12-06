@@ -140,8 +140,10 @@ Lifecycle state
 the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
 The other states are for readers inside the process. To know that HARP is not serving, alert on the absence of
 ``harp_state{harp_state="up"}``: the series goes stale when the target is down. ``absent()`` cannot name an instance, or
-see one instance down while another is up, so the rules use two: ``HarpInstanceNotServing`` fires for each instance
-seen in the last hour and not now, ``HarpNotServing`` for a whole fleet gone.
+see one instance down while another is up, so the rules use two: ``HarpInstanceNotServing`` fires for each target that
+is still discovered, fails its scrape (``up == 0``) and served ``harp_state="up"`` in the last hour, and
+``HarpNotServing`` for a whole fleet gone. An instance replaced by a new one (rolling update, new instance label) leaves
+the service discovery and stays silent.
 
 
 Alert rules
@@ -154,7 +156,8 @@ upstream is a ``503``), per endpoint: the ``dashboard`` and ``metrics`` controll
 
 ``HarpEndpointFlapping`` counts the ``DOWN`` transitions of a url over 10 minutes, the first one included. A series
 that Prometheus has no sample of from 10 minutes earlier (fresh Prometheus, new target, scrape gap) counts only if HARP
-created it in the last 10 minutes, so a lifetime counter does not fire. A HARP restart resets the counters and hides
+created it in the last 10 minutes (``harp_proxy_endpoint_state_changes_created``: without it, the first ``DOWN`` of a
+new url are not counted), so a lifetime counter does not fire. A HARP restart resets the counters and hides
 flapping until the 10 minutes have passed.
 
 Add it to ``rule_files`` and adjust the thresholds to your traffic:

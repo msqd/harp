@@ -4,15 +4,16 @@ groups:
   - name: harp
     rules:
       - alert: HarpInstanceNotServing
-        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up". An instance that is down
-        # leaves no such series (it goes stale): it is the one seen in the last hour and not now.
-        expr: last_over_time(harp_state{harp_state="up"}[1h]) unless harp_state{harp_state="up"}
+        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up". A target that is still
+        # discovered but fails its scrape, having served harp_state="up" in the last hour. An instance replaced by a
+        # new one (rolling update) leaves the discovery and stays silent.
+        expr: (up == 0) and on(instance, job) last_over_time(harp_state{harp_state="up"}[1h])
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "HARP instance {{ $labels.instance }} is not serving"
-          description: "No harp_state=\"up\" series from {{ $labels.instance }} for 5 minutes: the target is down or not serving."
+          description: "Target {{ $labels.instance }} is discovered but not scraped for 5 minutes, after serving harp_state=\"up\"."
 
       - alert: HarpNotServing
         # Fallback for a whole fleet gone (or never seen for an hour), which has no instance to name.
