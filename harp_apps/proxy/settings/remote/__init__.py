@@ -167,8 +167,8 @@ class Remote(Stateful[RemoteSettings]):
         return self._endpoints[normalize_url(url)]
 
     def _metric_labels(self) -> dict[str, str]:
-        """Metric label of each endpoint, by ``_endpoints`` key. Urls that only differ by credentials, query or
-        fragment would share one, so they get a ``(n)`` suffix, n being their position among them."""
+        """Metric label of each endpoint, by ``_endpoints`` key. Urls that only differ by credentials, query,
+        fragment or params would share one, so they get a ``(n)`` suffix, n being their position among them."""
         labels = {key: metric_url(str(endpoint.settings.url)) for key, endpoint in self._endpoints.items()}
         counts = Counter(labels.values())
         positions: Counter[str] = Counter()
@@ -200,7 +200,8 @@ class Remote(Stateful[RemoteSettings]):
     def _expose_metrics(self):
         """Publish the state of each url and the size of each pool, counting the transitions since last time.
 
-        Labels come from the configuration only: the endpoint name, its urls without credentials, query or fragment, the two pool names."""
+        Labels come from the configuration only: the endpoint name, its urls without credentials, query, fragment or
+        params, the two pool names."""
         if self.name is None:
             return
         if self._exposed_states is None:
