@@ -16,9 +16,9 @@ DEFAULT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=Non
 
 
 #: What aiohttp's parser accepts of a response head. Its defaults (8190 bytes a line or field, 128 headers) refuse
-#: responses httpx takes (h11 allows a 16 KiB head, whatever the number of headers).
-MAX_LINE_SIZE = MAX_FIELD_SIZE = 32768
-MAX_HEADERS = 10000
+#: responses httpx takes. The product bounds the memory a hostile upstream can make one response hold (about 4 MiB).
+MAX_LINE_SIZE = MAX_FIELD_SIZE = 16384
+MAX_HEADERS = 256
 
 
 def _translate(exc: BaseException, request: httpx.Request) -> httpx.TransportError:
@@ -73,8 +73,10 @@ _WAY_OUT = " Set `http_client.transport.type: httpx.AsyncHTTPTransport` to keep 
 def _trusted_certificates() -> ssl.SSLContext:
     """What httpx trusts for `verify: true`: `SSL_CERT_FILE`, else `SSL_CERT_DIR`, else certifi."""
     if cafile := os.environ.get("SSL_CERT_FILE"):
-        if os.path.isfile(cafile):
+        try:
             return ssl.create_default_context(cafile=cafile)
+        except OSError as exc:  # httpx fails the same way, at startup
+            raise ValueError(f"SSL_CERT_FILE is set to {cafile!r}, which cannot be read as a CA bundle: {exc}") from exc
     if capath := os.environ.get("SSL_CERT_DIR"):
         if os.path.isdir(capath):
             return ssl.create_default_context(capath=capath)
@@ -162,6 +164,9 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         chunked = "transfer-encoding" in request.headers
         body = request.stream if chunked else await request.aread()
         # Built by hand: aiohttp merges what it is given as a list or a dict, and duplicates in other casings are lost.
+        content_lengths = {value for name, value in request.headers.raw if name.lower() == b"content-length"}
+        if len(content_lengths) > 1:
+            raise httpx.LocalProtocolError("Several distinct Content-Length values.", request=request)
         headers = CIMultiDict()
         for name, value in request.headers.raw:
             if not (chunked and name.lower() == b"transfer-encoding"):  # aiohttp sets it when asked to chunk

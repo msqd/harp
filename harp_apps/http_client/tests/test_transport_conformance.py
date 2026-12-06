@@ -443,10 +443,43 @@ async def test_a_large_header_is_accepted(transport):
 
 
 async def test_many_headers_are_accepted(transport):
-    headers = b"".join(b"X-%d: v\r\n" % i for i in range(300))
+    headers = b"".join(b"X-%d: v\r\n" % i for i in range(140))
     async with RawServer(b"HTTP/1.1 200 OK\r\n" + headers + b"Content-Length: 2\r\n\r\nok") as server:
         response, raw = await send(transport, get(server.url))
-    assert (len(response.headers), raw) == (301, b"ok")
+    assert (len(response.headers), raw) == (141, b"ok")
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_refuses_a_header_line_beyond_the_limit(transport):
+    """Bounds the memory a hostile upstream can make the proxy hold for one response head (httpx has its own way)."""
+    reply = b"HTTP/1.1 200 OK\r\nX-Big: " + b"x" * 100000 + b"\r\nContent-Length: 2\r\n\r\nok"
+    async with RawServer(reply) as server:
+        with pytest.raises(httpx.RemoteProtocolError):
+            await send(transport, get(server.url))
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_refuses_more_than_256_headers(make_transport):
+    headers = b"".join(b"X-%d: v\r\n" % i for i in range(300))
+    async with RawServer(b"HTTP/1.1 200 OK\r\n" + headers + b"Content-Length: 2\r\n\r\nok") as server:
+        with pytest.raises(httpx.RemoteProtocolError):
+            await send(make_transport(), get(server.url))
+
+
+async def test_several_distinct_content_lengths_are_refused_before_sending(transport):
+    headers = [("host", "stub"), ("content-length", "3"), ("Content-Length", "4")]
+    async with RawServer() as server:
+        with pytest.raises(httpx.LocalProtocolError):
+            await send(transport, httpx.Request("POST", server.url, headers=headers, content=b"abc"))
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+def test_ssl_cert_file_pointing_nowhere_fails_at_startup_naming_the_variable(transport_type, monkeypatch):
+    """httpx fails at startup too (with a bare FileNotFoundError): the transport must not fall back to certifi."""
+    monkeypatch.setenv("SSL_CERT_FILE", "/no/such/ca.pem")
+    with pytest.raises(ValueError, match="SSL_CERT_FILE"):
+        transport_class(transport_type)()
 
 
 async def test_request_headers_repeated_with_different_casing_are_all_sent(transport):
