@@ -22,6 +22,13 @@ class ClientDisconnected(Exception):
     """Raised while reading a request body when the client went away before sending all of it."""
 
 
+class UpstreamDisconnected(Exception):
+    """Raised while streaming a response body when the upstream broke the connection after the response started.
+
+    The transaction is already recorded by the time it is raised, and its cause is the underlying error. The response
+    bridge aborts the client's response on it without reporting an error to the server."""
+
+
 class HttpError(BaseHttpMessage):
     kind = "error"
 
