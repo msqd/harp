@@ -63,8 +63,11 @@ class RulesSubscriber:
                 continue
             self._warned.add(id(script))
             logger.warning(
-                f"Deprecated: a {rule} rule matched {event.fingerprint!r} thanks to its query string. Remote levels "
-                f"will match the path only ({event.path_fingerprint!r}) in the next release, rewrite the pattern."
+                "Deprecated: a rule matched thanks to its query string. Remote levels "
+                "will match the path only in the next release, rewrite the pattern.",
+                rule=rule,
+                fingerprint=event.fingerprint,
+                path_fingerprint=event.path_fingerprint,
             )
 
     def _scripts_for(self, event: ProxyFilterEvent | HttpClientFilterEvent) -> list:
@@ -103,12 +106,16 @@ class RulesSubscriber:
     def _fail(self, event, script, reason: str, detail: str, **log_kwargs) -> bool:
         rule = event._get_rule_name()
         RULES_FAILURES.labels(endpoint=event.endpoint, rule=rule, reason=reason).inc()
-        message = (
-            f"Rule {rule} {getattr(script, 'filename', script)!r} on endpoint {event.endpoint!r} failed ({detail})"
-        )
+        fields = {
+            "rule": rule,
+            "script": str(getattr(script, "filename", script)),
+            "endpoint": event.endpoint,
+            "detail": detail,
+            **log_kwargs,
+        }
         if rule == FAIL_CLOSED_RULE:
-            logger.error(f"{message}, the request is answered with an error.", **log_kwargs)
+            logger.error("Rule failed, the request is answered with an error.", **fields)
             event.set_response(HttpResponse("Internal Server Error", status=500, content_type="text/plain"))
             return False
-        logger.warning(f"{message}, carrying on without it.", **log_kwargs)
+        logger.warning("Rule failed, carrying on without it.", **fields)
         return True

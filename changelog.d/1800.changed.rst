@@ -1,0 +1,1 @@
+The Docker image logs one JSON object per line (``LOGGING_FORMAT=json``), an unknown ``LOGGING_FORMAT`` now stops startup with a one-line error naming the accepted values instead of silently falling back to ``pretty``, and log calls pass values as fields instead of f-strings (log messages are now constant, with the values in separate fields).

@@ -18,7 +18,11 @@ def _loop_name() -> str:
 
 
 async def on_bind(event: OnBindEvent):
-    logger.info(f"🔌 upstream transport: {event.settings['http_client'].transport.type}, event loop: {_loop_name()}")
+    logger.info(
+        "🔌 upstream transport",
+        transport=event.settings["http_client"].transport.type,
+        event_loop=_loop_name(),
+    )
 
     # Load service definitions, bound to our settings.
     event.container.load(

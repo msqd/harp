@@ -211,8 +211,11 @@ class Remote(Stateful[RemoteSettings]):
             for label, count in Counter(metric_url(str(e.settings.url)) for e in self._endpoints.values()).items():
                 if count > 1:
                     logger.warning(
-                        f'{count} urls of endpoint "{self.name}" differ only by credentials, query, fragment or params: '
-                        f'their metrics are labelled "{label} (n)" in configuration order.'
+                        "Several urls of an endpoint differ only by credentials, query, fragment or params: "
+                        "their metrics are labelled with a (n) suffix in configuration order.",
+                        endpoint=self.name,
+                        urls=count,
+                        label=label,
                     )
         for key, endpoint in self._endpoints.items():
             url = self._metric_label_by_key[key]
@@ -320,5 +323,5 @@ class Remote(Stateful[RemoteSettings]):
             try:
                 await self.check()
             except Exception as exc:
-                logger.error(f"Failed to check remote health: {exc}")
+                logger.error("Failed to check remote health", error=str(exc))
             await asyncio.sleep(self.probe.settings.interval)

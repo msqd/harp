@@ -35,12 +35,12 @@ class HypercornAdapter:
         from hypercorn.utils import LifespanFailureError
 
         hypercorn_config = self._create_hypercorn_config(self.system.binds)
-        logger.debug(f"🌎 {type(self).__name__}::serve({', '.join(hypercorn_config.bind)})")
+        logger.debug("🌎 serve", adapter=type(self).__name__, bind=list(hypercorn_config.bind))
 
         try:
             return await serve(cast(Framework, self.system.asgi_app), hypercorn_config, mode="asgi")
         except LifespanFailureError as exc:
-            logger.exception(f"Server initiliation failed: {repr(exc.__cause__)}", exc_info=exc.__cause__)
+            logger.exception("Server initiliation failed", cause=repr(exc.__cause__), exc_info=exc.__cause__)
             if type(exc.__cause__).__module__.startswith("asyncpg"):
                 logger.error("Could not connect to underlying postgres storage backend, check your config.")
             sys.exit(-1)
