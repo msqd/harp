@@ -1,7 +1,8 @@
 import pytest
+from pydantic import ValidationError
 
 from harp.services.models import _resolve
-from harp.services.references import LazySettingReference
+from harp.services.references import LazySettingReference, LazyServiceReference
 
 
 def test_basic_cfgref():
@@ -41,3 +42,11 @@ def test_cfgref_default_applies_to_missing_settings_on_a_model():
 
     ref = LazySettingReference("nope.x", default="fallback")
     assert ref.resolve(HttpClientSettings()) == "fallback"
+
+def test_service_reference_errors_do_not_leak_input():
+    with pytest.raises(ValidationError) as exc:
+        LazyServiceReference(target={"dsn": "postgresql://user:s3cret@db/harp"})
+
+    message = str(exc.value)
+    assert "target" in message
+    assert "s3cret" not in message
