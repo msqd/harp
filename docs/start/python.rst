@@ -19,6 +19,9 @@ SQLite storage works out of the box. To store in PostgreSQL (the production data
 
     pip install harp-proxy[postgresql]
 
+HARP runs on uvloop, installed with it everywhere but Windows, where it runs on the asyncio event loop with a warning
+(see :doc:`/apps/http_client/index`).
+
 To report errors to Sentry, install the ``sentry`` extra (see :doc:`/apps/contrib/sentry/index`):
 
 .. code-block:: shell

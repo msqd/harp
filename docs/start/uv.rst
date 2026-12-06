@@ -49,6 +49,9 @@ To store in PostgreSQL (the production database), add its extra:
 
     uvx --from "harp-proxy[postgresql]" harp-proxy server
 
+HARP runs on uvloop, installed with it everywhere but Windows, where it runs on the asyncio event loop with a warning
+(see :doc:`/apps/http_client/index`).
+
 To report errors to Sentry, add the ``sentry`` extra (see :doc:`/apps/contrib/sentry/index`):
 
 .. code-block:: shell
