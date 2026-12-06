@@ -1,15 +1,17 @@
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+import freezegun
 import pytest
 from prometheus_client import REGISTRY
 from whistle import AsyncEventDispatcher
 
 from harp.http import HttpRequest
 from harp.models import Transaction
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp_apps.proxy.events import (
     EVENT_TRANSACTION_MESSAGE,
@@ -18,6 +20,7 @@ from harp_apps.proxy.events import (
     TransactionEvent,
 )
 from harp_apps.storage import constants
+from harp_apps.storage.types import DroppedAlreadyRecorded
 from harp_apps.storage.worker import DROPPED_KINDS, StorageAsyncWorkerQueue
 
 
@@ -36,6 +39,12 @@ class Clock:
 
     def advance(self, seconds: float):
         self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def no_idle_tick(monkeypatch):
+    """The idle tick fires on real time: tests drive the hooks themselves, so it must not interleave."""
+    monkeypatch.setattr(StorageAsyncWorkerQueue, "idle_interval", None)
 
 
 @pytest.fixture
@@ -393,3 +402,449 @@ async def test_storage_shutdown_reports_the_pending_batch(worker, stall, clock, 
 
     assert warned_counts(caplog, "transactions") == 4
     storage.finalize.assert_awaited_once()
+
+
+@pytest.fixture
+def recorded(worker):
+    """The ``(counts, at)`` calls the worker made to persist its drops."""
+    calls = []
+
+    async def record_dropped(batches):
+        calls.extend((counts, at) for at, counts in batches.items())
+
+    worker.storage.record_dropped = record_dropped
+    return calls
+
+
+async def settle(worker):
+    """Lets the consumer run what the hooks queued."""
+    await worker.wait_until_empty()
+
+
+async def test_drops_are_persisted_as_non_zero_counts_per_kind(worker, stall, clock, recorded):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    await start(worker, new_transaction())
+    await start(worker, new_transaction())
+    release.set()
+    await settle(worker)
+
+    clock.advance(worker.persist_interval)
+    worker.on_idle()
+    await settle(worker)
+
+    assert [counts for counts, _ in recorded] == [{"transactions": 2}]
+
+
+async def test_drops_are_persisted_at_most_once_a_minute(worker, stall, clock, recorded):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    await start(worker, new_transaction())
+    release.set()
+    await settle(worker)
+    worker.on_idle()
+    await settle(worker)
+    assert len(recorded) == 1  # the first batch goes right away
+
+    worker._shed("transactions")  # the consumer drained: no more pressure, so shed by hand
+    clock.advance(worker.persist_interval - 1)
+    worker.on_idle()
+    await settle(worker)
+    assert len(recorded) == 1
+
+    clock.advance(1)
+    worker.on_idle()
+    await settle(worker)
+    assert [counts for counts, _ in recorded] == [{"transactions": 1}, {"transactions": 1}]
+
+
+async def test_a_busy_proxy_persists_after_the_interval(worker, clock, recorded):
+    worker._shed("bodies")
+    await fill(worker, 1)
+    await settle(worker)
+    assert len(recorded) == 1
+
+    worker._shed("bodies")
+    clock.advance(worker.persist_interval)
+    await fill(worker, 1)
+    await settle(worker)
+
+    assert [counts for counts, _ in recorded] == [{"bodies": 1}, {"bodies": 1}]
+
+
+async def test_nothing_is_persisted_without_drops(worker, clock, recorded):
+    await message(worker, new_transaction())
+    clock.advance(worker.persist_interval)
+    worker.on_idle()
+    await fill(worker, 1)
+    await settle(worker)
+    await worker.flush_dropped()
+
+    assert recorded == []
+
+
+async def test_flush_persists_the_pending_batch_at_shutdown(worker, clock, recorded):
+    worker._shed("messages")
+    await fill(worker, 1)
+    await settle(worker)
+    worker._shed("messages")
+    worker._shed("bodies")  # within the interval: waits
+
+    await worker.flush_dropped()
+
+    assert [counts for counts, _ in recorded] == [{"messages": 1}, {"messages": 1, "bodies": 1}]
+
+
+async def test_persisted_drops_carry_the_wall_time_of_the_drop(worker, clock, recorded):
+    with freezegun.freeze_time("2026-12-01 10:59:59", tz_offset=0):
+        worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert recorded[0][1] == datetime(2026, 12, 1, 10, 59, 59, tzinfo=UTC)
+
+
+async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock):
+    outcomes = [RuntimeError("db down"), None]
+    seen = []
+
+    async def record_dropped(batches):
+        seen.append(list(batches.values()))
+        if (outcome := outcomes.pop(0)) is not None:
+            raise outcome
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    await worker.flush_dropped()
+    worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert seen == [[{"bodies": 1}]] * 3  # the failed batch is retried as it was, the new drop apart
+
+
+async def test_storage_shutdown_persists_the_pending_batch(worker, clock, recorded):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker._shed("bodies")
+    await fill(worker, 1)
+    await settle(worker)
+    worker._shed("bodies")
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    await on_shutdown(MagicMock(provider=provider))
+
+    assert [counts for counts, _ in recorded] == [{"bodies": 1}, {"bodies": 1}]
+
+
+async def test_drops_are_filed_in_the_hour_they_happened(worker, recorded):
+    with freezegun.freeze_time("2026-12-01 10:59:30"):
+        worker._shed("bodies")
+    with freezegun.freeze_time("2026-12-01 11:00:10"):
+        worker._shed("bodies")
+        worker._shed("messages")
+
+    await worker.flush_dropped()
+
+    assert recorded == [
+        ({"bodies": 1}, datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC)),
+        ({"bodies": 1, "messages": 1}, datetime(2026, 12, 1, 11, 0, 10, tzinfo=UTC)),
+    ]
+
+
+async def test_a_failed_persist_keeps_each_hour_apart(worker):
+    seen = []
+
+    async def record_dropped(batches):
+        seen.append(dict(batches))
+        if len(seen) == 1:
+            raise RuntimeError("db down")
+
+    worker.storage.record_dropped = record_dropped
+    with freezegun.freeze_time("2026-12-01 10:59:30"):
+        worker._shed("bodies")
+    with freezegun.freeze_time("2026-12-01 11:00:10"):
+        worker._shed("bodies")
+    await worker.flush_dropped()
+    await worker.flush_dropped()
+
+    first, second = datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC), datetime(2026, 12, 1, 11, 0, 10, tzinfo=UTC)
+    assert seen == [{first: {"bodies": 1}}, {first: {"bodies": 1}}, {second: {"bodies": 1}}]  # one write per hour
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_write_committed_but_reported_failed_is_not_stalled_nor_counted_twice(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    real = sql_storage.record_dropped
+    lost_ack = [True]
+
+    async def record_dropped(batches):
+        await real(batches)
+        if lost_ack:
+            lost_ack.pop()
+            raise ConnectionError("ack lost")
+
+    sql_storage.record_dropped = record_dropped
+    try:
+        with freezegun.freeze_time("2026-12-01 10:59:30"):
+            worker._shed("bodies")
+        await worker.flush_dropped()  # committed, then raised
+        with freezegun.freeze_time("2026-12-01 10:59:40"):
+            worker._shed("bodies")  # same hour, new drop: a later stamp, no key clash
+        with freezegun.freeze_time("2026-12-01 12:00:10"):
+            worker._shed("messages")  # a later hour must land
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    assert await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=start) == {
+        datetime(2026, 12, 1, 10, tzinfo=UTC): {"bodies": 2},
+        datetime(2026, 12, 1, 12, tzinfo=UTC): {"messages": 1},
+    }
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_colliding_hour_is_counted_as_written_and_the_others_land(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    stamp = datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC)
+    await sql_storage.record_dropped({stamp: {"bodies": 1}})  # what a lost ack left behind
+    try:
+        with freezegun.freeze_time(stamp):
+            worker._shed("bodies")
+        with freezegun.freeze_time("2026-12-01 12:00:10"):
+            worker._shed("messages")
+        with caplog.at_level(logging.WARNING):
+            await worker.flush_dropped()
+            await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    assert await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    ) == {
+        datetime(2026, 12, 1, 10, tzinfo=UTC): {"bodies": 1},
+        datetime(2026, 12, 1, 12, tzinfo=UTC): {"messages": 1},
+    }
+    assert caplog.text.count("already written") == 1
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_long_outage_keeps_few_batches_logs_once_per_attempt_and_loses_nothing(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    real = sql_storage.record_dropped
+    down = [True]
+
+    async def record_dropped(batches):
+        if down:
+            raise ConnectionError("db down")
+        await real(batches)
+
+    sql_storage.record_dropped = record_dropped
+    start = datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC)
+    attempts = 180
+    try:
+        with caplog.at_level(logging.WARNING):
+            for minute in range(attempts):  # three hours, one drop a minute, one write attempt a minute
+                with freezegun.freeze_time(start + timedelta(minutes=minute)):
+                    worker._shed("bodies")
+                await worker.flush_dropped()
+                assert len(worker._failed) <= 1
+                assert len(worker._unpersisted) <= 4
+        assert caplog.text.count("Could not persist the drop counts") == attempts
+
+        down.clear()
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=start)
+    assert sorted(result) == [start + timedelta(hours=h) for h in range(3)]
+    assert sum(counts["bodies"] for counts in result.values()) == attempts
+    assert worker._failed == {} and worker._unpersisted == {}
+
+
+async def test_a_values_collision_alone_is_a_lost_ack(worker, caplog):
+    async def record_dropped(batches):
+        raise ValueError("an integrity error on anything else is a plain failure")
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert len(worker._failed) == 1
+
+    async def collides(batches):
+        raise DroppedAlreadyRecorded()
+
+    worker.storage.record_dropped = collides
+    await worker.flush_dropped()
+
+    assert worker._failed == {}
+
+
+def scripted(storage, script):
+    """Replaces ``record_dropped`` by one following ``script``: 'ok', 'down' (raises first), 'lost' (writes, then raises)."""
+    real = storage.record_dropped
+
+    async def record_dropped(batches):
+        mode = script.pop(0) if script else "ok"
+        if mode == "down":
+            raise ConnectionError("db down")
+        await real(batches)
+        if mode == "lost":
+            raise ConnectionError("ack lost")
+
+    storage.record_dropped = record_dropped
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_slow_backlog_does_not_queue_a_second_persist_job_nor_merge_a_batch_that_may_be_written(sql_storage):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    now = [1000.0]
+    worker.clock = lambda: now[0]
+    scripted(sql_storage, ["down", "lost", "down"])
+    # Only the explicit calls below persist: a hook-queued job would race them for the scripted outcomes.
+    worker.after_job = worker.on_idle = lambda: None
+    release = asyncio.Event()
+
+    async def stalled():
+        await release.wait()
+
+    try:
+        await worker.push(stalled)
+        await asyncio.sleep(0)
+        with freezegun.freeze_time("2026-12-01 10:10:00"):
+            worker._shed("bodies")
+        worker._schedule_persist()
+        now[0] += worker.persist_interval  # the backlog is still stalled a minute later
+        with freezegun.freeze_time("2026-12-01 10:20:00"):
+            worker._shed("bodies")
+        worker._schedule_persist()
+        assert worker._queue.qsize() == 1  # a single persist job is waiting behind the stalled one
+        release.set()
+        await worker.wait_until_empty()
+        with freezegun.freeze_time("2026-12-01 10:30:00"):
+            worker._shed("bodies")
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+    finally:
+        release.set()
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 3
+
+
+async def test_a_stalled_backlog_queues_one_persist_job_whatever_the_time_passed(worker, clock):
+    release = asyncio.Event()
+
+    async def stalled():
+        await release.wait()
+
+    async def down(batches):
+        raise ConnectionError("db down")
+
+    worker.storage.record_dropped = down
+    await worker.push(stalled)
+    await asyncio.sleep(0)
+    for _ in range(5):
+        worker._shed("bodies")
+        worker._schedule_persist()
+        clock.advance(worker.persist_interval)
+    release.set()
+    await worker.wait_until_empty()
+
+    assert len(worker._failed) <= 1
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_failed_batches_not_tried_yet_stay_apart_under_their_stamps(sql_storage):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    first, second = datetime(2026, 12, 1, 10, 10, tzinfo=UTC), datetime(2026, 12, 1, 10, 20, tzinfo=UTC)
+    await sql_storage.record_dropped({first: {"bodies": 1}})  # both were written, their answers lost
+    await sql_storage.record_dropped({second: {"bodies": 1}})
+    worker._failed = {first: {"bodies": 1}, second: {"bodies": 1}}
+    scripted(sql_storage, ["down"])
+    try:
+        with freezegun.freeze_time("2026-12-01 10:30:00"):
+            worker._shed("bodies")
+        await worker.flush_dropped()  # the first is down again: the second is not tried
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 3
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_shutdown_retries_the_batch_of_a_persist_job_failing_in_flight(sql_storage):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    worker.clock = lambda: 1000.0
+    worker._last_persist_at = 0.0  # the interval has elapsed
+    real = sql_storage.record_dropped
+    outcomes = ["slow failure"]
+
+    async def record_dropped(batches):
+        if outcomes:
+            outcomes.pop()
+            await asyncio.sleep(0.2)
+            raise ConnectionError("db down")
+        await real(batches)
+
+    sql_storage.record_dropped = record_dropped
+
+    async def last_job():
+        await asyncio.sleep(0.01)
+
+    await worker.push(last_job)
+    with freezegun.freeze_time("2026-12-01 10:10:00"):
+        worker._shed("bodies")
+    worker._schedule_persist()  # queued behind the last job, it fails slowly while the shutdown waits
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    await on_shutdown(MagicMock(provider=provider))
+    await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 1
+
+
+async def test_shutdown_returns_when_every_persist_attempt_outlasts_the_interval(worker):
+    """A database that answers after longer than the interval must not keep the shutdown queueing attempts."""
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker.persist_interval = 0.3
+    worker.clock = asyncio.get_running_loop().time
+    attempts = []
+
+    async def record_dropped(batches):
+        attempts.append(batches)
+        await asyncio.sleep(0.35)
+        raise ConnectionError("db down")
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    worker._schedule_persist()
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    async with asyncio.timeout(3):
+        await on_shutdown(MagicMock(provider=provider))
+
+    assert len(attempts) == 2  # the pending job, then the shutdown flush
