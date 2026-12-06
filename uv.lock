@@ -718,7 +718,7 @@ requires-dist = [
     { name = "asyncpg", marker = "extra == 'postgresql'", specifier = ">=0.32,<0.33" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "click", specifier = ">=8.2.1,<9" },
-    { name = "essentials-configuration", specifier = ">=2.0.3,<3" },
+    { name = "essentials-configuration", specifier = ">=2.0.4,<3" },
     { name = "hishel", specifier = ">=1.1.7,<1.1.10" },
     { name = "http-router", specifier = ">=10.1,<11" },
     { name = "httpcore", specifier = ">=1.0.8,<2" },

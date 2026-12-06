@@ -34,7 +34,7 @@ dependencies = [
     # Not imported directly (httpx's trust store). Floor: older bundles trust compromised eMudhra intermediates, see #1405.
     "certifi>=2026.10.19",
     "click>=8.2.1,<9",
-    "essentials-configuration>=2.0.3,<3",
+    "essentials-configuration>=2.0.4,<3",
     # Capped below 1.1.10: it regresses the RFC 9111 suite (conditional-etag-vary-headers-mismatch, see #869).
     "hishel>=1.1.7,<1.1.10",
     "http-router>=10.1,<11",
