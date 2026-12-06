@@ -1,0 +1,1 @@
+``harp_state`` follows the server lifecycle (``setup`` until the ports are bound, ``up``, ``teardown``, ``down``), and ready-made Prometheus alert rules ship in ``misc/prometheus/alerts.yml``.
