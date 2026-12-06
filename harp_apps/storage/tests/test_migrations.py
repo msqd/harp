@@ -50,3 +50,22 @@ async def test_tag_value_index_is_added_and_dropped_by_its_migration(sql_engine)
 
     assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
     assert ["value_id", "transaction_id"] in await _tag_value_index_columns(sql_engine)
+
+
+async def _transaction_columns(sql_engine):
+    async with sql_engine.connect() as conn:
+        return await conn.run_sync(lambda sync: {c["name"] for c in inspect(sync).get_columns("transactions")})
+
+
+async def test_remote_column_is_added_and_dropped_by_its_migration(sql_engine):
+    if sql_engine.dialect.name == "sqlite":
+        pytest.skip("sqlite schema is created from the models, not by alembic")
+
+    url = sql_engine.url.render_as_string(hide_password=False)
+    assert "x_remote" in await _transaction_columns(sql_engine)
+
+    assert (await run_cli_migrate_command(url, operation="down", revision="e4b8a60d3f19")).exit_code == 0
+    assert "x_remote" not in await _transaction_columns(sql_engine)
+
+    assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
+    assert "x_remote" in await _transaction_columns(sql_engine)

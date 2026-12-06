@@ -234,6 +234,7 @@ class TestHttpProxyControllerWithStorage(
             "extras": {
                 "flags": [],
                 "method": "GET",
+                "remote": "http://example.com/",
                 "status_class": "2xx",
                 "cached": False,
                 "no_cache": False,
@@ -303,6 +304,7 @@ class TestHttpProxyControllerWithStorage(
             "extras": {
                 "flags": [],
                 "method": "GET",
+                "remote": "http://example.com/",
                 "status_class": "2xx",
                 "cached": False,
                 "no_cache": False,
@@ -603,3 +605,54 @@ class TestHttpProxyControllerWithStorage(
         transaction, recorded, _ = await self._find_one_transaction_with_messages_from_storage(sql_storage)
         assert (await blob_storage.get(recorded.body)).data == b"0123"
         assert transaction.markers == {TRUNCATED_REQUEST_BODY}
+
+
+class TestServingRemoteRecording(
+    HttpProxyControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    DispatcherTestFixtureMixin,
+):
+    """The transaction records the remote that served it, without credentials."""
+
+    async def call_and_read(self, remote, sql_storage, blob_storage):
+        dispatcher = AsyncEventDispatcher()
+        controller = HttpProxyController(remote, dispatcher=dispatcher, http_client=AsyncClient())
+        worker = self.create_worker(dispatcher, sql_storage.engine, sql_storage, blob_storage)
+        try:
+            await self.call_controller(controller)
+        finally:
+            await worker.wait_until_empty()
+        return await sql_storage.get_transaction_list(username="anonymous")
+
+    @respx.mock
+    async def test_each_transaction_records_the_remote_that_served_it_without_credentials(
+        self, sql_storage: SqlStorage, blob_storage: IBlobStorage
+    ):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        respx.route(host="two.example").mock(return_value=Response(200))
+        first = Remote.from_settings_dict({"endpoints": [{"url": "http://user:pw@one.example/"}]})
+        second = Remote.from_settings_dict({"endpoints": [{"url": "http://two.example/"}]})
+
+        await self.call_and_read(first, sql_storage, blob_storage)
+        transactions = await self.call_and_read(second, sql_storage, blob_storage)
+
+        assert sorted(t.extras["remote"] for t in transactions) == ["http://one.example/", "http://two.example/"]
+        assert "pw" not in str([t.extras for t in transactions])
+
+    @respx.mock
+    async def test_query_string_is_not_recorded(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/api?token=s3cret"}]})
+
+        transactions = await self.call_and_read(remote, sql_storage, blob_storage)
+
+        assert transactions[0].extras["remote"] == "http://one.example/api"
+
+    async def test_no_remote_available_records_null(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/"}]})
+        remote.set_down("http://one.example/")
+
+        transactions = await self.call_and_read(remote, sql_storage, blob_storage)
+
+        assert len(transactions) == 1
+        assert transactions[0].extras["remote"] is None

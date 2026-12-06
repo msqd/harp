@@ -145,6 +145,22 @@ Values beyond the top 20 of a key are not listed, but ``tag=key:value`` still fi
               "current": {"client": ["acme"]}}}
 
 
+Filtering transactions by remote
+--------------------------------
+
+Each transaction records the base URL of the remote that served it, without credentials or query string
+(``https://user:pw@api.example/v1?k=v`` is recorded ``https://api.example/v1``), as ``extras.remote`` in
+``GET /api/transactions`` and ``GET /api/transactions/{id}``. It is ``null`` for a transaction recorded before this was
+kept, and for one that failed before any remote was chosen (none available).
+
+``GET /api/transactions`` filters on it with ``remote=<url>``, repeated to match any of several. A comma belongs to the
+value. The filter combines with the other filters, ``search``, ``from`` and ``to``.
+
+.. code-block:: shell
+
+    $ curl 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
+
+
 Dev Server
 ----------
 

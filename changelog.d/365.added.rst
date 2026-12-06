@@ -1,0 +1,1 @@
+Transactions record the remote that served them (base URL, without credentials or query string) as ``extras.remote``, and ``GET /api/transactions?remote=<url>`` filters on it.

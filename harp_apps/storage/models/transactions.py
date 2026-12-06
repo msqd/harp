@@ -54,6 +54,7 @@ class Transaction(Base):
     tpdex: Mapped[int] = mapped_column(Integer(), nullable=True)
     x_method: Mapped[str] = mapped_column(String(16), nullable=True, index=True)
     x_status_class: Mapped[str] = mapped_column(String(3), nullable=True, index=True)
+    x_remote: Mapped[str] = mapped_column(String(2048), nullable=True, index=True)
     x_cached: Mapped[str] = mapped_column(String(32), nullable=True)
     x_no_cache: Mapped[bool] = mapped_column(Boolean(), nullable=True, default=False)
     markers: Mapped[str] = mapped_column(Text(), nullable=True)
@@ -91,6 +92,7 @@ class Transaction(Base):
             tpdex=self.tpdex,
             extras=dict(
                 method=self.x_method,
+                remote=self.x_remote,
                 status_class=self.x_status_class,
                 cached=bool(self.x_cached),
                 no_cache=bool(self.x_no_cache),

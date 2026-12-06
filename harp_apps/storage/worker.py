@@ -404,6 +404,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             "elapsed": event.transaction.elapsed,
             "ttfb": event.transaction.ttfb,
             "tpdex": event.transaction.tpdex,
+            "x_remote": event.transaction.extras.get("remote"),
             "x_status_class": event.transaction.extras.get("status_class"),
             "x_cached": encode_cache_flag(event.transaction.extras.get("cached")),
             "markers": encode_markers(event.transaction.markers),

@@ -30,7 +30,7 @@ from harp_apps.storage.constants import (
     TRUNCATED_RESPONSE_BODY,
     UPSTREAM_DISCONNECTED,
 )
-from .adapters import HttpClientProxyAdapter, strip_credentials
+from .adapters import HttpClientProxyAdapter, metric_url, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
@@ -227,6 +227,7 @@ class HttpProxyController(AbstractHttpProxyController):
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
+                context.transaction.extras["remote"] = metric_url(base_url)
             except IndexError as exc:
                 response = HttpError(
                     "Unavailable",
