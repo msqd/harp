@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 from harp.utils.testing.databases import parametrize_with_database_urls
 from harp_apps.storage.constants import ABANDONED, IN_PROGRESS_MAX_AGE
@@ -112,3 +112,41 @@ class TestInProgressTransactions(StorageTestFixtureMixin):
 
         assert counts["endpoint"] == {"a": 2}
         assert counts["method"] == {"GET": 1, "PUT": 1}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_aware_now_in_another_timezone_is_converted(self, sql_storage: SqlStorage):
+        await self.started(sql_storage, timedelta(seconds=30))
+
+        result = await sql_storage.get_transaction_list(
+            username="anonymous", now=NOW.astimezone(timezone(timedelta(hours=2)))
+        )
+
+        assert (ids(result), result.meta["in_progress"]) == ([], 1)
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_detail_marks_old_unfinished_as_abandoned_only(self, sql_storage: SqlStorage):
+        abandoned = await self.started(sql_storage, IN_PROGRESS_MAX_AGE)
+        running = await self.started(sql_storage, timedelta(seconds=30))
+        done = await self.started(sql_storage, timedelta(minutes=30), finished=True)
+
+        got = {
+            t.id: await sql_storage.get_transaction(t.id, username="anonymous", now=NOW)
+            for t in (abandoned, running, done)
+        }
+
+        assert ABANDONED in got[abandoned.id].markers
+        assert ABANDONED not in got[running.id].markers
+        assert ABANDONED not in got[done.id].markers
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_in_progress_ignores_the_cursor(self, sql_storage: SqlStorage):
+        done = await self.started(sql_storage, timedelta(minutes=2), finished=True)
+        await self.started(sql_storage, timedelta(seconds=30))
+        newer_done = await self.started(sql_storage, timedelta(seconds=20), finished=True)
+
+        result = await sql_storage.get_transaction_list(username="anonymous", now=NOW, cursor=done.id)
+
+        assert ids(result) == [done.id]
+        assert result.meta["total"] == 1
+        assert result.meta["in_progress"] == 1
+        assert newer_done.id not in ids(result)

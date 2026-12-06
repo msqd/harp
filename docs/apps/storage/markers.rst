@@ -155,11 +155,18 @@ Abandoned Marker
 
 .. versionadded:: 0.14
 
-Added by the transaction API, never stored, to a transaction that has no end and started more than 5 minutes ago: the
-process that served it crashed, or storage dropped its end under load. A younger unfinished transaction is in progress:
-``GET /api/transactions`` leaves it out of ``items`` and ``total`` and returns the count of those as ``inProgress``, under the same
-filters, search and period. The filter counts leave them out too. The abandoned transaction is listed with its partial
-data and is not counted in ``inProgress``, so a crashed row never counts as in progress forever.
+Added by the transaction API, never stored, to a transaction that has no end and started at least 5 minutes ago, in
+the list and in the detail. Causes:
+
+- the process that served it crashed;
+- storage dropped its end under load;
+- a long-lived response (server-sent events, long polling) has been open for more than 5 minutes: it is listed
+  ``abandoned`` while still running.
+
+A younger unfinished transaction is in progress: ``GET /api/transactions`` leaves it out of ``items`` and ``total`` and
+returns the count of those as ``inProgress``, under the same filters, search and period, on every page. The filter
+counts leave them out too. The abandoned transaction is listed with its partial data and is not counted in
+``inProgress``, so a crashed row never counts as in progress forever.
 
 No-store Markers
 ----------------

@@ -35,7 +35,7 @@ class IStorage(Protocol):
         """Find transactions, newest first, using optional filters, for example to be displayed in the dashboard.
         ``from_`` (included) and ``to`` (excluded) bound the start time. Transactions in progress at ``now`` (unfinished
         and younger than 5 minutes) are not listed: ``meta["in_progress"]`` counts them under the same filters, search
-        and period. Older unfinished ones are listed, marked ``abandoned``."""
+        and period, whatever the cursor. Older unfinished ones are listed, marked ``abandoned``."""
         ...
 
     async def get_transaction(
@@ -43,8 +43,9 @@ class IStorage(Protocol):
         id: str,
         *,
         username: str,
+        now: datetime | None = None,
     ):
-        """Find a transaction, by id."""
+        """Find a transaction, by id. An unfinished one older than 5 minutes at ``now`` is marked ``abandoned``."""
         ...
 
     async def get_facet_counts(
