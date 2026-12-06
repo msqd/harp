@@ -21,6 +21,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add the skip-request-body-storage marker
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -74,6 +75,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add the skip-response-body-storage marker
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -124,6 +126,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add both markers
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -175,6 +178,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to skip only for /upload endpoint
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -231,6 +235,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add the skip-request-headers-storage marker
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -284,6 +289,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add the skip-request-storage marker
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
@@ -333,6 +339,7 @@ class TestSkipBodyStorageMarkers(BaseRulesFlowTest):
         # Configure rules to add the skip-response-storage marker
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {

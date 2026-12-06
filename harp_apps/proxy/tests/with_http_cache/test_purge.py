@@ -15,6 +15,7 @@ async def _app(*, purge=None, trusted_proxies=()):
     builder = ConfigurationBuilder(
         {
             "applications": ["http_client", "http_cache", "proxy"],
+            "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
             "http_cache": {"purge": purge or {}},
             "proxy": {
                 "trusted_proxies": list(trusted_proxies),

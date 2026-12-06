@@ -28,6 +28,7 @@ Contents
 """
 
 import os
+import sys
 from subprocess import CalledProcessError, check_output
 from typing import TYPE_CHECKING
 
@@ -167,14 +168,19 @@ async def arun(builder: "_ConfigurationBuilder"):
 
 def run(builder: "_ConfigurationBuilder"):
     """
-    Run the default server using provided configuration.
+    Run the default server (hypercorn on uvloop when available) using provided configuration.
 
     :param builder: Config
     :return:
     """
     import asyncio
 
-    return asyncio.run(arun(builder))
+    try:
+        import uvloop
+    except ImportError:  # no uvloop wheels on this platform (Windows)
+        get_logger(__name__).warning(f"uvloop is not available on {sys.platform}, running on the asyncio loop.")
+        return asyncio.run(arun(builder))
+    return asyncio.run(arun(builder), loop_factory=uvloop.new_event_loop)
 
 
 __all__ = [

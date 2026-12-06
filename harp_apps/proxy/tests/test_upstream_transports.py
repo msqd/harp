@@ -1,0 +1,170 @@
+"""
+What the proxy does with a real upstream, on every upstream transport (the default aiohttp one and httpx's fallback).
+
+respx mocks httpx's transport only, so the tests here talk to a raw server on a socket: the transport is the real one.
+"""
+
+import asyncio
+import logging
+
+import httpx
+import pytest
+from hishel import SpecificationPolicy
+
+from harp.http import HttpRequest, HttpResponse, UpstreamDisconnected
+from harp_apps.http_cache.storages import AsyncStorage
+from harp_apps.http_cache.transports import AsyncCacheTransport
+from harp_apps.http_client.tests.raw_server import RawServer
+from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
+from harp_apps.proxy.constants import CHECKING, DOWN, UP
+from harp_apps.proxy.controllers import HttpProxyController
+from harp_apps.proxy.settings.remote import Remote
+from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
+
+CUT_SHORT = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\npartial"
+CHUNKED = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n6\r\nsecond\r\n0\r\n\r\n"
+CACHEABLE = b"HTTP/1.1 200 OK\r\nCache-Control: max-age=300\r\nContent-Length: 5\r\n\r\nfresh"
+
+
+@pytest.fixture(params=TRANSPORT_TYPES)
+async def transport(request):
+    transport = transport_class(request.param)()
+    yield transport
+    await transport.aclose()
+
+
+def controller_for(url, transport, *, timeout=5.0, client=None, **remote_settings) -> HttpProxyController:
+    remote = Remote.from_settings_dict(
+        {
+            "liveness": {"type": "naive"},
+            "endpoints": [{"url": url}],
+            "break_on": ["http_5xx", "network_error"],
+            **remote_settings,
+        }
+    )
+    client = client or httpx.AsyncClient(transport=transport, timeout=timeout)
+    return HttpProxyController(remote, http_client=client, name="api")
+
+
+async def read_all(response: HttpResponse) -> bytes:
+    return b"".join([chunk async for chunk in response.stream])
+
+
+async def test_body_streams_through_intact(transport):
+    async with RawServer(CHUNKED) as server:
+        controller = controller_for(server.url, transport)
+
+        response = await controller(HttpRequest())
+
+        assert response.status == 200
+        assert await read_all(response) == b"firstsecond"
+
+
+async def test_live_success_counts_once_the_body_is_read(transport):
+    async with RawServer() as server:
+        controller = controller_for(server.url, transport)
+        endpoint = controller.remote[server.url]
+
+        response = await controller(HttpRequest())
+        assert endpoint.status == CHECKING
+
+        assert await read_all(response) == b"ok"
+        assert endpoint.status == UP
+
+
+async def test_body_cut_short_is_an_upstream_disconnection_and_one_failure(transport, caplog):
+    async with RawServer(CUT_SHORT, close=True) as server:
+        controller = controller_for(server.url, transport, liveness={"type": "naive", "failure_threshold": 1})
+        endpoint = controller.remote[server.url]
+        endpoint.status = UP
+
+        response = await controller(HttpRequest())
+        with caplog.at_level(logging.DEBUG), pytest.raises(UpstreamDisconnected):
+            await read_all(response)
+
+    assert endpoint.status == DOWN
+    warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].exc_info is None
+
+
+@pytest.mark.parametrize(
+    ["server", "status"],
+    [
+        [{"delay": 1}, 504],
+        [{"reset": True}, 503],
+        [{"replies": (b"",)}, 502],
+    ],
+    ids=["read-timeout", "reset", "closed-without-answer"],
+)
+async def test_network_errors_are_answered_and_break_the_endpoint(transport, server, status):
+    options = dict(server)
+    async with RawServer(*options.pop("replies", ()), **options) as running:
+        controller = controller_for(
+            running.url, transport, timeout=0.2, liveness={"type": "naive", "failure_threshold": 1}
+        )
+        endpoint = controller.remote[running.url]
+        endpoint.status = UP
+
+        response = await controller(HttpRequest())
+        await read_all(response)
+
+    assert response.status == status
+    assert endpoint.status == DOWN
+
+
+async def test_connection_refused_is_answered_and_breaks_the_endpoint(transport):
+    controller = controller_for("http://127.0.0.1:1", transport, liveness={"type": "naive", "failure_threshold": 1})
+    endpoint = controller.remote["http://127.0.0.1:1"]
+    endpoint.status = UP
+
+    response = await controller(HttpRequest())
+    await read_all(response)
+
+    assert (response.status, endpoint.status) == (503, DOWN)
+
+
+async def test_5xx_breaks_the_endpoint_before_the_body_is_read(transport):
+    async with RawServer(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\n\r\ndown") as server:
+        controller = controller_for(server.url, transport, liveness={"type": "naive", "failure_threshold": 1})
+        endpoint = controller.remote[server.url]
+        endpoint.status = UP
+
+        response = await controller(HttpRequest())
+
+        assert endpoint.status == DOWN
+        assert await read_all(response) == b"down"
+
+
+def cached(transport) -> httpx.AsyncClient:
+    cache = AsyncCacheTransport(
+        next_transport=transport, storage=AsyncStorage(MemoryBlobStorage()), policy=SpecificationPolicy()
+    )
+
+    async def endpoint(request: httpx.Request) -> None:
+        request.extensions.setdefault("harp", {"endpoint": "test-endpoint"})
+
+    return httpx.AsyncClient(transport=cache, event_hooks={"request": [endpoint]})
+
+
+async def test_a_cacheable_response_is_served_from_the_cache_without_reaching_the_upstream_again(transport):
+    async with RawServer(CACHEABLE) as server:
+        controller = controller_for(server.url, transport, client=cached(transport))
+
+        bodies = [await read_all(await controller(HttpRequest())) for _ in range(2)]
+
+        assert bodies == [b"fresh", b"fresh"]
+        assert len(server.requests) == 1
+
+
+async def test_concurrent_misses_are_one_upstream_fetch(transport):
+    async with RawServer(CACHEABLE, delay=0.1) as server:
+        controller = controller_for(server.url, transport, client=cached(transport))
+
+        async def fetch():
+            return await read_all(await controller(HttpRequest()))
+
+        bodies = await asyncio.gather(*(fetch() for _ in range(5)))
+
+        assert bodies == [b"fresh"] * 5
+        assert len(server.requests) == 1
