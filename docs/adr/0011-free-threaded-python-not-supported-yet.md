@@ -1,6 +1,6 @@
 # ADR-0011: Free-threaded Python (3.14t) is not supported yet
 
-- **Status**: proposed
+- **Status**: accepted
 - **Date**: 2026-12-06
 - **Decided in**: [#1131](https://github.com/msqd/harp/issues/1131)
 
@@ -51,6 +51,11 @@ The blockers, in order of cost:
    upstream release that declares GIL safety, or a replacement of the routing dependency.
 3. **greenlet**: fixed by bumping to 3.5.6 (SQLAlchemy asyncio needs it). The lock already allows it.
 4. svix-ksuid and python-baseconv are harmless (source builds work, GIL stays off).
+
+Follow-ups: [#1849](https://github.com/msqd/harp/issues/1849) (orjson and pyheck wheels),
+[#1850](https://github.com/msqd/harp/issues/1850) (http-router GIL),
+[#1851](https://github.com/msqd/harp/issues/1851) (greenlet bump),
+[#1852](https://github.com/msqd/harp/issues/1852) (re-survey).
 
 Even with these gone, running on 3.14t is only useful once HARP's own shared state is reviewed for
 thread safety; today the proxy relies on a single event loop and does not need it.
