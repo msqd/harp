@@ -1,0 +1,1 @@
+Storage shedding: drop the unreachable ``headers`` shed kind (``shed-headers`` marker, ``harp_dropped_total{kind="headers"}``), and report the last batch of dropped items when the worker goes idle or stops.

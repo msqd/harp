@@ -1,6 +1,5 @@
 from datetime import UTC
 from functools import partial
-from time import monotonic
 
 from prometheus_client import Counter
 from sqlalchemy import insert, update
@@ -30,7 +29,6 @@ from harp_apps.storage.constants import (
     SKIP_RESPONSE_HEADERS_STORAGE,
     SKIP_RESPONSE_STORAGE,
     SHED_BODIES,
-    SHED_HEADERS,
     SHED_MESSAGES,
     SKIP_STORAGE,
     TRUNCATED_REQUEST_BODY,
@@ -47,7 +45,7 @@ DROPPED_COUNTER = Counter(
     ["kind"],
 )
 
-DROPPED_KINDS = ("transactions", "messages", "headers", "bodies")
+DROPPED_KINDS = ("transactions", "messages", "bodies")
 
 #: Backlog size (queued jobs) at which each pressure level starts. A request is about 8 jobs.
 PRESSURE_LEVELS = {level: 10**level for level in range(1, 5)}
@@ -79,15 +77,26 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
     #: Minimum delay (seconds) between two shedding warnings.
     shed_warning_interval = 10.0
 
+    #: Seconds without a job after which the drops not warned about yet are reported.
+    idle_interval = shed_warning_interval
+
     def _shed(self, kind: str):
         """Counts a dropped item and, at most once per interval, logs what was dropped since the last warning."""
         DROPPED_COUNTER.labels(kind).inc()
         self._dropped_since_warning[kind] += 1
 
-        now = monotonic()
+        now = self.clock()
         if self._last_shed_warning_at is not None and now - self._last_shed_warning_at < self.shed_warning_interval:
             return
 
+        self._warn_shed(now)
+
+    def on_idle(self):
+        """Reports the drops no warning covered yet: the last batch, which no later drop will trigger."""
+        if any(self._dropped_since_warning.values()):
+            self._warn_shed(self.clock())
+
+    def _warn_shed(self, now: float):
         counts = " ".join(f"{k}={v}" for k, v in self._dropped_since_warning.items())
         logger.warning(f"Storage under pressure (backlog ~{self._backlog}), dropped since last warning: {counts}")
         self._dropped_since_warning = dict.fromkeys(DROPPED_KINDS, 0)
@@ -204,13 +213,10 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         ) or self._is_no_store(event)
 
         # Eventually store the headers blob (later)
-        if not skip_headers and self.pressure <= 2:
+        if not skip_headers:
             headers_blob = await Blob.afrom_data(serializer.headers, content_type="http/headers")
             await self.push(partial(self.blob_storage.put, headers_blob), ignore_errors=True)
             message_data["headers"] = headers_blob.id
-        elif not skip_headers:
-            event.transaction.markers.add(SHED_HEADERS)
-            self._shed("headers")
         else:
             logger.debug(
                 f"Skipping storing {event.message.kind.capitalize()} headers",

@@ -20,13 +20,13 @@ Prefix          Cause                                           Markers
                                                                 ``skip-response-body-storage``,
                                                                 ``skip-request-headers-storage``,
                                                                 ``skip-response-headers-storage``
-``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-headers``, ``shed-bodies``
+``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-bodies``
 ``truncated-``  A recording cap cut the data                    ``truncated-request-body``, ``truncated-response-body``
 ``client-``     The client went away                            ``client-disconnected``
 ``no-store-``   A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
 ==============  ==============================================  ==========================================================
 
-The storage worker sets the ``shed-`` markers when it drops the messages, headers or bodies of a transaction because
+The storage worker sets the ``shed-`` markers when it drops the messages or bodies of a transaction because
 of its :attr:`pressure <harp_apps.storage.worker.StorageAsyncWorkerQueue.pressure>`. They tell an empty payload caused
 by load shedding apart from one caused by a rule.
 

@@ -16,6 +16,9 @@ ASYNC_WORKER_QUEUE_BACKLOG_GAUGE = Gauge(
 
 
 class AsyncWorkerQueue:
+    #: Seconds without any job after which :meth:`on_idle` is called, or ``None`` to never tick.
+    idle_interval: float | None = None
+
     def __init__(self):
         #: Monotonic clock, in seconds. The event loop clock unless a test injects its own.
         self.clock = asyncio.get_running_loop().time
@@ -27,7 +30,10 @@ class AsyncWorkerQueue:
     async def __call__(self):
         while True:
             try:
-                item, ignore_errors = await self._queue.get()
+                item, ignore_errors = await asyncio.wait_for(self._queue.get(), self.idle_interval)
+            except TimeoutError:
+                self.on_idle()
+                continue
             except RuntimeError:
                 # queue is closed
                 break
@@ -40,6 +46,9 @@ class AsyncWorkerQueue:
                 self._queue.task_done()
                 # Measure after each job: the backlog drains without any push.
                 self.cleanup()
+
+    def on_idle(self):
+        """Called each time the consumer has waited :attr:`idle_interval` seconds without a job."""
 
     def cleanup(self):
         """Measures the backlog, and reports it in the ``harp_async_worker_queue_backlog`` gauge."""
@@ -63,6 +72,7 @@ class AsyncWorkerQueue:
     async def close(self):
         self._running = False
         await self.wait_until_empty()
+        self.on_idle()
 
 
 def is_event_loop_running() -> bool:
