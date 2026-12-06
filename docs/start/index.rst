@@ -14,7 +14,7 @@ System Requirements
 
 HARP has minimal system requirements:
 
-- **Python**: 3.13 or 3.14 (automatically managed by UV)
+- **Python**: 3.13 or 3.14 (automatically managed by UV). Free-threaded builds (3.14t) are not supported, see `ADR-0015 <https://github.com/msqd/harp/blob/main/docs/adr/0015-free-threaded-python-not-supported-yet.md>`_
 - **Ports**: 4080 for the dashboard by default; proxy endpoints listen on the ports you configure (no endpoint exists by default)
 - **Memory**: ~50MB base, scales with traffic and cache size. If recording falls behind the database, queued request and response bodies add up to about 1,250 × (request body + response body), 2.5 GiB at the 1 MiB body cap (see :ref:`storage-memory-sizing`)
 - **Storage**: Depends on database backend (SQLite in-memory by default)
