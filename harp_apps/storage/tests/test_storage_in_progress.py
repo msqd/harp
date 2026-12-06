@@ -16,8 +16,11 @@ def ids(result):
 class TestInProgressTransactions(StorageTestFixtureMixin):
     async def started(self, sql_storage: SqlStorage, age: timedelta, *, finished: bool = False, **kwargs):
         started_at = NOW - age
+        # explicit ids following the start time (then creation order): generated ones may order randomly within a ms
+        self.created = getattr(self, "created", 0) + 1
         return await self.create_transaction(
             sql_storage,
+            id=f"{started_at:%Y%m%d%H%M%S}-{self.created:03d}",
             started_at=started_at,
             finished_at=started_at + timedelta(seconds=1) if finished else None,
             **kwargs,
