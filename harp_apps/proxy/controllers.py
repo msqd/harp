@@ -579,10 +579,15 @@ class HttpProxyController(AbstractHttpProxyController):
         return context
 
 
+#: Media types of responses meant to be read as they come: graded on their time to first byte.
+STREAMING_MEDIA_TYPES = frozenset({"text/event-stream", "application/x-ndjson", "application/stream+json"})
+
+
 def _is_streamed(headers) -> bool:
-    """Whether the upstream's response is a stream, graded on its time to first byte: an event stream, or a body of no
-    declared length."""
-    return "content-length" not in headers or headers.get("content-type", "").lower().startswith("text/event-stream")
+    """Whether the upstream's response is a stream, graded on its time to first byte: its media type (parameters and
+    case ignored) is a streaming one. A body of no declared length is not enough."""
+    media_type = headers.get("content-type", "").partition(";")[0].strip().lower()
+    return media_type in STREAMING_MEDIA_TYPES
 
 
 def _declared_length(request: HttpRequest) -> int:

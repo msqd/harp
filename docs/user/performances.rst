@@ -15,10 +15,12 @@ This score is then converted into a letter rating for display.
 .. versionchanged:: 0.14
 
     A streamed response is graded on its time to first byte (TTFB), not on its last byte: a healthy streaming
-    endpoint is not slow for streaming. A response is streamed when it declares no ``Content-Length``, or when its
-    ``Content-Type`` is ``text/event-stream``. Any other response is graded on TTLB, as before. A response with no body
-    bytes has its first byte at its end. Every transaction records both times (``ttfb`` and ``elapsed``, in
-    milliseconds); transactions stored before 0.14 have no ``ttfb``, and their TPDEX is not recomputed.
+    endpoint is not slow for streaming. A response is streamed when its ``Content-Type`` is ``text/event-stream``,
+    ``application/x-ndjson`` or ``application/stream+json`` (parameters and case are ignored); a missing
+    ``Content-Length`` alone does not make it so. Any other response is graded on TTLB, as before. A response with no
+    body bytes has its first byte at its end. Every transaction records both times (``ttfb`` and ``elapsed``, in
+    milliseconds); transactions stored before 0.14 have no ``ttfb``, and their TPDEX is not recomputed. Event streams
+    were graded on their last byte until then: expect their TPDEX, and any dashboard or alert built on it, to improve.
 
 .. figure:: images/tpdex.png
    :align: center

@@ -187,13 +187,22 @@ async def test_concurrent_misses_are_one_upstream_fetch(transport):
 
 
 # A head and a first chunk, then (after the server's pause) the rest of the body.
-STREAMED_SLOWLY = (
-    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n",
-    b"6\r\nsecond\r\n0\r\n\r\n",
-)
 SSE_SLOWLY = (
-    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 12\r\n\r\ndata: one\n\n",
+    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 13\r\n\r\ndata: one\n\n",
     b"x\n",
+)
+SSE_WITHOUT_LENGTH_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\nb\r\ndata: one\n\n\r\n",
+    b"2\r\nx\n\r\n0\r\n\r\n",
+)
+NDJSON_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: Application/X-NDJSON; charset=utf-8\r\nTransfer-Encoding: chunked\r\n\r\n"
+    b"3\r\n{}\n\r\n",
+    b"3\r\n{}\n\r\n0\r\n\r\n",
+)
+JSON_WITHOUT_LENGTH_SLOWLY = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n1\r\n[\r\n",
+    b"1\r\n]\r\n0\r\n\r\n",
 )
 LENGTH_KNOWN_SLOWLY = (
     b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\nfirst",
@@ -210,20 +219,29 @@ async def serve_and_end(transport, *replies):
     return transaction
 
 
-async def test_streamed_response_is_graded_on_time_to_first_byte(transport):
-    transaction = await serve_and_end(transport, STREAMED_SLOWLY)
-
-    assert transaction.elapsed >= 500
-    assert transaction.ttfb < 250
-    assert transaction.tpdex == tpdex(transaction.ttfb)
-
-
 async def test_event_stream_is_graded_on_time_to_first_byte_even_with_a_length(transport):
     transaction = await serve_and_end(transport, SSE_SLOWLY)
 
     assert transaction.elapsed >= 500
     assert transaction.ttfb < 250
     assert transaction.tpdex == tpdex(transaction.ttfb)
+
+
+@pytest.mark.parametrize("reply", [SSE_WITHOUT_LENGTH_SLOWLY, NDJSON_SLOWLY], ids=["event-stream", "ndjson"])
+async def test_streaming_content_type_without_a_length_is_graded_on_time_to_first_byte(transport, reply):
+    transaction = await serve_and_end(transport, reply)
+
+    assert transaction.elapsed >= 500
+    assert transaction.ttfb < 250
+    assert transaction.tpdex == tpdex(transaction.ttfb)
+
+
+async def test_chunked_json_without_a_length_is_graded_on_time_to_last_byte(transport):
+    transaction = await serve_and_end(transport, JSON_WITHOUT_LENGTH_SLOWLY)
+
+    assert transaction.ttfb < 250
+    assert transaction.elapsed >= 500
+    assert transaction.tpdex == tpdex(transaction.elapsed)
 
 
 async def test_response_with_a_length_is_graded_on_time_to_last_byte(transport):
