@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from harp.http import HttpRequest, HttpResponse
+from harp.http import HttpRequest, HttpResponse, UpstreamDisconnected
 from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.settings.remote import Remote
@@ -336,7 +336,7 @@ async def test_body_failing_after_the_headers_counts_as_a_failure_only():
 
     for _ in range(3):
         response = await controller(HttpRequest())
-        with pytest.raises(httpx.ReadTimeout):
+        with pytest.raises(UpstreamDisconnected):
             await read_all(response)
 
     assert remote[BASE_URL].status == DOWN

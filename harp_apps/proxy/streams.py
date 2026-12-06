@@ -4,7 +4,7 @@ from typing import AsyncIterator, Awaitable, Callable, Optional
 
 from httpx import AsyncByteStream, Response
 
-from harp.http import RejectedRequest
+from harp.http import RejectedRequest, UpstreamDisconnected
 from harp.http.decompression import BoundedDecoder
 
 REQUEST_TIMEOUT_STATUS_CODE = 408
@@ -170,7 +170,7 @@ class RecordingStream(AsyncByteStream):
             self._exhausted = True
         except Exception as exc:
             await self._end(exc)
-            raise
+            raise UpstreamDisconnected(str(exc)) from exc
         finally:
             await self._end(None)
 

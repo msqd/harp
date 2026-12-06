@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
 from multidict import CIMultiDictProxy
 
+from harp.http.errors import UpstreamDisconnected
 from harp.utils.bytes import ensure_bytes, header_bytes
 
 if TYPE_CHECKING:
@@ -48,6 +49,11 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
                         await self.asgi_send({"type": "http.response.body", "body": chunk, "more_body": True})
             await self.asgi_send({"type": "http.response.body", "body": b""})
         except _ClientGone:
+            pass
+        except UpstreamDisconnected:
+            # The response is already started and its body cut short: ending the call without the final message makes
+            # the server close the connection, so the client sees a truncated body. Raising would only make the server
+            # log a traceback for a failure that is already recorded.
             pass
         finally:
             if client_gone is not None:

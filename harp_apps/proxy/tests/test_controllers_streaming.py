@@ -8,7 +8,7 @@ import httpx
 import pytest
 import respx
 
-from harp.http import HttpRequest, HttpResponse
+from harp.http import HttpRequest, HttpResponse, UpstreamDisconnected
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.events import (
     EVENT_FILTER_PROXY_RESPONSE,
@@ -154,7 +154,7 @@ async def test_upstream_failing_mid_body_is_recorded_as_the_response_the_client_
     controller = create_controller(dispatcher)
 
     response = await controller(HttpRequest())
-    with caplog.at_level(logging.DEBUG), pytest.raises(httpx.ReadError):
+    with caplog.at_level(logging.DEBUG), pytest.raises(UpstreamDisconnected):
         await read_all(response)
 
     (_, ended) = dispatcher.events[-1]

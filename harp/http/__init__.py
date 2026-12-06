@@ -1,4 +1,4 @@
-from .errors import ClientDisconnected, HttpError, RejectedRequest
+from .errors import ClientDisconnected, HttpError, RejectedRequest, UpstreamDisconnected
 from .requests import HttpRequest
 from .responses import AlreadyHandledHttpResponse, HttpResponse, JsonHttpResponse
 from .serializers import HttpRequestSerializer, get_serializer_for
@@ -19,5 +19,6 @@ __all__ = [
     "HttpResponseBridge",
     "JsonHttpResponse",
     "RejectedRequest",
+    "UpstreamDisconnected",
     "get_serializer_for",
 ]
