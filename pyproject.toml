@@ -50,8 +50,7 @@ dependencies = [
     "packaging>=23.2",
     # Imported directly (harp_apps.metrics, harp.commandline.server).
     "prometheus-client>=0.20,<1",
-    # Capped below 2.13, the last series validated: 2.14.1 breaks model_dump in our serializers (PydanticSerializationError, "index_key").
-    "pydantic>=2.12,<2.13",
+    "pydantic>=2.12,<3",
     "pyheck>=0.1,<0.2",
     "pyyaml>=6.0,<7",
     "redis>=5.2,<8.1",
