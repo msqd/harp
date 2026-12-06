@@ -708,6 +708,8 @@ async def test_a_slow_backlog_does_not_queue_a_second_persist_job_nor_merge_a_ba
     now = [1000.0]
     worker.clock = lambda: now[0]
     scripted(sql_storage, ["down", "lost", "down"])
+    # Only the explicit calls below persist: a hook-queued job would race them for the scripted outcomes.
+    worker.after_job = worker.on_idle = lambda: None
     release = asyncio.Event()
 
     async def stalled():
@@ -723,6 +725,7 @@ async def test_a_slow_backlog_does_not_queue_a_second_persist_job_nor_merge_a_ba
         with freezegun.freeze_time("2026-12-01 10:20:00"):
             worker._shed("bodies")
         worker._schedule_persist()
+        assert worker._queue.qsize() == 1  # a single persist job is waiting behind the stalled one
         release.set()
         await worker.wait_until_empty()
         with freezegun.freeze_time("2026-12-01 10:30:00"):
@@ -731,6 +734,7 @@ async def test_a_slow_backlog_does_not_queue_a_second_persist_job_nor_merge_a_ba
         await worker.flush_dropped()
         await worker.flush_dropped()
     finally:
+        release.set()
         await worker.close()
 
     result = await sql_storage.dropped_by_time_bucket(
@@ -781,3 +785,40 @@ async def test_failed_batches_not_tried_yet_stay_apart_under_their_stamps(sql_st
         time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
     )
     assert sum(sum(counts.values()) for counts in result.values()) == 3
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_shutdown_waits_for_the_persist_job_the_last_job_queued(sql_storage):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    worker.clock = lambda: 1000.0
+    worker._last_persist_at = 0.0  # the interval has elapsed
+    real = sql_storage.record_dropped
+    outcomes = ["slow failure"]
+
+    async def record_dropped(batches):
+        if outcomes:
+            outcomes.pop()
+            await asyncio.sleep(0.2)
+            raise ConnectionError("db down")
+        await real(batches)
+
+    sql_storage.record_dropped = record_dropped
+
+    async def last_job():
+        await asyncio.sleep(0.01)
+
+    await worker.push(last_job)  # its after_job queues the persist job, as the join returns
+    with freezegun.freeze_time("2026-12-01 10:10:00"):
+        worker._shed("bodies")
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else AsyncMock()
+
+    await on_shutdown(MagicMock(provider=provider))
+    await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    )
+    assert sum(sum(counts.values()) for counts in result.values()) == 1

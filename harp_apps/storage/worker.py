@@ -143,6 +143,16 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self._persist_queued = True
         self._queue.put_nowait((persist, True))
 
+    async def wait_until_persisted(self):
+        """Waits until the queue is drained and no persist job is pending.
+
+        A job's last hook may queue a persist job as the queue joins: the join then returns with that job still to run.
+        """
+        while True:
+            await self.wait_until_empty()
+            if not self._persist_queued:
+                return
+
     async def flush_dropped(self):
         """Persists the drops not persisted yet, whatever the interval: for shutdown."""
         if self._unpersisted or self._failed:
