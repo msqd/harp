@@ -367,9 +367,7 @@ async def test_flushed_warning_carries_no_backlog_figure(worker, backlog, caplog
             await start(worker, new_transaction())
         worker.on_idle()
 
-    flushed = [
-        r.getMessage() for r in caplog.records if r.getMessage().startswith("Storage dropped since last warning")
-    ]
+    flushed = [r.getMessage() for r in caplog.records if "Storage dropped since last warning" in r.getMessage()]
     assert len(flushed) == 1
     assert "transactions=1" in flushed[0]
     assert "backlog" not in flushed[0]
