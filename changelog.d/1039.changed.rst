@@ -1,0 +1,1 @@
+The ``GET /api/transactions/filters`` counts now follow the ``search``, ``from`` and ``to`` of the list, and cover endpoint, method, status and flag.
