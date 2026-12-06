@@ -1,5 +1,5 @@
 """Building the upstream request never touches the inbound one: listeners running after the adapter (response filters,
-rules, the response dump) must see what the client sent, not what HARP sent upstream."""
+rules) must see what the client sent, not what HARP sent upstream."""
 
 import pytest
 from httpx import AsyncClient
