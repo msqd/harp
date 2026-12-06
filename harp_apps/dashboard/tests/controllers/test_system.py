@@ -47,6 +47,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -63,6 +64,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": {"url": "redis://redis.example.com:1234/42"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -78,6 +80,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -93,6 +96,7 @@ class TestSystemController(
                 "url": RE(r".*://test:\*\*\*@.*"),
                 "blobs": ANY,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -162,7 +166,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings({})
@@ -175,7 +179,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -193,7 +197,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -214,7 +218,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_database_urls("postgresql")
@@ -231,6 +235,7 @@ class TestSystemControllerThroughASGI(
                 "enabled": True,
                 "migrate": True,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
                 "url": RE(escape("postgresql+asyncpg://test:***@") + r".*"),
             },
         }
@@ -241,6 +246,7 @@ class TestSystemControllerThroughASGI(
             "storage": {
                 "blobs": {"type": "redis"},
                 "redis": {"url": "redis://user:password@localhost:6379/0"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
     )
@@ -254,7 +260,7 @@ class TestSystemControllerThroughASGI(
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
             b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":{"url":"redis://us'
-            b'er:***@localhost:6379/0"}}}'
+            b'er:***@localhost:6379/0"},"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
