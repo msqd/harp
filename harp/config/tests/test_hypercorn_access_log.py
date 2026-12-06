@@ -81,3 +81,28 @@ async def test_a_response_without_transaction_has_no_transaction_field(caplog):
     record = await access_log(caplog, status=400)
 
     assert not hasattr(record, "transaction")
+
+
+async def test_the_line_carries_the_client_address_without_its_port(caplog):
+    record = await access_log(caplog)
+
+    assert record.client == "127.0.0.1"
+
+
+async def test_the_user_agent_is_logged(caplog):
+    record = await access_log(caplog, request_headers=[("user-agent", "curl/8.5.0")])
+
+    assert record.user_agent == "curl/8.5.0"
+
+
+async def test_a_long_user_agent_is_truncated_and_control_characters_are_replaced(caplog):
+    record = await access_log(caplog, request_headers=[("user-agent", "a\r\nb" + "x" * 300)])
+
+    assert record.user_agent == "a??b" + "x" * 252
+    assert len(record.user_agent) == 256
+
+
+async def test_the_referer_never_reaches_the_line(caplog):
+    record = await access_log(caplog, request_headers=[("referer", "http://a/?token=hunter2"), ("user-agent", "curl")])
+
+    assert "hunter2" not in str(record.__dict__)

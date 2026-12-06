@@ -22,6 +22,17 @@ def _usable_client_request_id(value: str | None) -> str | None:
     return None
 
 
+#: Longest ``user-agent`` logged, the rest is cut.
+MAX_USER_AGENT_LENGTH = 256
+
+
+def _loggable_user_agent(value: str | None) -> str | None:
+    """The client's ``user-agent`` cut to 256 characters, anything not printable replaced by ``?``."""
+    if not value:
+        return None
+    return "".join(char if " " <= char <= "~" or char > "\x9f" else "?" for char in value[:MAX_USER_AGENT_LENGTH])
+
+
 class StructuredAccessLog(logging.Logger):
     """
     Stands for hypercorn's access logger: hypercorn hands it a format and the atoms of the request, this one logs the
@@ -40,6 +51,10 @@ class StructuredAccessLog(logging.Logger):
             "status": int(atoms["s"]) if atoms["s"].isdigit() else None,
             "duration_ms": round(int(atoms["D"]) / 1000, 2),
         }
+        if client := atoms.get("h"):
+            fields["client"] = client.rpartition(":")[0] or client
+        if user_agent := _loggable_user_agent(atoms.get("{user-agent}i")):
+            fields["user_agent"] = user_agent
         if transaction := atoms.get("{x-request-id}o"):
             fields["transaction"] = transaction
         if client_request_id := _usable_client_request_id(atoms.get("{x-request-id}i")):

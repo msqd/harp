@@ -19,7 +19,7 @@ from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_cl
 from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp.utils.tpdex import tpdex
 from harp_apps.proxy.controllers import HttpProxyController
-from harp_apps.proxy.events import EVENT_TRANSACTION_ENDED, EVENT_TRANSACTION_MESSAGE
+from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST, EVENT_TRANSACTION_ENDED, EVENT_TRANSACTION_MESSAGE
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
 
@@ -330,3 +330,25 @@ async def test_the_recorded_response_does_not_hold_the_request_id(transport):
 
         assert "x-request-id" in response.headers
         assert "x-request-id" not in recorded.recorded[0].headers
+
+
+class AnsweringRule:
+    """A filter answering the request itself, as a rule does."""
+
+    def __init__(self):
+        self.ended = EndedTransactions()
+
+    async def adispatch(self, event_id, event=None):
+        if event_id == EVENT_FILTER_PROXY_REQUEST:
+            event.set_response(HttpResponse("answered by a rule", status=418))
+        return await self.ended.adispatch(event_id, event)
+
+
+async def test_a_response_answered_by_a_rule_carries_the_transaction_id(transport):
+    rule = AnsweringRule()
+    controller = controller_for("http://127.0.0.1:1", transport, dispatcher=rule)
+
+    response = await controller(HttpRequest())
+    await read_all(response)
+
+    assert (response.status, response.headers["x-request-id"]) == (418, rule.ended.ended[0].id)

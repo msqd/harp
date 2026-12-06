@@ -90,8 +90,13 @@ Every response HARP answers for an endpoint carries an ``x-request-id`` header s
 produced it (the upstream, the cache, a rule, an error). ``GET /api/transactions/<that id>`` finds the stored
 transaction. An ``x-request-id`` sent by the client or set by the upstream never stands in for it: it is replaced.
 
+Responses refused before a transaction exists (a ``413`` on a declared body length, the server's own ``400`` and
+``431``) carry no ``x-request-id``.
+
 The access log (``hypercorn.access``) has one record per request, with the fields ``method``, ``path`` (without the
-query string), ``status``, ``duration_ms`` and ``transaction`` (the response's ``x-request-id``). The ``x-request-id``
+query string), ``status``, ``duration_ms``, ``client`` (the address, without the port), ``user_agent`` (cut to 256
+characters, non-printable characters replaced by ``?``) and ``transaction`` (the response's ``x-request-id``). The
+``Referer`` is not logged. The ``x-request-id``
 the client sent is logged as ``client_request_id`` when it is 1 to 128 printable ASCII characters; any other value is
 ignored, to keep forged lines and oversized values out of the logs.
 
