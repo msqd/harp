@@ -16,6 +16,7 @@ from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import TimeBucket
+from harp_apps.storage.utils.sql import valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
     FLAGS_BY_TYPE,
@@ -41,7 +42,7 @@ from harp_apps.storage.models import (
     UsersRepository,
 )
 from harp_apps.storage.settings import StorageSettings
-from harp_apps.storage.types import IBlobStorage, IStorage, TransactionsGroupedByTimeBucket
+from harp_apps.storage.types import IBlobStorage, InvalidCursor, IStorage, TransactionsGroupedByTimeBucket
 from harp_apps.storage.utils.dates import TruncDatetime
 
 logger = get_logger(__name__)
@@ -77,7 +78,7 @@ def _filter_query(query, name, values):
             getattr(
                 SqlTransaction,
                 _FILTER_COLUMN_NAMES.get(name, name),
-            ).in_(values)
+            ).in_(valid_identifiers(values))
         )
     return query
 
@@ -135,7 +136,7 @@ def _text_clause(search_text: str):
     however many messages match, and the count and the page apply to transactions. NUL bytes are dropped: PostgreSQL
     refuses them in text.
     """
-    search_text = search_text.replace("\x00", "")
+    search_text = without_nul(search_text)
     message_matches = (
         select(SqlMessage.id)
         .where(
@@ -403,6 +404,8 @@ class SqlStorage(IStorage):
 
         # apply cursor (before count)
         if page and cursor:
+            if not valid_identifiers([cursor]):
+                raise InvalidCursor("Invalid 'cursor'")
             query = query.filter(SqlTransaction.id <= cursor)
 
         async with self.begin() as session:
@@ -473,7 +476,7 @@ class SqlStorage(IStorage):
         )
 
         if endpoint:
-            query = query.where(SqlTransaction.endpoint == endpoint)
+            query = query.where(SqlTransaction.endpoint.in_(valid_identifiers([endpoint])))
 
         if start_datetime:
             query = query.where(c_started_at >= start_datetime.astimezone(UTC))

@@ -262,7 +262,7 @@ class TestTransactionsListFiltersThroughASGI(
         await self.create_transaction(controller.storage, endpoint="ab")
         await self.create_transaction(controller.storage, endpoint="other")
 
-        assert await self.endpoints_of(client, "?endpoint=a%00b") == ["ab"]
+        assert await self.endpoints_of(client, "?endpoint=a%00b") == []
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_empty_endpoint_lists_everything(self, controller, client):
@@ -332,6 +332,45 @@ class TestTransactionsListFiltersThroughASGI(
         await self.create_transaction(controller.storage, endpoint="other")
 
         assert await self.endpoints_of(client, "?search=a%00b") == ["ab"]
+
+
+class TestTransactionsNulBytesThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """An identifier holding a NUL byte matches nothing (never the record without it); no 500 on any backend."""
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_cursor_with_nul_byte_answers_400(self, controller, client):
+        await self.create_transaction(controller.storage, id="ab", endpoint="ab")
+
+        response = await client.http_get("/api/transactions/?page=2&cursor=a%00b")
+
+        assert response["status"] == 400
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_get_with_nul_byte_in_id_is_not_found(self, controller, client):
+        await self.create_transaction(controller.storage, id="ab", endpoint="ab")
+
+        assert (await client.http_get("/api/transactions/a%00b"))["status"] == 404
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @pytest.mark.parametrize("method", ["PUT", "DELETE"])
+    async def test_flag_with_nul_byte_in_id_is_not_found_and_flags_nothing(self, controller, client, method):
+        await self.create_transaction(controller.storage, id="ab", endpoint="ab")
+
+        response = await client.http_request(method, "/api/transactions/a%00b/flags/favorite")
+        flagged = await client.http_get("/api/transactions/?flag=favorite")
+
+        assert response["status"] == 404
+        assert orjson.loads(flagged["body"])["items"] == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_page_not_a_number_answers_400(self, controller, client):
+        response = await client.http_get("/api/transactions/?page=abc")
+
+        assert response["status"] == 400
 
 
 class TestTransactionsJsonThroughASGI(
