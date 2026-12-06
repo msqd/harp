@@ -36,6 +36,7 @@ whole transactions are not stored. A level engages only once the backlog has sta
   after every job, so a busy proxy reports it too), when the worker has been idle for 10 seconds, or when the
   application shuts down.
 * ``harp_dropped_total{kind="transactions|messages|bodies"}`` counts the same items.
+* ``harp_storage_unsampled_total`` counts the transactions left out of storage by ``storage.sampling``.
 * ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
 * The drop counts are also kept in the storage, as the ``storage.dropped.transactions``, ``storage.dropped.messages``
   and ``storage.dropped.bodies`` values of the ``metric_values`` table, so they survive a restart. They are written at

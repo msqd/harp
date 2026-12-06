@@ -6,6 +6,8 @@ from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpRequest
 from harp.views import json
 from harp_apps.storage.constants import TimeBucket
+from harp_apps.storage.settings import StorageSettings
+from harp_apps.storage.settings.sampling import SamplingSettings
 from harp_apps.storage.types import IStorage
 
 from ..utils.dates import generate_continuous_time_range, get_start_datetime_from_range
@@ -51,8 +53,9 @@ def _format_aggregate(items, count, key, *, default=None):
 
 @RouterPrefix("/api/overview")
 class OverviewController(RoutingController):
-    def __init__(self, *, storage: IStorage, handle_errors=True, router=None):
+    def __init__(self, *, storage: IStorage, settings: StorageSettings = None, handle_errors=True, router=None):
         self.storage = storage
+        self.sampling = settings.sampling if settings else SamplingSettings()
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/summary")
@@ -135,6 +138,7 @@ class OverviewController(RoutingController):
             "meanDuration": mean_duration,
             "meanTpdex": mean_tpdex,
             "timeRange": range,
+            "sampling": {"rate": self.sampling.rate_for(endpoint)},
         }
 
         return json(result)
