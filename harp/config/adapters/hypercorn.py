@@ -11,6 +11,56 @@ from harp.config.builders.system import System
 
 logger = get_logger(__name__)
 
+#: Longest ``x-request-id`` a client may send for it to be logged.
+MAX_CLIENT_REQUEST_ID_LENGTH = 128
+
+
+def _usable_client_request_id(value: str | None) -> str | None:
+    """The client's ``x-request-id`` when it is safe to log: 1 to 128 printable ASCII characters, else nothing."""
+    if value and len(value) <= MAX_CLIENT_REQUEST_ID_LENGTH and all(" " <= char <= "~" for char in value):
+        return value
+    return None
+
+
+#: Longest ``user-agent`` logged, the rest is cut.
+MAX_USER_AGENT_LENGTH = 256
+
+
+def _loggable_user_agent(value: str | None) -> str | None:
+    """The client's ``user-agent`` cut to 256 characters, anything not printable replaced by ``?``."""
+    if not value:
+        return None
+    return "".join(char if " " <= char <= "~" or char > "\x9f" else "?" for char in value[:MAX_USER_AGENT_LENGTH])
+
+
+class StructuredAccessLog(logging.Logger):
+    """
+    Stands for hypercorn's access logger: hypercorn hands it a format and the atoms of the request, this one logs the
+    atoms as fields instead (``transaction`` is the ``x-request-id`` of the response, HARP's transaction id).
+    """
+
+    def __init__(self, target: logging.Logger):
+        super().__init__(target.name)
+        self._target = target
+
+    def info(self, msg, *args, **kwargs):
+        (atoms,) = args
+        fields = {
+            "method": atoms["m"],
+            "path": atoms["U"],
+            "status": int(atoms["s"]) if atoms["s"].isdigit() else None,
+            "duration_ms": round(int(atoms["D"]) / 1000, 2),
+        }
+        if client := atoms.get("h"):
+            fields["client"] = client.rpartition(":")[0] or client
+        if user_agent := _loggable_user_agent(atoms.get("{user-agent}i")):
+            fields["user_agent"] = user_agent
+        if transaction := atoms.get("{x-request-id}o"):
+            fields["transaction"] = transaction
+        if client_request_id := _usable_client_request_id(atoms.get("{x-request-id}i")):
+            fields["client_request_id"] = client_request_id
+        self._target.info("access", extra=fields)
+
 
 class HypercornAdapter:
     def __init__(self, system: System):
@@ -26,7 +76,7 @@ class HypercornAdapter:
 
         config = Config()
         config.bind = [*map(str, binds)]
-        config.accesslog = logging.getLogger("hypercorn.access")
+        config.accesslog = StructuredAccessLog(logging.getLogger("hypercorn.access"))
         config.errorlog = logging.getLogger("hypercorn.error")
         return config
 

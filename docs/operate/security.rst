@@ -132,10 +132,12 @@ Logs
 HARP's own logs avoid secrets: the generated dashboard password is shown once, and :doc:`Sentry
 </apps/contrib/sentry/index>` events never include the command line or local variables. Still:
 
-- **The server access log** (logger ``hypercorn.access``, ``INFO`` by default, set by ``LOGGING_HTTP``) writes the
-  request line with its full target, query string included, plus the ``Referer`` and ``User-Agent`` headers, for every
-  request on every port. Redaction does not cover it. Raise ``LOGGING_HTTP`` to ``WARNING`` to silence it, or keep the
-  log where you keep secrets. See :doc:`logging`.
+- **The server access log** (logger ``hypercorn.access``, ``INFO`` by default, set by ``LOGGING_HTTP``) writes, for
+  every request on every port, the method, the path (not the query string), the status, the duration, the client
+  address, the ``User-Agent`` (cut to 256 characters), the transaction id and a well-formed ``x-request-id`` sent by
+  the client. The query string and the ``Referer`` are not logged. The transaction id is the key of
+  ``GET /api/transactions/<id>``, which only the dashboard authentication protects: keep the log where you keep
+  recorded traffic. Raise ``LOGGING_HTTP`` to ``WARNING`` to silence it. See :doc:`logging`.
 - At ``DEBUG`` level HARP logs more, request URLs included: do not run production at ``DEBUG``.
 - ``LOGGING_SQL`` logs the SQL statements, which can carry recorded data.
 

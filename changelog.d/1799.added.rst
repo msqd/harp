@@ -1,0 +1,1 @@
+Responses of proxied endpoints carry ``x-request-id`` set to the transaction id, and the access log has one structured record per request with ``transaction``, ``duration_ms`` and the client's own ``x-request-id`` as ``client_request_id`` (ignored when over 128 characters or not printable).
