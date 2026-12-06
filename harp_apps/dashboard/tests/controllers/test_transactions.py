@@ -14,8 +14,9 @@ from harp_apps.dashboard.controllers.transactions import TransactionsController
 from harp_apps.dashboard.filters.base import MAX_FACET_VALUES
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
-METHODS = [{"name": name, "count": None} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
-STATUSES = [{"name": name, "count": None} for name in ("2xx", "3xx", "4xx", "5xx", "ERR")]
+METHODS = [{"name": name, "count": 0} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
+STATUSES = [{"name": name, "count": 0} for name in ("2xx", "3xx", "4xx", "5xx", "ERR")]
+EMPTY_FLAGS = [{"name": "favorite", "count": 0}, {"name": "NULL", "count": 0}]
 
 
 class TransactionsControllerTestFixtureMixin:
@@ -31,7 +32,7 @@ class TestTransactionsController(TransactionsControllerTestFixtureMixin, Storage
         assert response.status == 404
 
     async def test_filters_using_handler(self, controller: TransactionsController):
-        request = Mock(spec=HttpRequest, query=MultiDict())
+        request = Mock(spec=HttpRequest, query=MultiDict(), extensions={"user": "anonymous"})
         response = await controller.filters(request)
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
@@ -39,38 +40,13 @@ class TestTransactionsController(TransactionsControllerTestFixtureMixin, Storage
             "endpoint": {"current": None, "values": []},
             "flag": {
                 "current": None,
-                "values": [{"name": "favorite", "count": None}, {"name": "NULL", "count": None}],
+                "values": EMPTY_FLAGS,
                 "fallbackName": "no flag",
             },
             "method": {"current": None, "values": METHODS},
             "status": {"current": None, "values": STATUSES},
             "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
         }
-
-    async def test_filters_meta_updated(self, controller: TransactionsController):
-        with freeze_time("2024-01-01 12:00:00"):
-            await self.create_transaction(controller.storage, endpoint="foo")
-
-            request = Mock(spec=HttpRequest, query=MultiDict())
-            response = await controller.filters(request)
-
-            assert response["endpoint"]["values"] == [{"count": 1, "name": "foo"}]
-
-            # Create two more transactions
-            await self.create_transaction(controller.storage, endpoint="foo")
-            await self.create_transaction(controller.storage, endpoint="foo")
-
-        # Check the count again
-        with freeze_time("2024-01-01 12:00:20"):
-            # Check the count again
-            response = await controller.filters(request)
-            assert response["endpoint"]["values"] == [{"count": 1, "name": "foo"}]
-
-        # Move forward in time by 2 minutes
-        with freeze_time("2024-01-01 12:02:00"):
-            # Check the count again
-            response = await controller.filters(request)
-            assert response["endpoint"]["values"] == [{"count": 3, "name": "foo"}]
 
 
 class TestTransactionsControllerFlags(TransactionsControllerTestFixtureMixin, StorageTestFixtureMixin):
@@ -144,13 +120,106 @@ class TestTransactionsControllerThroughASGI(
             "endpoint": {"current": None, "values": []},
             "flag": {
                 "current": None,
-                "values": [{"name": "favorite", "count": None}, {"name": "NULL", "count": None}],
+                "values": EMPTY_FLAGS,
                 "fallbackName": "no flag",
             },
             "method": {"current": None, "values": METHODS},
             "status": {"current": None, "values": STATUSES},
             "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
         }
+
+
+class TestTransactionsFilterCountsThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    """``GET /api/transactions/filters`` counts follow the search and the period of the list."""
+
+    T0 = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
+
+    async def at(self, sql_storage, minutes=0, *, method="GET", status="2xx", **kwargs):
+        return await self.create_transaction(
+            sql_storage,
+            started_at=self.T0 + timedelta(minutes=minutes),
+            extras={"method": method, "status_class": status},
+            **kwargs,
+        )
+
+    async def filters(self, client: ASGICommunicator, query: str = ""):
+        response = await client.http_get(f"/api/transactions/filters?{query}")
+        assert response["status"] == 200
+        return orjson.loads(response["body"])
+
+    @staticmethod
+    def counts(payload, facet):
+        return {value["name"]: value["count"] for value in payload[facet]["values"]}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_whole_payload(self, controller, client):
+        starred = await self.at(controller.storage, endpoint="a", method="GET", status="2xx")
+        await self.at(controller.storage, endpoint="b", method="POST", status="5xx")
+        await controller.storage.set_user_flag(transaction_id=starred.id, username="anonymous", flag=1)
+
+        assert await self.filters(client, "method=GET") == {
+            "endpoint": {"current": None, "values": [{"name": "a", "count": 1}, {"name": "b", "count": 1}]},
+            "flag": {
+                "current": None,
+                "values": [{"name": "favorite", "count": 1}, {"name": "NULL", "count": 1}],
+                "fallbackName": "no flag",
+            },
+            "method": {
+                "current": ["GET"],
+                "values": [{**value, "count": 1 if value["name"] in ("GET", "POST") else 0} for value in METHODS],
+            },
+            "status": {
+                "current": None,
+                "values": [{**value, "count": 1 if value["name"] in ("2xx", "5xx") else 0} for value in STATUSES],
+            },
+            "tpdex": {"current": {"min": None, "max": None}, "values": ["min", "max"]},
+        }
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_counts_differ_per_search(self, controller, client):
+        await self.at(controller.storage, endpoint="needle")
+        await self.at(controller.storage, endpoint="hay", method="POST")
+
+        assert self.counts(await self.filters(client, "search=needle"), "method")["POST"] == 0
+        assert self.counts(await self.filters(client, "search=hay"), "method")["POST"] == 1
+        assert self.counts(await self.filters(client, "search=needle"), "method")["POST"] == 0
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_counts_follow_the_period(self, controller, client):
+        await self.at(controller.storage, -5, endpoint="old")
+        await self.at(controller.storage, 5, endpoint="new")
+
+        payload = await self.filters(client, "from=2026-10-01T12:00:00Z&to=2026-10-01T12:10:00Z")
+
+        assert self.counts(payload, "endpoint") == {"old": 0, "new": 1}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_selected_sibling_does_not_narrow_counts(self, controller, client):
+        await self.at(controller.storage, method="GET", status="5xx")
+        await self.at(controller.storage, method="POST", status="2xx")
+
+        payload = await self.filters(client, "method=GET&status=5xx&endpoint=/")
+
+        assert self.counts(payload, "method")["POST"] == 1
+        assert self.counts(payload, "status")["2xx"] == 1
+        assert self.counts(payload, "endpoint") == {"/": 2}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search_with_nul_byte(self, controller, client):
+        await self.at(controller.storage, endpoint="ab")
+        await self.at(controller.storage, endpoint="other")
+
+        assert self.counts(await self.filters(client, "search=a%00b"), "endpoint") == {"ab": 1, "other": 0}
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_invalid_range_is_a_client_error(self, controller, client):
+        response = await client.http_get("/api/transactions/filters?from=nope")
+
+        assert response["status"] == 400
 
 
 class TestTransactionsListFiltersThroughASGI(
@@ -256,6 +325,13 @@ class TestTransactionsListFiltersThroughASGI(
         await self.create_transaction(controller.storage, endpoint="hay")
 
         assert await self.endpoints_of(client, "?search=needle") == ["needle"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_search_with_nul_byte(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="ab")
+        await self.create_transaction(controller.storage, endpoint="other")
+
+        assert await self.endpoints_of(client, "?search=a%00b") == ["ab"]
 
 
 class TestTransactionsJsonThroughASGI(
