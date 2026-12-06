@@ -60,8 +60,10 @@ class IStorage(Protocol):
         from_: datetime | None = None,
         to: datetime | None = None,
         now: datetime | None = None,
-    ) -> dict[str, dict[str, int]]:
-        """Transaction counts per value for the endpoint, method, status and flag facets (flags of ``username``), over
+    ) -> dict[str, dict[str, int] | dict[str, dict[str, int]]]:
+        """Transaction counts per value for the ``endpoint``, ``method``, ``status`` and ``flag`` facets (flags of
+        ``username``) as ``{facet: {value: count}}``, and under ``tags`` ``{key: {value: count}}``: per tag key its 20
+        most frequent values, most frequent first, over
         the transactions matching ``text_search`` and started in ``[from_, to)``, those in progress at ``now`` left out
         as in the list. Facets do not narrow each other. Never
         cached: the counts belong to one query."""
