@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
@@ -16,6 +17,7 @@ from harp_apps.proxy.events import (
     HttpMessageEvent,
     TransactionEvent,
 )
+from harp_apps.storage import constants
 from harp_apps.storage.worker import DROPPED_KINDS, StorageAsyncWorkerQueue
 
 
@@ -142,30 +144,17 @@ async def test_dropped_messages_are_counted(worker, backlog):
     assert dropped("messages") == before + 1
 
 
-async def test_dropped_bodies_are_counted_without_headers(worker, backlog):
+async def test_dropped_bodies_are_counted(worker, backlog):
     await backlog(100)
-    before_bodies, before_headers = dropped("bodies"), dropped("headers")
+    before_bodies = dropped("bodies")
     transaction = new_transaction()
 
     await message(worker, transaction)
 
     assert dropped("bodies") == before_bodies + 1
-    assert dropped("headers") == before_headers
 
 
-async def test_dropped_headers_are_counted(worker, monkeypatch):
-    # Not reachable with integer pressure today (messages go first, at >= 3): force the branch.
-    monkeypatch.setattr(StorageAsyncWorkerQueue, "pressure", 2.5)
-    before = dropped("headers")
-
-    await message(worker, new_transaction())
-
-    assert dropped("headers") == before + 1
-
-
-async def test_warning_is_periodic_and_carries_counts_since_last_warning(worker, backlog, caplog, monkeypatch):
-    clock = [1000.0]
-    monkeypatch.setattr("harp_apps.storage.worker.monotonic", lambda: clock[0])
+async def test_warning_is_periodic_and_carries_counts_since_last_warning(worker, backlog, caplog, clock):
     await backlog(10_000)
 
     with caplog.at_level(logging.WARNING):
@@ -174,7 +163,7 @@ async def test_warning_is_periodic_and_carries_counts_since_last_warning(worker,
         await start(worker, new_transaction())
         assert caplog.text.count("transactions=") == 1
 
-        clock[0] += worker.shed_warning_interval
+        clock.advance(worker.shed_warning_interval)
         await start(worker, new_transaction())
 
     assert caplog.text.count("transactions=") == 2
@@ -257,3 +246,150 @@ async def test_pressure_and_gauge_return_to_zero_once_drained(worker, stall, clo
 
     assert worker.pressure == 0
     assert backlog_gauge(worker) == 0
+
+
+def warned_counts(caplog, kind: str) -> int:
+    return sum(int(m) for m in re.findall(rf"{kind}=(\d+)", caplog.text))
+
+
+async def test_headers_are_not_a_shed_kind():
+    assert "headers" not in DROPPED_KINDS
+    assert not hasattr(constants, "SHED_HEADERS")
+
+
+async def test_last_batch_is_reported_at_close(worker, stall, clock, caplog):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    before = dropped("transactions")
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(5):
+            await start(worker, new_transaction())  # one warns right away, four stay pending
+        release.set()
+        await worker.close()
+
+    assert dropped("transactions") - before == 5
+    assert warned_counts(caplog, "transactions") == 5
+
+
+async def test_last_batch_is_reported_on_idle_tick(worker, backlog, caplog):
+    await backlog(10_000)
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            await start(worker, new_transaction())
+        assert warned_counts(caplog, "transactions") == 1
+
+        worker.on_idle()
+
+    assert warned_counts(caplog, "transactions") == 3
+
+
+async def test_idle_consumer_reports_the_pending_batch(caplog, monkeypatch, clock):
+    monkeypatch.setattr(StorageAsyncWorkerQueue, "idle_interval", 0.01)
+    worker = StorageAsyncWorkerQueue(MagicMock(), AsyncMock(), AsyncMock())
+    worker.clock = clock
+    worker._backlog = 10_000
+    worker._shed("transactions")
+    worker._shed("transactions")
+    try:
+        with caplog.at_level(logging.WARNING):
+            await asyncio.sleep(0.1)
+        assert warned_counts(caplog, "transactions") == 2
+    finally:
+        await worker.close()
+
+
+async def test_nothing_is_warned_when_nothing_was_dropped(worker, caplog):
+    with caplog.at_level(logging.WARNING):
+        await start(worker, new_transaction())
+        await message(worker, new_transaction())
+        worker.on_idle()
+        await worker.close()
+
+    assert "under pressure" not in caplog.text
+
+
+async def test_warned_counts_sum_to_the_counter_increase(worker, stall, caplog, clock):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    before = {kind: dropped(kind) for kind in DROPPED_KINDS}
+
+    with caplog.at_level(logging.WARNING):
+        for i in range(7):
+            transaction = new_transaction()
+            await start(worker, transaction)
+            await message(worker, transaction)
+            if i == 3:
+                clock.advance(worker.shed_warning_interval)
+        release.set()
+        await worker.close()
+
+    for kind in DROPPED_KINDS:
+        assert warned_counts(caplog, kind) == dropped(kind) - before[kind]
+    assert sum(dropped(k) - before[k] for k in DROPPED_KINDS) == 7
+
+
+async def test_pending_batch_is_reported_by_steady_jobs_once_the_interval_elapsed(worker, stall, clock, caplog):
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            await start(worker, new_transaction())  # one warns right away, two stay pending
+        release.set()
+        await worker.wait_until_empty()
+        assert warned_counts(caplog, "transactions") == 1
+
+        # The proxy stays busy: a job every second, never idle, and no further drop.
+        async def noop():
+            pass
+
+        for _ in range(int(worker.shed_warning_interval)):
+            clock.advance(1)
+            await worker.push(noop)
+            await worker.wait_until_empty()
+
+    assert warned_counts(caplog, "transactions") == 3
+
+
+async def test_flushed_warning_carries_no_backlog_figure(worker, backlog, caplog):
+    await backlog(10_000)
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):
+            await start(worker, new_transaction())
+        worker.on_idle()
+
+    flushed = [r.getMessage() for r in caplog.records if "Storage dropped since last warning" in r.getMessage()]
+    assert len(flushed) == 1
+    assert "transactions=1" in flushed[0]
+    assert "backlog" not in flushed[0]
+
+
+async def test_storage_shutdown_reports_the_pending_batch(worker, stall, clock, caplog):
+    from harp_apps.storage.__app__ import on_shutdown
+
+    release = await stall()
+    await asyncio.sleep(0)
+    await fill(worker, 10_000)
+    clock.advance(worker.pressure_hold)
+    storage = AsyncMock()
+    provider = MagicMock()
+    provider.get.side_effect = lambda t: worker if t is StorageAsyncWorkerQueue else storage
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(4):
+            await start(worker, new_transaction())
+        assert warned_counts(caplog, "transactions") == 1
+        release.set()
+        await on_shutdown(MagicMock(provider=provider))
+
+    assert warned_counts(caplog, "transactions") == 4
+    storage.finalize.assert_awaited_once()
