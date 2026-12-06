@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import freezegun
@@ -20,6 +20,7 @@ from harp_apps.proxy.events import (
     TransactionEvent,
 )
 from harp_apps.storage import constants
+from harp_apps.storage.types import DroppedAlreadyRecorded
 from harp_apps.storage.worker import DROPPED_KINDS, StorageAsyncWorkerQueue
 
 
@@ -565,7 +566,7 @@ async def test_a_failed_persist_keeps_each_hour_apart(worker):
     await worker.flush_dropped()
 
     first, second = datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC), datetime(2026, 12, 1, 11, 0, 10, tzinfo=UTC)
-    assert seen == [{first: {"bodies": 1}}, {second: {"bodies": 1}}, {first: {"bodies": 1}}]  # one write per hour
+    assert seen == [{first: {"bodies": 1}}, {first: {"bodies": 1}}, {second: {"bodies": 1}}]  # one write per hour
 
 
 @parametrize_with_database_urls("sqlite", "postgresql")
@@ -624,3 +625,57 @@ async def test_a_colliding_hour_is_counted_as_written_and_the_others_land(sql_st
         datetime(2026, 12, 1, 12, tzinfo=UTC): {"messages": 1},
     }
     assert caplog.text.count("already written") == 1
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_long_outage_keeps_few_batches_logs_once_per_attempt_and_loses_nothing(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    real = sql_storage.record_dropped
+    down = [True]
+
+    async def record_dropped(batches):
+        if down:
+            raise ConnectionError("db down")
+        await real(batches)
+
+    sql_storage.record_dropped = record_dropped
+    start = datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC)
+    attempts = 180
+    try:
+        with caplog.at_level(logging.WARNING):
+            for minute in range(attempts):  # three hours, one drop a minute, one write attempt a minute
+                with freezegun.freeze_time(start + timedelta(minutes=minute)):
+                    worker._shed("bodies")
+                await worker.flush_dropped()
+                assert len(worker._failed) <= 1
+                assert len(worker._unpersisted) <= 4
+        assert caplog.text.count("Could not persist the drop counts") == attempts
+
+        down.clear()
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    result = await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=start)
+    assert sorted(result) == [start + timedelta(hours=h) for h in range(3)]
+    assert sum(counts["bodies"] for counts in result.values()) == attempts
+    assert worker._failed == {} and worker._unpersisted == {}
+
+
+async def test_a_values_collision_alone_is_a_lost_ack(worker, caplog):
+    async def record_dropped(batches):
+        raise ValueError("an integrity error on anything else is a plain failure")
+
+    worker.storage.record_dropped = record_dropped
+    worker._shed("bodies")
+    await worker.flush_dropped()
+
+    assert len(worker._failed) == 1
+
+    async def collides(batches):
+        raise DroppedAlreadyRecorded()
+
+    worker.storage.record_dropped = collides
+    await worker.flush_dropped()
+
+    assert worker._failed == {}

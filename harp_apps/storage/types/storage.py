@@ -8,6 +8,10 @@ class InvalidCursor(Exception):
     """The pagination cursor cannot be an id of this storage."""
 
 
+class DroppedAlreadyRecorded(Exception):
+    """A drop batch to persist collides with a stored one: an earlier attempt wrote it."""
+
+
 class IStorage(Protocol):
     async def initialize(self):
         """Coroutine function to initialize the instance."""

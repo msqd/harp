@@ -6,7 +6,7 @@ from operator import itemgetter
 from typing import Iterable, Optional, override
 
 from sqlalchemy import String, and_, case, cast, delete, func, literal, null, or_, select, text, union_all
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
 
@@ -44,7 +44,13 @@ from harp_apps.storage.models import (
     UsersRepository,
 )
 from harp_apps.storage.settings import StorageSettings
-from harp_apps.storage.types import IBlobStorage, InvalidCursor, IStorage, TransactionsGroupedByTimeBucket
+from harp_apps.storage.types import (
+    DroppedAlreadyRecorded,
+    IBlobStorage,
+    InvalidCursor,
+    IStorage,
+    TransactionsGroupedByTimeBucket,
+)
 from harp_apps.storage.utils.dates import TruncDatetime
 
 logger = get_logger(__name__)
@@ -503,18 +509,26 @@ class SqlStorage(IStorage):
         async with self.session_factory() as session:
             # Metrics first: creating one commits the session, which must not carry a half-written batch.
             kinds = {kind for counts in batches.values() for kind in counts}
-            metric_ids = {
-                kind: (
-                    await self.metrics.find_or_create_one({"name": f"{DROPPED_METRIC_PREFIX}{kind}"}, session=session)
-                ).id
-                for kind in sorted(kinds)
-            }
+            metric_ids = {kind: await self._dropped_metric_id(kind, session) for kind in sorted(kinds)}
             session.add_all(
                 MetricValue(metric_id=metric_ids[kind], value=count, created_at=at)
                 for at, counts in batches.items()
                 for kind, count in counts.items()
             )
-            await session.commit()
+            try:
+                await session.commit()
+            except IntegrityError as exc:
+                # Metrics are all resolved: what collides is a stored value, so an earlier attempt wrote it.
+                raise DroppedAlreadyRecorded() from exc
+
+    async def _dropped_metric_id(self, kind: str, session) -> int:
+        name = f"{DROPPED_METRIC_PREFIX}{kind}"
+        try:
+            return (await self.metrics.find_or_create_one({"name": name}, session=session)).id
+        except IntegrityError:
+            # Another writer created the metric between our lookup and our insert.
+            await session.rollback()
+            return (await self.metrics.find_one({"name": name}, session=session)).id
 
     async def dropped_by_time_bucket(
         self, *, time_bucket: str, start_datetime: datetime | None = None

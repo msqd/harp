@@ -3,7 +3,6 @@ from functools import partial
 
 from prometheus_client import Counter
 from sqlalchemy import insert, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from whistle import IAsyncEventDispatcher
 
@@ -36,7 +35,7 @@ from harp_apps.storage.constants import (
 )
 from harp_apps.storage.models import Message as SqlMessage
 from harp_apps.storage.models import Transaction as SqlTransaction
-from harp_apps.storage.types import IBlobStorage, IStorage
+from harp_apps.storage.types import DroppedAlreadyRecorded, IBlobStorage, IStorage
 
 logger = get_logger(__name__)
 
@@ -149,23 +148,30 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
         self._unpersisted[hour] = (max(kept_at, at), merged)
 
-    def _take_unpersisted(self) -> dict[datetime, dict[str, int]]:
-        batches = {**self._failed, **{at: counts for at, counts in self._unpersisted.values()}}
+    def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int]]]:
+        batches = [*self._failed.items(), *self._unpersisted.values()]
         self._failed = {}
         self._unpersisted = {}
         return batches
 
-    async def _persist(self, batches: dict[datetime, dict[str, int]]):
-        """Writes each batch (one hour) in its own transaction, so one that cannot be written blocks no other."""
-        for at, counts in batches.items():
+    async def _persist(self, batches: list[tuple[datetime, dict[str, int]]]):
+        """Writes each batch (one hour) in its own transaction, and stops at the first failure.
+
+        The batch that failed may have been written all the same (a lost answer): it is kept under its stamp, so that
+        its retry collides, which tells. The ones after it were not tried, so they go back to their hour, merged with
+        the drops that came since: a long outage keeps one failed batch and one per hour, never one per attempt.
+        """
+        for index, (at, counts) in enumerate(batches):
             try:
                 await self.storage.record_dropped({at: counts})
-            except IntegrityError:
-                # The stamp is taken: this batch was written by an earlier attempt whose answer was lost.
+            except DroppedAlreadyRecorded:
                 logger.warning("Drop counts already written, skipped", at=at.isoformat(), **counts)
             except Exception as exc:
                 logger.exception("Could not persist the drop counts", at=at.isoformat(), error=str(exc))
                 self._failed[at] = counts
+                for untried_at, untried in batches[index + 1 :]:
+                    self._keep_unpersisted(untried_at, untried)
+                return
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = dict(self._dropped_since_warning)
