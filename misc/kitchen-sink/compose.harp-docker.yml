@@ -10,9 +10,13 @@ services:
       - "4000-4999:4000-4999"
     volumes:
       - ./etc:/etc/harp:ro
-    command: ${COMMAND:-server -f /etc/harp/proxy.docker.yml -f /etc/harp/rules.yml}
+    command: ${COMMAND:-server --enable metrics -f /etc/harp/proxy.docker.yml -f /etc/harp/rules.yml}
     depends_on:
       - api1
       - api2
       - api3
       - api4
+
+  prometheus:
+    volumes:
+      - ./prometheus/targets.docker.yml:/etc/prometheus/targets.yml:ro
