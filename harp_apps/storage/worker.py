@@ -154,7 +154,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         try:
             await self.storage.record_dropped(batches)
         except Exception as exc:
-            logger.exception(f"Could not persist the drop counts, they will be retried: {exc}")
+            logger.exception("Could not persist the drop counts, they will be retried", error=str(exc))
             for at, counts in batches.items():
                 self._keep_unpersisted(at, counts)
 
