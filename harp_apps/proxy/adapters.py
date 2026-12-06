@@ -19,6 +19,11 @@ def strip_credentials(url: str) -> str:
     return parsed_url._replace(netloc=parsed_url.netloc.rpartition("@")[2]).geturl()
 
 
+def metric_url(url: str) -> str:
+    """The url as a metric label: scheme, host, port and path only, without credentials, query or fragment."""
+    return urlparse(strip_credentials(url))._replace(params="", query="", fragment="").geturl()
+
+
 FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
 
 

@@ -24,6 +24,7 @@ from harp_apps.http_cache.storages import (
     restore_date,
 )
 from harp_apps.http_cache.streams import ClosableByteStream, UpstreamBody
+from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 
 logger = get_logger(__name__)
 
@@ -151,6 +152,13 @@ def _peer_address(request: httpx.Request):
 COALESCED_METHODS = frozenset({"GET", "HEAD"})
 
 
+def _lookup_result(response: Response) -> str:
+    """``hit`` when the cache answered, ``stale`` when it held an entry that had to be revalidated, else ``miss``."""
+    if not response.metadata.get("hishel_from_cache"):
+        return "miss"
+    return "stale" if response.metadata.get("hishel_revalidated") else "hit"
+
+
 class AsyncCacheTransport(HishelAsyncCacheTransport):
     def __init__(
         self, *args, coalescing_timeout: float = DEFAULT_TIMEOUT, purge: PurgeSettings | None = None, **kwargs
@@ -192,6 +200,8 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             internal_response = await self._send_without_caching(wrapped_request)
         else:
             internal_response = await self._handle_cacheable_request(wrapped_request)
+            if request.method in COALESCED_METHODS:
+                HTTP_CACHE_LOOKUPS.labels(_lookup_result(internal_response)).inc()
 
         response = _internal_to_httpx(internal_response)
         _restore_original_expires(response)
