@@ -16,6 +16,7 @@ from hishel._utils import make_async_iterator
 from harp import get_logger
 from harp.models import Blob
 from harp.models.redaction import Redaction
+from harp_apps.metrics.constants import HTTP_CACHE_STORE_ERRORS
 from harp.http.utils import parse_cache_control
 from harp_apps.storage.constants import (
     DEFAULT_MAX_RECORDED_BODY_SIZE,
@@ -427,6 +428,7 @@ class AsyncStorage(AsyncBaseStorage):
                 )
             except Exception:
                 # The upstream served this response correctly: a cache that cannot keep it must not break it.
+                HTTP_CACHE_STORE_ERRORS.inc()
                 logger.warning(f"Failed to store cache entry, response not cached: key={key}", exc_info=True)
                 return
             if not stored:
@@ -539,6 +541,7 @@ class AsyncStorage(AsyncBaseStorage):
                 variants[position] = await self._impl.serialize_variant(updated)
                 await self._impl.write_variants(key, variants)
         except Exception:
+            HTTP_CACHE_STORE_ERRORS.inc()
             logger.warning(f"Failed to update cache entry: key={key}, entry_id={id}", exc_info=True)
             return None
         logger.debug(f"Cache entry updated: key={key}, entry_id={id}")

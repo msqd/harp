@@ -50,3 +50,27 @@ REMOTE_EXCEPTIONS = Counter(
     "Count of exceptions raised in remotes by route name, method and exception type",
     ["name", "method", "exception"],
 )
+PROXY_ENDPOINT_UP = Gauge(
+    "harp_proxy_endpoint_up",
+    "1 when the url of an endpoint's remote is UP, 0 when it is DOWN or CHECKING.",
+    ["endpoint", "url"],
+)
+PROXY_POOL_SIZE = Gauge(
+    "harp_proxy_pool_size",
+    "Number of urls of an endpoint's pool (default or fallback) currently available, that is not DOWN.",
+    ["endpoint", "pool"],
+)
+PROXY_ENDPOINT_STATE_CHANGES = Counter(
+    "harp_proxy_endpoint_state_changes",
+    "Count of state transitions (UP, DOWN, CHECKING) of an endpoint's url.",
+    ["endpoint", "url", "from", "to"],
+)
+HTTP_CACHE_LOOKUPS = Counter(
+    "harp_http_cache_lookups",
+    "Count of http cache lookups by result: hit, miss, or stale (a stale entry, revalidated with the upstream).",
+    ["result"],
+)
+HTTP_CACHE_STORE_ERRORS = Counter(
+    "harp_http_cache_store_errors",
+    "Count of cache writes (new or refreshed entries) that failed, the response being served anyway.",
+)

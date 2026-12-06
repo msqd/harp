@@ -1,0 +1,1 @@
+Prometheus metrics for the state of endpoints (``harp_proxy_endpoint_up``, ``harp_proxy_pool_size``, ``harp_proxy_endpoint_state_changes_total``) and of the http cache (``harp_http_cache_lookups_total``, ``harp_http_cache_store_errors_total``).

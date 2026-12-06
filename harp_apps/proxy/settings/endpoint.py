@@ -95,5 +95,5 @@ class Endpoint(Stateful[EndpointSettings]):
 
     @model_validator(mode="after")
     def __initialize(self):
-        self.remote = Remote(settings=self.settings.remote) if self.settings.remote else None
+        self.remote = Remote(settings=self.settings.remote, name=self.settings.name) if self.settings.remote else None
         return self
