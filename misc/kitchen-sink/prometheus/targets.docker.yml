@@ -1,0 +1,3 @@
+# HARP runs as the harp-proxy container (docker mode).
+- targets:
+    - harp-proxy:9100

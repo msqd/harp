@@ -198,6 +198,15 @@ authentication: add ``basic_auth`` credentials, or scrape ``dashboard.metrics_po
               - url.or.ip.for.harp.example.com:4080
 
 
+Demo with Grafana
+:::::::::::::::::
+
+The kitchen-sink demo (``misc/kitchen-sink`` in the source repository) runs Prometheus, with the alert rules above, and
+Grafana with a provisioned dashboard: request rate, latency (p50, p95, p99), error rate, upstream requests and the urls
+available in each pool, per endpoint. See its ``README.md``. ``misc/kitchen-sink/grafana/dashboards/harp.json`` can be
+imported in your own Grafana: pick your Prometheus datasource, its uid is ``prometheus`` in the demo.
+
+
 .. seealso::
 
     - :doc:`Applications Reference » Metrics </apps/metrics/index>`

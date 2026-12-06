@@ -36,6 +36,11 @@ The storage tab shows detailed informations about the current storage, including
 
 .. figure:: images/system-storage.png
 
+The counts are sampled by the janitor, not computed when the tab opens. ``GET /api/system/storage`` returns them in
+``counts``, the time each one was sampled in ``sampled_at`` (same keys, ISO 8601), and the seconds between two samples in
+``period`` (``janitor.period``, ``null`` when the janitor is not enabled: nothing samples the counts then). The first sample is taken at startup: a transactions count of 0 means no traffic had
+been recorded as of its ``sampled_at``.
+
 
 Dependencies
 ::::::::::::

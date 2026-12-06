@@ -135,6 +135,8 @@ class SystemController(RoutingController):
             {
                 "settings": asdict(self.settings.get("storage", {}), secure=True, mode="python"),
                 "counts": {value.metric.name.split(".", 1)[-1]: value.value for value in result},
+                "sampled_at": {value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
+                "period": janitor.period if (janitor := self.settings.get("janitor")) else None,
             }
         )
 

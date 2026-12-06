@@ -1,3 +1,7 @@
+dashboard:
+  # Prometheus scrapes HARP here, without authentication: for the demo only
+  metrics_port: 9100
+
 proxy:
   endpoints:
     # proxy1: Primary pool (api1, api2) with fallback to api3, api4
