@@ -11,6 +11,7 @@ from whistle import AsyncEventDispatcher
 
 from harp.http import HttpRequest
 from harp.models import Transaction
+from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp_apps.proxy.events import (
     EVENT_TRANSACTION_MESSAGE,
@@ -514,7 +515,7 @@ async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock)
     worker._shed("bodies")
     await worker.flush_dropped()
 
-    assert seen == [[{"bodies": 1}], [{"bodies": 2}]]
+    assert seen == [[{"bodies": 1}]] * 3  # the failed batch is retried as it was, the new drop apart
 
 
 async def test_storage_shutdown_persists_the_pending_batch(worker, clock, recorded):
@@ -563,4 +564,63 @@ async def test_a_failed_persist_keeps_each_hour_apart(worker):
     await worker.flush_dropped()
     await worker.flush_dropped()
 
-    assert seen[1] == seen[0]
+    first, second = datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC), datetime(2026, 12, 1, 11, 0, 10, tzinfo=UTC)
+    assert seen == [{first: {"bodies": 1}}, {second: {"bodies": 1}}, {first: {"bodies": 1}}]  # one write per hour
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_write_committed_but_reported_failed_is_not_stalled_nor_counted_twice(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    real = sql_storage.record_dropped
+    lost_ack = [True]
+
+    async def record_dropped(batches):
+        await real(batches)
+        if lost_ack:
+            lost_ack.pop()
+            raise ConnectionError("ack lost")
+
+    sql_storage.record_dropped = record_dropped
+    try:
+        with freezegun.freeze_time("2026-12-01 10:59:30"):
+            worker._shed("bodies")
+        await worker.flush_dropped()  # committed, then raised
+        with freezegun.freeze_time("2026-12-01 10:59:40"):
+            worker._shed("bodies")  # same hour, new drop: a later stamp, no key clash
+        with freezegun.freeze_time("2026-12-01 12:00:10"):
+            worker._shed("messages")  # a later hour must land
+        await worker.flush_dropped()
+        await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    assert await sql_storage.dropped_by_time_bucket(time_bucket="hour", start_datetime=start) == {
+        datetime(2026, 12, 1, 10, tzinfo=UTC): {"bodies": 2},
+        datetime(2026, 12, 1, 12, tzinfo=UTC): {"messages": 1},
+    }
+
+
+@parametrize_with_database_urls("sqlite", "postgresql")
+async def test_a_colliding_hour_is_counted_as_written_and_the_others_land(sql_storage, caplog):
+    worker = StorageAsyncWorkerQueue(sql_storage.engine, sql_storage, AsyncMock())
+    stamp = datetime(2026, 12, 1, 10, 59, 30, tzinfo=UTC)
+    await sql_storage.record_dropped({stamp: {"bodies": 1}})  # what a lost ack left behind
+    try:
+        with freezegun.freeze_time(stamp):
+            worker._shed("bodies")
+        with freezegun.freeze_time("2026-12-01 12:00:10"):
+            worker._shed("messages")
+        with caplog.at_level(logging.WARNING):
+            await worker.flush_dropped()
+            await worker.flush_dropped()
+    finally:
+        await worker.close()
+
+    assert await sql_storage.dropped_by_time_bucket(
+        time_bucket="hour", start_datetime=datetime(2026, 12, 1, tzinfo=UTC)
+    ) == {
+        datetime(2026, 12, 1, 10, tzinfo=UTC): {"bodies": 1},
+        datetime(2026, 12, 1, 12, tzinfo=UTC): {"messages": 1},
+    }
+    assert caplog.text.count("already written") == 1

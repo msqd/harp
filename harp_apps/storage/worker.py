@@ -3,6 +3,7 @@ from functools import partial
 
 from prometheus_client import Counter
 from sqlalchemy import insert, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from whistle import IAsyncEventDispatcher
 
@@ -72,6 +73,9 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self._last_shed_warning_at = None
         #: Drops not persisted yet, by UTC hour: ``{hour: (time of the last drop, counts per kind)}``.
         self._unpersisted: dict[datetime, tuple[datetime, dict[str, int]]] = {}
+        #: Batches whose write failed, kept as they were stamped: a write that succeeded without telling collides on
+        #: its stamp when retried, which tells it was written. New drops never merge into them.
+        self._failed: dict[datetime, dict[str, int]] = {}
         self._last_persist_at = None
 
     #: Seconds the backlog must stay at or above a pressure level before that level sheds.
@@ -120,7 +124,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         The job goes straight to the queue, past the shedding: it is the record of what shedding dropped.
         """
-        if not self._unpersisted:
+        if not (self._unpersisted or self._failed):
             return
         now = self.clock()
         if self._last_persist_at is not None and now - self._last_persist_at < self.persist_interval:
@@ -135,7 +139,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
     async def flush_dropped(self):
         """Persists the drops not persisted yet, whatever the interval: for shutdown."""
-        if self._unpersisted:
+        if self._unpersisted or self._failed:
             await self._persist(self._take_unpersisted())
 
     def _keep_unpersisted(self, at: datetime, counts: dict[str, int]):
@@ -146,17 +150,22 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         self._unpersisted[hour] = (max(kept_at, at), merged)
 
     def _take_unpersisted(self) -> dict[datetime, dict[str, int]]:
-        batches = {at: counts for at, counts in self._unpersisted.values()}
+        batches = {**self._failed, **{at: counts for at, counts in self._unpersisted.values()}}
+        self._failed = {}
         self._unpersisted = {}
         return batches
 
     async def _persist(self, batches: dict[datetime, dict[str, int]]):
-        try:
-            await self.storage.record_dropped(batches)
-        except Exception as exc:
-            logger.exception("Could not persist the drop counts, they will be retried", error=str(exc))
-            for at, counts in batches.items():
-                self._keep_unpersisted(at, counts)
+        """Writes each batch (one hour) in its own transaction, so one that cannot be written blocks no other."""
+        for at, counts in batches.items():
+            try:
+                await self.storage.record_dropped({at: counts})
+            except IntegrityError:
+                # The stamp is taken: this batch was written by an earlier attempt whose answer was lost.
+                logger.warning("Drop counts already written, skipped", at=at.isoformat(), **counts)
+            except Exception as exc:
+                logger.exception("Could not persist the drop counts", at=at.isoformat(), error=str(exc))
+                self._failed[at] = counts
 
     def _warn_shed(self, now: float, *, flushed: bool = False):
         counts = dict(self._dropped_since_warning)
