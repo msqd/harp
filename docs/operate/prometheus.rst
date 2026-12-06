@@ -134,18 +134,21 @@ Additionally, a few python-related metrics and info are available, check the met
 Lifecycle state
 :::::::::::::::
 
-``harp_state`` is an enum with the states ``setup``, ``up``, ``teardown`` and ``down``. It reads ``setup`` while the
-configuration is loaded and the system built, ``up`` only once the ports are bound (a port already taken leaves it on
-``setup``), ``teardown`` as soon as a shutdown is requested and ``down`` when the process exits. The label is named
-after the metric: ``harp_state{harp_state="up"}``.
+``harp_state`` is an enum with the states ``setup``, ``up``, ``teardown`` and ``down``, set by the server process
+(``setup`` until the ports are bound, ``up`` once they are, ``teardown`` when a shutdown starts, ``down`` at exit).
+``/metrics`` is served by the process itself, so a scrape only ever observes ``harp_state{harp_state="up"}``: before
+the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
+The other states are for readers inside the process. To know that HARP is not serving, alert on the target
+(``up == 0``) or on the absence of ``harp_state{harp_state="up"}``.
 
 
 Alert rules
 :::::::::::
 
 ``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
-with no url available, an endpoint going ``DOWN`` repeatedly, storage shedding, a high storage backlog and a high ratio
-of ``5xx`` responses. Add it to ``rule_files`` and adjust the thresholds to your traffic:
+with no url available in its default pool, an endpoint going ``DOWN`` repeatedly (first ``DOWN`` included), storage
+shedding, a high storage backlog and a high ratio of ``5xx`` responses from the upstreams, per endpoint (dashboard and
+metrics responses are not counted). The target alert assumes the scrape job is named ``harp``. Add it to ``rule_files`` and adjust the thresholds to your traffic:
 
 .. code-block:: yaml
 
@@ -153,7 +156,8 @@ of ``5xx`` responses. Add it to ``rule_files`` and adjust the thresholds to your
       - /etc/prometheus/harp-alerts.yml
 
 The endpoint alert reads ``harp_proxy_pool_size == 0`` rather than ``harp_proxy_endpoint_up == 0``, see above. Routing
-the alerts is up to your Alertmanager. Check the file with ``promtool check rules``.
+the alerts is up to your Alertmanager. Check the file with ``promtool check rules``;
+``misc/prometheus/alerts.test.yml`` holds its unit tests (``promtool test rules``).
 
 
 Scrape configuration

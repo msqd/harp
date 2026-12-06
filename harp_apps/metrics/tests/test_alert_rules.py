@@ -40,7 +40,7 @@ def test_alert_names_are_unique():
         "harp_proxy_pool_size",
         "harp_dropped_total",
         "harp_async_worker_queue_backlog",
-        "harp_controller_responses_total",
+        "harp_remote_responses_total",
     ],
 )
 def test_rules_cover_the_states_that_page(name):

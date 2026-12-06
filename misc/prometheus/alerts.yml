@@ -4,14 +4,15 @@ groups:
   - name: harp
     rules:
       - alert: HarpNotServing
-        # Setup never finished, or the process is tearing down, while it is still scraped.
-        expr: harp_state{harp_state="up"} == 0
+        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up", and a process that is not
+        # serving is a failed target or an absent series. Adjust the job label to your scrape configuration.
+        expr: up{job="harp"} == 0 or absent(harp_state{harp_state="up"})
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "HARP is not serving ({{ $labels.instance }})"
-          description: "harp_state has not been 'up' for 5 minutes."
+          summary: "HARP is not serving"
+          description: "The harp target is down, or exposes no harp_state=\"up\", for 5 minutes."
 
       - alert: HarpEndpointDown
         # Not on harp_proxy_endpoint_up == 0: an idle endpoint reads 0 while CHECKING.
@@ -20,11 +21,17 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Endpoint {{ $labels.endpoint }} has no url available"
-          description: "Every url of the default pool of endpoint {{ $labels.endpoint }} has been DOWN for 1 minute."
+          summary: "Default pool of endpoint {{ $labels.endpoint }} has no url available"
+          description: "Every url of the default pool of endpoint {{ $labels.endpoint }} has been DOWN for 1 minute. A fallback pool, if configured, may still serve it."
 
       - alert: HarpEndpointFlapping
-        expr: sum by (endpoint, url) (increase(harp_proxy_endpoint_state_changes_total{to="DOWN"}[10m])) >= 3
+        # Not increase(): it ignores the step at which a series appears, that is the first DOWN of a url.
+        expr: |
+          sum by (endpoint, url) (
+            harp_proxy_endpoint_state_changes_total{to="DOWN"}
+            - (harp_proxy_endpoint_state_changes_total{to="DOWN"} offset 10m
+               or harp_proxy_endpoint_state_changes_total{to="DOWN"} * 0)
+          ) >= 3
         labels:
           severity: warning
         annotations:
@@ -50,12 +57,13 @@ groups:
           description: "The storage queue has held more than 50 jobs for 5 minutes."
 
       - alert: HarpHigh5xxRatio
+        # Responses of the upstreams, per endpoint: dashboard and metrics responses are not counted.
         expr: |
-          sum(rate(harp_controller_responses_total{status=~"5.."}[5m]))
-            / sum(rate(harp_controller_responses_total[5m])) > 0.05
+          sum by (instance, name) (rate(harp_remote_responses_total{status=~"5.."}[5m]))
+            / sum by (instance, name) (rate(harp_remote_responses_total[5m])) > 0.05
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "More than 5% of HARP responses are 5xx"
-          description: "{{ $value | humanizePercentage }} of responses were 5xx over the last 5 minutes."
+          summary: "More than 5% of the responses of endpoint {{ $labels.name }} are 5xx"
+          description: "{{ $value | humanizePercentage }} of its upstream responses were 5xx over the last 5 minutes."

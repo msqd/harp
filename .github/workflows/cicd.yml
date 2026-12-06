@@ -176,10 +176,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: promtool check rules
-        run: >
-          docker run --rm --entrypoint promtool -v "$PWD/misc/prometheus:/rules:ro"
-          prom/prometheus:v3.5.0 check rules /rules/alerts.yml
+      - name: promtool check rules, test rules
+        env:
+          PROMETHEUS_IMAGE: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/misc/prometheus:/rules:ro" "$PROMETHEUS_IMAGE" check rules /rules/alerts.yml
+          docker run --rm --entrypoint promtool -v "$PWD/misc/prometheus:/rules:ro" "$PROMETHEUS_IMAGE" test rules /rules/alerts.test.yml
 
   # Fails a pull request that adds a dependency with a high or critical advisory (runtime scope only).
   dependency-review:
