@@ -21,7 +21,6 @@ SKIP_RESPONSE_HEADERS_STORAGE = "skip-response-headers-storage"
 
 # Transaction markers set by the storage worker when it sheds data under pressure
 SHED_MESSAGES = "shed-messages"
-SHED_HEADERS = "shed-headers"
 SHED_BODIES = "shed-bodies"
 
 # Transaction markers set by the storage worker when a `Cache-Control: no-store` suppressed a payload (ADR-0002, #927)

@@ -31,8 +31,11 @@ When the storage queue backs up, HARP sheds observability instead of failing req
 whole transactions are not stored. A level engages only once the backlog has stayed at or above it for 2 seconds (see
 :ref:`storage-recording-capacity`). Shedding is never silent:
 
-* A warning is logged at most every 10 seconds, with the counts dropped since the previous warning.
-* ``harp_dropped_total{kind="transactions|messages|headers|bodies"}`` counts the same items.
+* A warning is logged at most every 10 seconds, with the counts dropped since the previous warning. Drops that
+  came after the last warning are reported once 10 seconds have passed since that warning (checked
+  after every job, so a busy proxy reports it too), when the worker has been idle for 10 seconds, or when the
+  application shuts down.
+* ``harp_dropped_total{kind="transactions|messages|bodies"}`` counts the same items.
 * ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
 
 These two metrics are always available on ``/metrics``, whether or not the ``metrics`` application is enabled.
