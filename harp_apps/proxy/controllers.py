@@ -23,7 +23,12 @@ from harp.settings import (
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
-from harp_apps.storage.constants import CLIENT_DISCONNECTED, DEFAULT_MAX_RECORDED_BODY_SIZE, TRUNCATED_RESPONSE_BODY
+from harp_apps.storage.constants import (
+    CLIENT_DISCONNECTED,
+    DEFAULT_MAX_RECORDED_BODY_SIZE,
+    TRUNCATED_RESPONSE_BODY,
+    UPSTREAM_DISCONNECTED,
+)
 from .adapters import HttpClientProxyAdapter, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
@@ -267,15 +272,20 @@ class HttpProxyController(AbstractHttpProxyController):
         At most :attr:`max_recorded_body_size` bytes of the body are recorded and held in memory. A longer body is
         still sent whole, and the transaction gets the ``truncated-response-body`` marker. A client going away before
         the end of the body leaves the transaction recorded with what was read, and the ``client-disconnected`` marker.
+        An upstream breaking the body midway leaves it recorded the same way, with the ``upstream-disconnected`` marker.
         """
 
         async def on_end(stream: RecordingStream, error: Optional[Exception]):
             if error is not None:
-                await self.failure(transaction, base_url, error)
-                return
+                # The client already got the status and the headers: record that, not an error it never saw.
+                await self.report_error(transaction, base_url, error)
+                transaction.markers.add(UPSTREAM_DISCONNECTED)
+                self.warning(
+                    f"upstream disconnected mid-body ({type(error).__name__}: {error})", transaction=transaction
+                )
             if stream.truncated:
                 transaction.markers.add(TRUNCATED_RESPONSE_BODY)
-            if stream.abandoned:
+            if error is None and stream.abandoned:
                 transaction.markers.add(CLIENT_DISCONNECTED)
             recorded = HttpResponse(
                 stream.recorded, status=response.status, headers=response.headers, extensions=response.extensions
@@ -389,33 +399,41 @@ class HttpProxyController(AbstractHttpProxyController):
         transaction.extras["status_class"] = "ERR"
 
         if isinstance(response, Exception):
-            error_kind = BREAK_ON_UNHANDLED_EXCEPTION
-            error_name = shouty_snake(type(response).__name__)
-
-            if network_error_type := _get_base_network_error_type(type(response)):
-                error_kind = BREAK_ON_NETWORK_ERROR
-                _status_code, _message, _verbose_message = NETWORK_ERRORS[network_error_type]
-                response = HttpError(
-                    _message,
-                    exception=response,
-                    status=_status_code,
-                    verbose_message=_verbose_message,
-                )
-            else:
-                response = HttpError(
-                    ERR_UNHANDLED_MESSAGE,
-                    exception=response,
-                    status=ERR_UNHANDLED_STATUS_CODE,
-                    verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
-                )
-
-            if error_kind in self.remote.settings.break_on:
-                if base_url and self.remote[base_url].failure(error_name):
-                    self.remote.refresh()
-
-            await self.adispatch(EVENT_PROXY_ERROR, ProxyErrorEvent(transaction, response))
+            response = await self.report_error(transaction, base_url, response)
 
         return await self.end_transaction(transaction, response)
+
+    async def report_error(self, transaction: Transaction, base_url: Optional[str], exc: Exception) -> HttpError:
+        """
+        Turn an exception into an :class:`HttpError`, count it against the remote's liveness when ``break_on`` says so,
+        and dispatch the proxy error event.
+
+        :param transaction: The current transaction object.
+        :param base_url: The base URL of the remote server.
+        :param exc: The exception that caused the failure.
+        :return: The error describing it.
+        """
+        error_kind = BREAK_ON_UNHANDLED_EXCEPTION
+        error_name = shouty_snake(type(exc).__name__)
+
+        if network_error_type := _get_base_network_error_type(type(exc)):
+            error_kind = BREAK_ON_NETWORK_ERROR
+            _status_code, _message, _verbose_message = NETWORK_ERRORS[network_error_type]
+            error = HttpError(_message, exception=exc, status=_status_code, verbose_message=_verbose_message)
+        else:
+            error = HttpError(
+                ERR_UNHANDLED_MESSAGE,
+                exception=exc,
+                status=ERR_UNHANDLED_STATUS_CODE,
+                verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
+            )
+
+        if error_kind in self.remote.settings.break_on:
+            if base_url and self.remote[base_url].failure(error_name):
+                self.remote.refresh()
+
+        await self.adispatch(EVENT_PROXY_ERROR, ProxyErrorEvent(transaction, error))
+        return error
 
     async def end_transaction(
         self,

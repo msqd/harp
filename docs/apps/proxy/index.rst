@@ -223,7 +223,8 @@ computed from it, cover the whole exchange including the transfer to the client.
 end of the body, HARP stops reading the upstream and releases its connection at once, and the transaction is recorded
 with the body read until then and the ``client-disconnected`` marker. When
 the upstream fails halfway through a body, the client's connection is cut, since its response has already started, and
-the transaction is recorded as an error.
+the transaction is recorded as the client saw it (status, headers and the body received) with the
+``upstream-disconnected`` marker.
 
 The cap applies to the body as the client receives it: a compressed upstream body is measured once decoded, for the
 recording and for the cache alike.

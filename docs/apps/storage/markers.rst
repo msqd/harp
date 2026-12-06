@@ -23,6 +23,7 @@ Prefix          Cause                                           Markers
 ``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-headers``, ``shed-bodies``
 ``truncated-``  A recording cap cut the data                    ``truncated-request-body``, ``truncated-response-body``
 ``client-``     The client went away                            ``client-disconnected``
+``upstream-``   The upstream went away                          ``upstream-disconnected``
 ``no-store-``   A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
 ==============  ==============================================  ==========================================================
 
@@ -130,6 +131,20 @@ with the response body read until then, and ends when the client left. The dashb
 
 It is also set when the client goes away before the end of its request body: nothing is sent upstream, since the
 request is incomplete, and the transaction is recorded as a ``400`` error.
+
+Upstream Markers
+----------------
+
+``upstream-disconnected``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 0.14
+
+Set by the proxy when the upstream breaks the connection after its response started, before the end of the body. The
+client got the status and the headers, then a body cut short, so the transaction keeps exactly that: the status, the
+response headers and the body received (up to the recording cap), not an error response. It is graded by TPDEX like a
+completed transaction. The failure counts for the endpoint's liveness as a ``network_error`` under ``break_on``, and
+is logged as one warning line.  The marker is returned by the transaction API.
 
 No-store Markers
 ----------------
