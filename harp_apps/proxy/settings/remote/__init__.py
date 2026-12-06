@@ -210,7 +210,7 @@ class Remote(Stateful[RemoteSettings]):
             for label, count in Counter(metric_url(str(e.settings.url)) for e in self._endpoints.values()).items():
                 if count > 1:
                     logger.warning(
-                        f'{count} urls of endpoint "{self.name}" differ only by credentials, query or fragment: '
+                        f'{count} urls of endpoint "{self.name}" differ only by credentials, query, fragment or params: '
                         f'their metrics are labelled "{label} (n)" in configuration order.'
                     )
         for key, endpoint in self._endpoints.items():
