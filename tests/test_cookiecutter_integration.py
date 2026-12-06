@@ -162,9 +162,9 @@ class TestProjectGeneration:
         # Should NOT use poetry-core
         assert "poetry-core" not in pyproject_content, "Generated pyproject.toml should NOT use poetry-core"
 
-        # Should have Python version >=3.13,<3.14
-        assert 'requires-python = ">=3.13,<3.14"' in pyproject_content, (
-            "Generated pyproject.toml should specify Python >=3.13,<3.14"
+        # Should have the same Python range as HARP
+        assert 'requires-python = ">=3.13,<3.15"' in pyproject_content, (
+            "Generated pyproject.toml should specify Python >=3.13,<3.15"
         )
 
     def test_generated_makefile_has_uv_commands(self, tmp_path):
@@ -307,7 +307,7 @@ class TestUVCommandsInGeneratedProject:
         )
 
         assert result.returncode == 0, f"uv run python --version failed: {result.stderr}"
-        assert "Python 3.13" in result.stdout, "Should run Python 3.13"
+        assert result.stdout.startswith(("Python 3.13", "Python 3.14")), "Should run Python 3.13 or later"
 
 
 @pytest.mark.subprocess
@@ -723,7 +723,7 @@ class TestEndToEndWorkflow:
             ["uv", "run", "python", "--version"], cwd=project_dir, capture_output=True, text=True, timeout=30
         )
         assert result.returncode == 0, f"Python not available: {result.stderr}"
-        assert "Python 3.13" in result.stdout, "Should use Python 3.13"
+        assert result.stdout.startswith(("Python 3.13", "Python 3.14")), "Should use Python 3.13 or later"
 
 
 # Helper functions for server testing

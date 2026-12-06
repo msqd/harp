@@ -258,6 +258,9 @@ jobs:
       matrix:
         include:
           - python-version: '3.13'
+          - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -297,6 +300,9 @@ jobs:
       matrix:
         include:
           - python-version: '3.13'
+          - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -337,6 +343,9 @@ jobs:
       matrix:
         include:
           - python-version: '3.13'
+          - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -371,9 +380,17 @@ jobs:
   # Tests that spawn real processes: uv run / uvx harp-proxy, python -m harp, the wheel, harp create project.
   # See https://github.com/msqd/harp/issues/921.
   test-backend-subprocess:
-    name: Test Backend Subprocess
+    name: Test Backend Subprocess (Py${{ matrix.python-version }})
     runs-on: ubuntu-24.04
     needs: check-lockfile
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: '3.13'
+          - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -385,7 +402,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: '3.13'
+          python-version: ${{ matrix.python-version }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
@@ -679,6 +696,9 @@ jobs:
       matrix:
         include:
           - python-version: '3.13'
+          - python-version: '3.14'
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     permissions:
       contents: read
     steps:
@@ -794,7 +814,7 @@ jobs:
           enable-cache: false
 
       - name: Export uv.lock as the image constraints
-        run: uv run --locked --no-dev python bin/check_docker_lock.py export > dist/constraints.txt
+        run: uv run --locked --no-dev --python 3.14 python bin/check_docker_lock.py export > dist/constraints.txt
 
       - name: Determine version and tags
         id: meta
@@ -856,7 +876,7 @@ jobs:
       - name: Image ships exactly uv.lock
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
-        run: uv run --locked --no-dev python bin/check_docker_lock.py check "${TAGS%%,*}"
+        run: uv run --locked --no-dev --python 3.14 python bin/check_docker_lock.py check "${TAGS%%,*}"
 
       # A fixable high or critical vulnerability fails the job before anything is pushed.
       - name: Scan Docker image
@@ -956,7 +976,7 @@ jobs:
           enable-cache: false
 
       - name: Export uv.lock as the image constraints
-        run: uv run --locked --no-dev python bin/check_docker_lock.py export > dist/constraints.txt
+        run: uv run --locked --no-dev --python 3.14 python bin/check_docker_lock.py export > dist/constraints.txt
 
       - name: Determine version and tags
         id: meta
@@ -1000,7 +1020,7 @@ jobs:
       - name: Image ships exactly uv.lock
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
-        run: uv run --locked --no-dev python bin/check_docker_lock.py check "${TAGS%%,*}"
+        run: uv run --locked --no-dev --python 3.14 python bin/check_docker_lock.py check "${TAGS%%,*}"
 
       # A fixable high or critical vulnerability fails the job before anything is pushed.
       - name: Scan Docker image
