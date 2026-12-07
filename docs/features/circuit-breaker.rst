@@ -101,8 +101,9 @@ See the :doc:`proxy settings reference <../apps/proxy/settings>` for the full co
 
 With these thresholds, the naive algorithm marks a URL as down after three consecutive failure
 signals, and marks it up again after two consecutive success signals. A success signal resets
-the failure count; a failure signal resets the success count. Probes emit success signals for HTTP 2xx and 3xx responses,
-and failure signals for other responses or request errors, independently of ``break_on``.
+the failure count; a failure signal resets the success count. Probes emit success signals for
+HTTP 2xx and 3xx responses, and failure signals for other responses or request errors,
+independently of ``break_on``.
 An absolute probe ``path`` such as ``/health`` replaces the path of the URL: for
 ``https://api.example.com/v1/``, write ``health`` to probe ``https://api.example.com/v1/health``.
 
