@@ -15,9 +15,8 @@ Storage
 - **Transactions record the forwarded request**: a new ``forwarded-request`` message holds the headers sent upstream,
   and ``messages.kind`` is widened to 20 characters. On PostgreSQL the migration widens it (``harp-proxy db:migrate up
   head``, or at start with ``storage.migrate``). ``harp-proxy db:migrate down e4b8a60d3f19`` narrows it back and
-  **deletes the forwarded messages** recorded since: the other messages stay. SQLite files are never migrated: a file
-  written by 0.13 keeps working until it is recreated, but new forwarded messages need the wider column, so delete the
-  file or run ``harp-proxy db:reset``.
+  **deletes the forwarded messages** recorded since: the other messages stay. SQLite files are never migrated: see the
+  previous point.
 
 - **Headers a rule removes are now stored**: the ``request`` message holds the headers as the client sent them, not as
   they are after the ``on_request`` rules. A client header that a rule deletes (a key swapped for upstream
