@@ -6,7 +6,12 @@ Harp is also installable using a Python package manager (most likely, `pip`).
 Install with PIP
 ::::::::::::::::::
 
-You need a working Python 3.13 or 3.14 environment with the `pip` package manager (or another package manager of your choice).
+You need a working Python 3.13, 3.14 or 3.15 environment with the `pip` package manager (or another package manager of your choice).
+
+.. note::
+   On Linux, Python 3.15 needs glibc 2.39 or later (Ubuntu 24.04, Debian 13) or musl (Alpine): older systems have no ``orjson`` wheel for 3.15
+   and ``pip`` would build it from source. On those systems, use Python 3.13 or 3.14.
+
 To install it, run:
 
 .. code-block:: shell

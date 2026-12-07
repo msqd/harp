@@ -6,7 +6,7 @@ authors = [
     {name = {{ cookiecutter.author_name | tojson }}, email = {{ cookiecutter.author_email | tojson }}},
 ]
 readme = "README.rst"
-requires-python = ">=3.13,<3.15"
+requires-python = ">=3.13,<3.16"
 dependencies = [
     "{{cookiecutter.__harp_requirement}}",
 ]
