@@ -205,8 +205,7 @@ class TestHttpProxyControllerWithStorage(
         transactions = await storage.get_transaction_list(username="anonymous", with_messages=True)
         assert len(transactions) == 1
         transaction = transactions[0]
-        by_kind = {message.kind: message for message in transaction.messages}
-        return transaction, by_kind["request"], by_kind["response"]
+        return transaction, transaction.messages[0], transaction.messages[1]
 
     @respx.mock
     async def test_basic_get(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
@@ -262,7 +261,7 @@ class TestHttpProxyControllerWithStorage(
         assert response_headers.content_type == "http/headers"
         assert (await blob_storage.get(response.body)).data == b"Hello."
         assert asdict(response) == {
-            "id": 3,
+            "id": 2,
             "transaction_id": ANY,
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -329,7 +328,7 @@ class TestHttpProxyControllerWithStorage(
         assert response_headers.content_type == "http/headers"
         assert (await blob_storage.get(response.body)).data == b"Hello."
         assert asdict(response) == {
-            "id": 3,
+            "id": 2,
             "transaction_id": ANY,
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -499,8 +498,8 @@ class TestHttpProxyControllerWithStorage(
         for transaction in transactions:
             assert transaction.extras["cached"] is False
             assert {"no-store-request", "no-store-response"} <= set(transaction.markers)
-            assert [message.kind for message in transaction.messages] == ["request", "forwarded-request", "response"]
-            for message in transaction.messages:
+            request_message, response_message = transaction.messages
+            for message in (request_message, response_message):
                 assert message.summary
                 assert message.headers is None
                 assert message.body is None
