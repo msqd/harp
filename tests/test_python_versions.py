@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
 WORKFLOWS = ROOT / ".github" / "workflows"
 WORKFLOW = (WORKFLOWS / "cicd.yml").read_text()
-TESTED = {"3.13", "3.14"}
+TESTED = {"3.13", "3.14", "3.15"}
 PYTHON_JOBS = {
     "test-backend-core",
     "test-backend-apps",
@@ -31,7 +31,7 @@ def _jobs() -> dict[str, str]:
 
 
 def test_requires_python_is_capped_at_the_newest_tested_minor():
-    assert PYPROJECT["project"]["requires-python"] == ">=3.13,<3.15"
+    assert PYPROJECT["project"]["requires-python"] == ">=3.13,<3.16"
 
 
 def test_classifiers_list_exactly_the_tested_versions():
@@ -49,7 +49,7 @@ def test_every_python_job_runs_every_tested_version():
 
 
 def test_default_interpreter_is_pinned_within_requires_python():
-    """A plain `uv sync` must not pick a newer interpreter than the supported range (3.15 does not install)."""
+    """A plain `uv sync` must not pick a newer interpreter than the supported range."""
     pinned = (ROOT / ".python-version").read_text().strip()
     assert re.fullmatch(r"3\.\d+", pinned)
     assert f"{pinned}.0" in SpecifierSet(PYPROJECT["project"]["requires-python"])
