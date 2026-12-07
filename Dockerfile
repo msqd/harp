@@ -1,6 +1,6 @@
 # Pinned by digest, bumped by Dependabot (docker ecosystem). Keep the tag next to the digest.
-# The image runs the newest supported Python (3.14, see requires-python) while CI also tests 3.13 and `.python-version` pins 3.13 for
-# development: the shipped image is the one that follows the upper end of the range.
+# The image runs Python 3.14, one minor below the newest supported one (3.15, see requires-python): CI tests 3.13, 3.14 and 3.15, and `.python-version` pins 3.13 for
+# development. Move the image to 3.15 once its base is available and vetted.
 FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS builder
 
 # dist/ holds the CI wheel and constraints.txt, the runtime lock exported by `bin/check_docker_lock.py export`:

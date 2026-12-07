@@ -79,3 +79,10 @@ def test_every_matrix_job_pins_uv_to_the_matrix_interpreter():
             assert env, f"{workflow.name}:{name} has no job-level env"
             assert "      UV_PYTHON: ${{ matrix.python-version }}\n" in env.group(1), f"{workflow.name}:{name}"
     assert checked >= len(PYTHON_JOBS)
+
+
+def test_lower_bounds_job_runs_every_tested_version():
+    """The declared floors must install and pass on every tested Python, 3.15 included (no wheel below them)."""
+    job = _split_jobs((WORKFLOWS / "upper-bounds.yml").read_text())["lower-bounds"]
+    assert set(re.findall(r"python-version: '(3\.\d+)'", job)) == TESTED
+    assert "      UV_PYTHON: ${{ matrix.python-version }}\n" in job

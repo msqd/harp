@@ -46,16 +46,19 @@ dependencies = [
     "httpx>=0.28,<0.29",
     "hypercorn>=0.17,<0.18",
     "multidict>=6.9.1,<7",
-    "orjson>=3.11.6,<4",
+    # 3.12.0 is the first release with cp315 wheels.
+    "orjson>=3.12,<4",
     # Deliberately unbounded above: packaging is a PyPA core utility much of the
     # environment also depends on, and a cap on it propagates to co-installed
     # packages. We use two frozen names from it (Version, InvalidVersion).
     "packaging>=23.2",
     # Imported directly (harp_apps.metrics, harp.commandline.server).
     "prometheus-client>=0.20,<1",
-    "pydantic>=2.12,<3",
+    # 2.14.0 is the first release pinning a pydantic-core with cp315 wheels (2.50.0; 2.13.x pins 2.46).
+    "pydantic>=2.14,<3",
     "pyheck>=0.1,<0.2",
-    "pyyaml>=6.0.3,<7",
+    # 6.0.4 is the first release with cp315 wheels.
+    "pyyaml>=6.0.4,<7",
     "redis>=5.2,<8.1",
     "rich>=14.0,<15",
     "rich-click>=1.9,<2",
@@ -65,8 +68,8 @@ dependencies = [
     "structlog>=25,<27",
     "svix-ksuid>=0.6,<0.7",
     # The default event loop. No wheels for Windows: HARP falls back to the asyncio loop there.
-    # 0.22.1 is the first release with cp314 wheels.
-    "uvloop>=0.22.1,<0.24; sys_platform != 'win32' and sys_platform != 'cygwin'",
+    # 0.22.1 is the first release with cp314 wheels, 0.23.0 the first with cp315 wheels.
+    "uvloop>=0.23,<0.24; sys_platform != 'win32' and sys_platform != 'cygwin'",
     "whistle>=2.0.1,<3",
 ]
 
@@ -121,7 +124,8 @@ dev = [
     "syrupy>=5.0,<5.1",
     "testcontainers[postgres]>=4.7,<4.14",
     "towncrier>=26.9.0",
-    "watchfiles>=1.1,<1.3",
+    # 1.2.0 is the first release with cp315 wheels.
+    "watchfiles>=1.2,<1.3",
     "makersquad-sphinx-theme==3.9.0",
 ]
 
@@ -131,9 +135,9 @@ default-groups = ["dev"]
 exclude-newer = "3 days"
 # GHSA-cx6f-vjhg-g3cc: 21.14.9 to 21.14.12 are vulnerable, 21.14.13 is the fix. Drop once it is 3 days old.
 exclude-newer-package = { virtualenv = false, makersquad-sphinx-theme = false }
-# First uv that reads a relative exclude-newer is 0.9.17 (bisected with `uv lock --check`).
+# First uv that reads this project's lock (its `[options]` table, relative exclude-newer included) is 0.9.25 (bisected with `uv lock --check`: 0.9.24 fails).
 # Older uv cannot even parse this table, so this line documents the floor more than it enforces it.
-required-version = ">=0.9.17"
+required-version = ">=0.9.25"
 
 [tool.hatch.build.targets.sdist]
 include = [

@@ -1037,12 +1037,12 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28,<0.29" },
     { name = "hypercorn", specifier = ">=0.17,<0.18" },
     { name = "multidict", specifier = ">=6.9.1,<7" },
-    { name = "orjson", specifier = ">=3.11.6,<4" },
+    { name = "orjson", specifier = ">=3.12,<4" },
     { name = "packaging", specifier = ">=23.2" },
     { name = "prometheus-client", specifier = ">=0.20,<1" },
-    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pydantic", specifier = ">=2.14,<3" },
     { name = "pyheck", specifier = ">=0.1,<0.2" },
-    { name = "pyyaml", specifier = ">=6.0.3,<7" },
+    { name = "pyyaml", specifier = ">=6.0.4,<7" },
     { name = "redis", specifier = ">=5.2,<8.1" },
     { name = "rich", specifier = ">=14.0,<15" },
     { name = "rich-click", specifier = ">=1.9,<2" },
@@ -1051,7 +1051,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.45,<3" },
     { name = "structlog", specifier = ">=25,<27" },
     { name = "svix-ksuid", specifier = ">=0.6,<0.7" },
-    { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.22.1,<0.24" },
+    { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.23,<0.24" },
     { name = "whistle", specifier = ">=2.0.1,<3" },
 ]
 provides-extras = ["argon2", "postgresql", "sentry"]
@@ -1092,7 +1092,7 @@ dev = [
     { name = "syrupy", specifier = ">=5.0,<5.1" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.7,<4.14" },
     { name = "towncrier", specifier = ">=26.9.0" },
-    { name = "watchfiles", specifier = ">=1.1,<1.3" },
+    { name = "watchfiles", specifier = ">=1.2,<1.3" },
 ]
 
 [[package]]

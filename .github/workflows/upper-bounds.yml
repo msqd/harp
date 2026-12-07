@@ -35,10 +35,17 @@ jobs:
         run: uv run --no-project --with packaging python bin/check_upper_bounds.py
 
   lower-bounds:
-    name: Lower bounds install and pass the suite (Py3.13)
+    name: Lower bounds install and pass the suite (Py${{ matrix.python-version }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: '3.13'
+          - python-version: '3.14'
+          - python-version: '3.15'
     env:
-      UV_PYTHON: '3.13'
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
