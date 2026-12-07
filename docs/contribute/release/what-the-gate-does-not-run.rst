@@ -15,18 +15,19 @@ What the gate does not run
 The thesis, in one example
 ::::::::::::::::::::::::::
 
-Under the default test matrix, HARP's MySQL tests are not red. They are **absent**.
+Under 0.13's default test matrix, HARP's MySQL tests are not red. They are **absent**.
 
 .. code-block:: shell-session
 
-    $ uv run pytest harp_apps/storage -k mysql -q --collect-only
+    $ uv run pytest harp_apps/storage -k mysql -q --collect-only  # on 0.13
     1/101 tests collected (100 deselected)
 
 The one test that collects compiles SQL and never opens a connection. ``make qa`` does not fail on
 MySQL. It silently has no MySQL, and reports success.
 
-Since #916, ``make qa-full`` installs the ``mysql`` driver group and runs the MySQL and MariaDB test bodies
-through aiomysql. The default ``make qa`` still does not: it runs no MySQL at all.
+Before 0.14 (when MySQL and MariaDB were removed), ``make qa-full`` installed the ``mysql`` driver group and ran
+the MySQL and MariaDB test bodies through aiomysql, since #916. The default ``make qa`` never did: it ran no MySQL
+at all.
 
 That is not a broken test or a failing gate. It is a whole supported backend quietly not present in
 the run, counted as a pass. Everything else in this document is a variation on it.
@@ -193,8 +194,9 @@ consequence worth noticing on its own: because the driver never reached the URL,
 of the matrix produced an identical connection string, so one of them had never been executed by
 anything while appearing in every test id.
 
-Both defects are fixed (#916): the URL builder sets the driver whatever URL format testcontainers returns, the
-``mysql`` group is synced by default, and asyncmy is dropped. MySQL and MariaDB bodies now run under ``make qa-full``.
+Both defects were fixed (#916): the URL builder set the driver whatever URL format testcontainers returned, the
+``mysql`` group was synced by default, and asyncmy was dropped. MySQL and MariaDB bodies then ran under ``make qa-full``,
+until 0.14 removed them.
 
 Repaired locally, the suite ran and **HARP worked on MySQL and MariaDB**, including the full-text
 search path that a fix in that release had repaired and that no gate had ever executed.
@@ -229,7 +231,7 @@ In no gate at all
       - Where it runs
     * - ``make qa-full`` (all databases)
       - Makefile
-      - nowhere; ``TEST_ALL_DATABASES`` defaults false (CI tests SQLite and PostgreSQL only: MySQL and MariaDB are unsupported since 0.13)
+      - nowhere; ``TEST_ALL_DATABASES`` defaults false (CI tests SQLite and PostgreSQL only: MySQL and MariaDB are unsupported since 0.13, removed in 0.14)
     * - ``-m subprocess`` (35 tests)
       - pytest marker
       - CI, job *Test Backend Subprocess*

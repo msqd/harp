@@ -99,8 +99,10 @@ declare namespace Apps.Proxy {
    *
    *     url: "http://my-endpoint:8080"
    *     pools: [fallback]  # omit for default pool
-   *     failure_threshold: 3
-   *     success_threshold: 1
+   *     liveness:
+   *       type: naive
+   *       failure_threshold: 3
+   *       success_threshold: 1
    */
   export interface RemoteEndpointSettings {
     url: string;

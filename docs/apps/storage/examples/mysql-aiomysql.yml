@@ -1,2 +1,0 @@
-storage:
-  url: mysql+aiomysql://user:password@localhost:3306/harp

@@ -1,11 +1,24 @@
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, List
 
-from sqlalchemy import TIMESTAMP, Boolean, Column, Float, ForeignKey, Integer, String, Table, Text, exists, insert
+from sqlalchemy import (
+    TIMESTAMP,
+    Boolean,
+    Column,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Table,
+    Text,
+    exists,
+    insert,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship, selectinload
 
 from harp.models.transactions import Transaction as TransactionModel
-from harp.models.transactions import decode_markers
+from harp.models.transactions import REMOTE_MAX_LENGTH, decode_markers
 
 from .base import Base, Repository, with_session
 from .flags import FLAGS_BY_TYPE, UserFlag
@@ -23,6 +36,8 @@ transaction_tag_values_association_table = Table(
         primary_key=True,
     ),
     Column("value_id", ForeignKey("tag_values.id", ondelete="CASCADE"), primary_key=True),
+    # The primary key serves "transaction -> values"; this one serves "value -> transactions" (tag filters).
+    Index("ix_trans_tag_values_value_id_transaction_id", "value_id", "transaction_id"),
 )
 
 
@@ -35,9 +50,11 @@ class Transaction(Base):
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), index=True)
     finished_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     elapsed: Mapped[float] = mapped_column(Float(), nullable=True)
+    ttfb: Mapped[float] = mapped_column(Float(), nullable=True)
     tpdex: Mapped[int] = mapped_column(Integer(), nullable=True)
     x_method: Mapped[str] = mapped_column(String(16), nullable=True, index=True)
     x_status_class: Mapped[str] = mapped_column(String(3), nullable=True, index=True)
+    x_remote: Mapped[str] = mapped_column(String(REMOTE_MAX_LENGTH), nullable=True, index=True)
     x_cached: Mapped[str] = mapped_column(String(32), nullable=True)
     x_no_cache: Mapped[bool] = mapped_column(Boolean(), nullable=True, default=False)
     markers: Mapped[str] = mapped_column(Text(), nullable=True)
@@ -71,9 +88,11 @@ class Transaction(Base):
             started_at=self.started_at.replace(tzinfo=UTC),
             finished_at=(self.finished_at.replace(tzinfo=UTC) if self.finished_at else self.finished_at),
             elapsed=self.elapsed,
+            ttfb=self.ttfb,
             tpdex=self.tpdex,
             extras=dict(
                 method=self.x_method,
+                remote=self.x_remote,
                 status_class=self.x_status_class,
                 cached=bool(self.x_cached),
                 no_cache=bool(self.x_no_cache),

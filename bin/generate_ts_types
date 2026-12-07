@@ -1,6 +1,5 @@
 #! /usr/bin/env python
 
-import glob
 import os
 import sys
 from shutil import copyfile
@@ -13,7 +12,7 @@ from harp.utils.config import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tools.typescript import generate_schema, generate_typescript_and_jsonschema
+from tools.typescript import collect_models, generate_schema, generate_typescript_and_jsonschema
 
 logger = get_logger(__name__)
 
@@ -31,47 +30,7 @@ def generate_typescript_definitions_for_application(
         namespace (str, optional): The namespace to use in the TypeScript definitions.
 
     """
-    models = []
-    for file in sorted(glob.glob(f"harp_apps/{application_name}/**/*.py", root_dir=ROOT_DIR, recursive=True)):
-        mod_path, _ = os.path.splitext(file)
-        mod_path = mod_path.split(os.sep)
-        if mod_path[-1] == "__init__":
-            mod_path = mod_path[:-1]
-        if (
-            "tests" in mod_path
-            or "node_modules" in mod_path
-            or (mod_path[-1].startswith("__") and mod_path[-1].endswith("__"))
-        ):
-            continue
-        mod_fullpath = ".".join(mod_path)
-        mod_path, mod_name = mod_fullpath.rsplit(".", 1)
-        try:
-            module = getattr(__import__(mod_path, fromlist=[mod_name]), mod_name)
-        except Exception as e:
-            logger.debug(f"{mod_fullpath} (skip: {e})")
-            continue
-        for name in dir(module):
-            # ignore private
-            if name.startswith("_"):
-                continue
-
-            obj = getattr(module, name)
-
-            # ignore non-type
-            if not isinstance(obj, type):
-                logger.debug(f"{mod_fullpath}.{name} (skip: not a type)")
-                continue
-
-            # ignore non local
-            if obj.__module__ != mod_fullpath:
-                logger.debug(f"{mod_fullpath}.{name} (skip: non local)")
-                continue
-
-            if not hasattr(obj, "model_json_schema"):
-                logger.debug(f"{mod_fullpath}.{name} (skip: no json schema generator)")
-                continue
-
-            models.append(obj)
+    models = collect_models(application_name)
 
     schema = generate_schema(models)
     with generate_typescript_and_jsonschema(schema, namespace=namespace) as (ts_filename, schema_filename):

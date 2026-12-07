@@ -10,8 +10,8 @@ from harp.http import HttpRequest
 from harp_apps.dashboard.controllers import DashboardController
 from harp_apps.dashboard.settings import BasicAuthSettings, DashboardSettings
 from harp_apps.dashboard.settings.auth import User
-from harp_apps.storage import worker as _worker  # noqa: F401  (registers the `dropped` counter)
 from harp_apps.storage.types import IStorage
+from harp_apps.storage.worker import DROPPED_KINDS  # importing registers the `dropped` counter
 
 
 def create_controller(settings: DashboardSettings | None = None) -> DashboardController:
@@ -38,8 +38,8 @@ async def test_dashboard_port_serves_metrics():
     body = response.body.decode()
     assert response.status == 200
     assert response.headers["content-type"].startswith("text/plain")
-    assert "async_worker_queue_backlog" in body
-    assert "dropped" in body
+    assert "harp_async_worker_queue_backlog" in body
+    assert "harp_dropped" in body
 
 
 async def test_dashboard_metrics_follow_dashboard_auth():
@@ -81,7 +81,7 @@ async def test_metrics_port_serves_metrics_on_its_own_port():
     assert 9100 in resolver.ports
     response = await resolver.resolve_by_port(9100)(metrics_request())
     assert response.status == 200
-    assert "async_worker_queue_backlog" in response.body.decode()
+    assert "harp_async_worker_queue_backlog" in response.body.decode()
 
 
 async def test_dropped_series_exist_before_any_drop():
@@ -89,5 +89,6 @@ async def test_dropped_series_exist_before_any_drop():
     response = await create_controller()(metrics_request(), AsyncMock())
 
     body = response.body.decode()
-    for kind in ("transactions", "messages", "headers", "bodies"):
-        assert f'dropped_total{{kind="{kind}"}}' in body
+    for kind in DROPPED_KINDS:
+        assert f'harp_dropped_total{{kind="{kind}"}}' in body
+    assert 'harp_dropped_total{kind="headers"}' not in body

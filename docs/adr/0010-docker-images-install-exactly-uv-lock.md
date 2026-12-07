@@ -6,7 +6,7 @@
 
 The Docker image installs the CI wheel with `pip install -c constraints.txt`, where `constraints.txt` is
 `uv export --locked --no-dev --no-emit-project --no-hashes` for the extras the image installs
-(`postgresql`, `mysql`, `sentry`). Every runtime dependency, direct or transitive, is the version CI
+(`postgresql`, `sentry`). Every runtime dependency, direct or transitive, is the version CI
 tested. CI then lists the packages installed in the built image and fails if they differ from the same
 export.
 

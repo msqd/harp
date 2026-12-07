@@ -32,3 +32,22 @@ def test_generate_types_fails_when_json2ts_fails(tmp_path, restore_generated_fil
     assert result.returncode != 0
     types = MODELS_DIR / "Transaction.d.ts"
     assert types.read_bytes() == restore_generated_files[types], "a failing json2ts must not truncate the types"
+
+
+def test_collected_models_are_independent_of_pydantic_generics_naming():
+    from tools.typescript import collect_models
+
+    names = [model.__name__ for model in collect_models("proxy")]
+
+    assert not [name for name in names if name.startswith("Stateful[")]
+    assert [name for name in names if name.startswith("BaseLiveness[")] == [
+        "BaseLiveness[IgnoreLivenessSettings]",
+        "BaseLiveness[InheritLivenessSettings]",
+        "BaseLiveness[LeakyBucketLivenessSettings]",
+        "BaseLiveness[NaiveLivenessSettings]",
+    ]
+    assert (
+        names.index("BaseLivenessSettings")
+        < names.index("BaseLiveness[IgnoreLivenessSettings]")
+        < names.index("IgnoreLiveness")
+    )

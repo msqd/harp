@@ -1,4 +1,5 @@
 import logging
+from datetime import UTC, datetime
 from re import escape
 from unittest.mock import ANY, Mock, patch
 
@@ -23,6 +24,17 @@ class TestSystemController(
     StorageTestFixtureMixin,
 ):
     @parametrize_with_settings({})
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_storage_counts_leave_out_the_dropped_metrics(self, controller: SystemController, sql_storage):
+        await sql_storage.metrics.insert_values({"storage.transactions": 12})
+        await sql_storage.record_dropped({datetime.now(UTC): {"bodies": 3}})
+
+        response = await controller.get_storage()
+
+        assert response["counts"] == {"transactions": 12}
+
+    @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("sql")
     async def test_get_settings_empty(self, controller: SystemController):
@@ -35,6 +47,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -51,6 +64,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": {"url": "redis://redis.example.com:1234/42"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -66,6 +80,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -81,6 +96,7 @@ class TestSystemController(
                 "url": RE(r".*://test:\*\*\*@.*"),
                 "blobs": ANY,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -150,7 +166,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings({})
@@ -163,7 +179,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -181,7 +197,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -202,7 +218,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_database_urls("postgresql")
@@ -219,6 +235,7 @@ class TestSystemControllerThroughASGI(
                 "enabled": True,
                 "migrate": True,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
                 "url": RE(escape("postgresql+asyncpg://test:***@") + r".*"),
             },
         }
@@ -229,6 +246,7 @@ class TestSystemControllerThroughASGI(
             "storage": {
                 "blobs": {"type": "redis"},
                 "redis": {"url": "redis://user:password@localhost:6379/0"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
     )
@@ -242,7 +260,7 @@ class TestSystemControllerThroughASGI(
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
             b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":{"url":"redis://us'
-            b'er:***@localhost:6379/0"}}}'
+            b'er:***@localhost:6379/0"},"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(

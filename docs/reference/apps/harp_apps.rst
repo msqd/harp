@@ -30,3 +30,4 @@ Submodules
     .proxy <harp_apps.proxy>
     .rules <harp_apps.rules>
     .storage <harp_apps.storage>
+    .update_check <harp_apps.update_check>

@@ -1,0 +1,1 @@
+Transactions store the headers HARP forwarded to the remote as a ``forwarded-request`` message, redacted like the inbound ones; the stored request now keeps the headers as the client sent them, before rules ran.

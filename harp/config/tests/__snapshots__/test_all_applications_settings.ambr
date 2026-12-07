@@ -283,5 +283,17 @@
       {}
   
     ''',
+    'harp_apps.storage.settings.sampling.SamplingSettings': '''
+      {}
+  
+    ''',
+  })
+# ---
+# name: test_all_applications_default_settings[harp_apps.update_check]
+  dict({
+    'harp_apps.update_check.settings.UpdateCheckSettings': '''
+      {}
+  
+    ''',
   })
 # ---

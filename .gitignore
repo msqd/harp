@@ -31,7 +31,6 @@
 .pybuilder/
 .pyre/
 .pytest_cache/
-.python-version
 .pytype/
 .ropeproject
 .scrapy

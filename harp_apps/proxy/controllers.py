@@ -2,20 +2,30 @@ import re
 import unicodedata
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
 from httpx import AsyncClient, codes
+from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
 from urllib.parse import unquote_to_bytes, urlencode, urlsplit
 from whistle import IAsyncEventDispatcher
 
 from harp import get_logger
-from harp.http import BaseHttpMessage, ClientDisconnected, HttpError, HttpRequest, HttpResponse, RejectedRequest
+from harp.http import (
+    BaseHttpMessage,
+    ClientDisconnected,
+    ForwardedHttpRequest,
+    HttpError,
+    HttpRequest,
+    HttpResponse,
+    RejectedRequest,
+)
 from harp.http.utils import HOP_BY_HOP_HEADERS, hop_by_hop_names, parse_cache_control
 from harp.models import Transaction
 from harp.utils.api import api
+from harp.utils.bytes import header_str
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp.utils.tpdex import tpdex
 from harp.settings import (
@@ -23,12 +33,16 @@ from harp.settings import (
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
-from harp_apps.storage.constants import CLIENT_DISCONNECTED, DEFAULT_MAX_RECORDED_BODY_SIZE, TRUNCATED_RESPONSE_BODY
-from .adapters import HttpClientProxyAdapter, strip_credentials
+from harp_apps.storage.constants import (
+    CLIENT_DISCONNECTED,
+    DEFAULT_MAX_RECORDED_BODY_SIZE,
+    TRUNCATED_RESPONSE_BODY,
+    UPSTREAM_DISCONNECTED,
+)
+from .adapters import HttpClientProxyAdapter, metric_url, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
-    CHECKING,
     ERR_BAD_REQUEST_MESSAGE,
     ERR_BAD_REQUEST_STATUS_CODE,
     ERR_BAD_REQUEST_VERBOSE_MESSAGE,
@@ -44,6 +58,7 @@ from .events import (
     EVENT_PROXY_ERROR,
     EVENT_TRANSACTION_ENDED,
     EVENT_TRANSACTION_MESSAGE,
+    EVENT_TRANSACTION_REMOTE,
     EVENT_TRANSACTION_STARTED,
     HttpMessageEvent,
     ProxyErrorEvent,
@@ -63,6 +78,10 @@ ProxyFilterResult = Optional[ProxyFilterEvent | HttpResponse | dict]
 
 MAX_FORWARDED_URL_LENGTH = 65_536
 """Longest URL httpx accepts; anything longer is refused before it gets there."""
+
+
+#: Response extension telling whether the upstream's response is a stream (see :func:`_is_streamed`).
+STREAMED_EXTENSION = "harp_streamed"
 
 
 class ProxyRoutingError(Exception):
@@ -183,6 +202,14 @@ class HttpProxyController(AbstractHttpProxyController):
 
     @override
     async def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = await self._handle(request)
+        # Whoever answers (upstream, cache, a rule, an error), the client gets the id to find the transaction by. The
+        # client's own `x-request-id` never stands in for it, and an upstream's is replaced.
+        if transaction := request.extensions.get("transaction"):
+            response.headers["x-request-id"] = transaction.id
+        return response
+
+    async def _handle(self, request: HttpRequest) -> HttpResponse:
         base_url = None
         limit = self.max_request_body_size
         if limit is not None and _declared_length(request) > limit:
@@ -210,6 +237,8 @@ class HttpProxyController(AbstractHttpProxyController):
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
+                context.transaction.extras["remote"] = metric_url(base_url)
+                await self.adispatch(EVENT_TRANSACTION_REMOTE, TransactionEvent(context.transaction))
             except IndexError as exc:
                 response = HttpError(
                     "Unavailable",
@@ -268,21 +297,35 @@ class HttpProxyController(AbstractHttpProxyController):
         At most :attr:`max_recorded_body_size` bytes of the body are recorded and held in memory. A longer body is
         still sent whole, and the transaction gets the ``truncated-response-body`` marker. A client going away before
         the end of the body leaves the transaction recorded with what was read, and the ``client-disconnected`` marker.
+        An upstream breaking the body midway leaves it recorded the same way, with the ``upstream-disconnected`` marker.
         """
 
-        async def on_end(stream: RecordingStream, error: Optional[Exception]):
-            if error is not None:
+        # What the response said before the controller adds its own `x-request-id`: it is not recorded, it would make
+        # every transaction's headers a blob of its own.
+        headers = CIMultiDict(response.headers)
+
+        async def on_end(stream: RecordingStream, error: Optional[Exception]) -> bool:
+            disconnected = error is not None and _get_base_network_error_type(type(error)) is not None
+            if error is not None and not disconnected:
+                # Not the upstream going away (a decoding error, a bug): recorded as a failure, and it propagates.
                 await self.failure(transaction, base_url, error)
-                return
+                return False
+            if error is not None:
+                # The client already got the status and the headers: record that, not an error it never saw.
+                await self.report_error(transaction, base_url, error)
+                transaction.markers.add(UPSTREAM_DISCONNECTED)
+                detail = f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
+                self.warning(f"upstream disconnected mid-body ({detail})", transaction=transaction)
             if stream.truncated:
                 transaction.markers.add(TRUNCATED_RESPONSE_BODY)
-            if stream.abandoned:
+            if error is None and stream.abandoned:
                 transaction.markers.add(CLIENT_DISCONNECTED)
             recorded = HttpResponse(
-                stream.recorded, status=response.status, headers=response.headers, extensions=response.extensions
+                stream.recorded, status=response.status, headers=headers, extensions=response.extensions
             )
             recorded.created_at = response.created_at
-            await self.end_transaction(transaction, recorded)
+            await self.end_transaction(transaction, recorded, first_byte_at=stream.first_byte_at)
+            return disconnected
 
         response.stream = RecordingStream(response.stream, limit=self.max_recorded_body_size, on_end=on_end)
         return response
@@ -303,10 +346,19 @@ class HttpProxyController(AbstractHttpProxyController):
         :param full_url: The full URL to which the request is forwarded.
         :return: The HTTP response received from the remote server, its body streamed from the remote as it is read.
         """
-        response = await self.proxy.send(context.request, full_url, transaction=transaction)
 
-        # Update the status of the remote URL based on the response status code
-        self.remote.notify_url_status(base_url, response.status_code)
+        async def record_forwarded(remote_request) -> None:
+            forwarded = ForwardedHttpRequest(
+                method=remote_request.method,
+                path=remote_request.url.raw_path.partition(b"?")[0].decode("ascii"),
+                query=remote_request.url.params.multi_items(),
+                headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
+            )
+            await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, forwarded))
+
+        response = await self.proxy.send(
+            context.request, full_url, transaction=transaction, on_forward=record_forwarded
+        )
 
         # Our cache answers this in the response extensions, and the adapter copies that answer into
         # `X-Cache` for the client's benefit. Reading the header back here instead would take the
@@ -314,9 +366,15 @@ class HttpProxyController(AbstractHttpProxyController):
         # (CloudFront, Fastly and Varnish all do), and its hit would be recorded as ours.
         is_response_from_cache = bool(response.extensions.get("hishel_from_cache"))
 
-        # If the remote URL is in CHECKING status and the response is successful, set it up
-        if self.remote[base_url].status == CHECKING and 200 <= response.status_code < 400:
-            self.remote.set_up(base_url)
+        # Update the liveness of the remote URL. A response served from the cache never reached it: it says nothing.
+        # A break_on status is a failure as soon as it is known; any other response is a success once its body
+        # has been read whole (a body failing midway is reported as a failure instead, when the stream ends).
+        on_complete = None
+        if not is_response_from_cache:
+            if self.remote.is_break_status(response.status_code):
+                self.remote.notify_url_status(base_url, response.status_code)
+            else:
+                on_complete = partial(self.remote.notify_url_status, base_url, response.status_code)
 
         self.debug(
             f"◀◀ {response.status_code} {response.reason_phrase}{' (cached)' if is_response_from_cache else ''}",
@@ -342,8 +400,14 @@ class HttpProxyController(AbstractHttpProxyController):
             if created_at is not None:
                 transaction.extras["cache_age"] = int(time() - created_at)
 
-        proxied = HttpResponse(b"", status=response.status_code, headers=headers)
-        proxied.stream = UpstreamResponseStream(response)
+        # The upstream's framing headers stop at this hop, so what they say about the body is kept for the grading.
+        proxied = HttpResponse(
+            b"",
+            status=response.status_code,
+            headers=headers,
+            extensions={STREAMED_EXTENSION: _is_streamed(response.headers)},
+        )
+        proxied.stream = UpstreamResponseStream(response, on_complete=on_complete)
         return proxied
 
     async def _get_next_url_for(self, context) -> tuple[str, str]:
@@ -387,50 +451,67 @@ class HttpProxyController(AbstractHttpProxyController):
         transaction.extras["status_class"] = "ERR"
 
         if isinstance(response, Exception):
-            error_kind = BREAK_ON_UNHANDLED_EXCEPTION
-            error_name = shouty_snake(type(response).__name__)
-
-            if network_error_type := _get_base_network_error_type(type(response)):
-                error_kind = BREAK_ON_NETWORK_ERROR
-                _status_code, _message, _verbose_message = NETWORK_ERRORS[network_error_type]
-                response = HttpError(
-                    _message,
-                    exception=response,
-                    status=_status_code,
-                    verbose_message=_verbose_message,
-                )
-            else:
-                response = HttpError(
-                    ERR_UNHANDLED_MESSAGE,
-                    exception=response,
-                    status=ERR_UNHANDLED_STATUS_CODE,
-                    verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
-                )
-
-            if error_kind in self.remote.settings.break_on:
-                if base_url and self.remote[base_url].failure(error_name):
-                    self.remote.refresh()
-
-            await self.adispatch(EVENT_PROXY_ERROR, ProxyErrorEvent(transaction, response))
+            response = await self.report_error(transaction, base_url, response)
 
         return await self.end_transaction(transaction, response)
+
+    async def report_error(self, transaction: Transaction, base_url: Optional[str], exc: Exception) -> HttpError:
+        """
+        Turn an exception into an :class:`HttpError`, count it against the remote's liveness when ``break_on`` says so,
+        and dispatch the proxy error event.
+
+        :param transaction: The current transaction object.
+        :param base_url: The base URL of the remote server.
+        :param exc: The exception that caused the failure.
+        :return: The error describing it.
+        """
+        error_kind = BREAK_ON_UNHANDLED_EXCEPTION
+        error_name = shouty_snake(type(exc).__name__)
+
+        if network_error_type := _get_base_network_error_type(type(exc)):
+            error_kind = BREAK_ON_NETWORK_ERROR
+            _status_code, _message, _verbose_message = NETWORK_ERRORS[network_error_type]
+            error = HttpError(_message, exception=exc, status=_status_code, verbose_message=_verbose_message)
+        else:
+            error = HttpError(
+                ERR_UNHANDLED_MESSAGE,
+                exception=exc,
+                status=ERR_UNHANDLED_STATUS_CODE,
+                verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
+            )
+
+        if error_kind in self.remote.settings.break_on:
+            if base_url and self.remote[base_url].failure(error_name):
+                self.remote.refresh()
+
+        await self.adispatch(EVENT_PROXY_ERROR, ProxyErrorEvent(transaction, error))
+        return error
 
     async def end_transaction(
         self,
         transaction: Transaction,
         response: BaseHttpMessage | Exception,
+        *,
+        first_byte_at: Optional[float] = None,
     ) -> HttpResponse:
         """
         Finalize the transaction and dispatch relevant events.
 
         :param transaction: The current transaction object.
         :param response: The response or exception that concluded the transaction.
+        :param first_byte_at: When the first byte of the response body went out to the client, if any did. Without
+            it, the first byte is the last one.
         :return: The final HttpResponse object.
         """
         transaction.finished_at = datetime.now(UTC)
         transaction.elapsed = round(
             (datetime.now(UTC).timestamp() - transaction.started_at.timestamp()) * 1000,
             2,
+        )
+        transaction.ttfb = (
+            transaction.elapsed
+            if first_byte_at is None
+            else min(transaction.elapsed, round((first_byte_at - transaction.started_at.timestamp()) * 1000, 2))
         )
 
         if isinstance(response, HttpError):
@@ -448,7 +529,12 @@ class HttpProxyController(AbstractHttpProxyController):
         else:
             raise ValueError(f"Invalid final message type: {type(response)}")
 
-        transaction.tpdex = 0 if transaction.extras.get("status_class") == "ERR" else tpdex(transaction.elapsed)
+        if transaction.extras.get("status_class") == "ERR":
+            transaction.tpdex = 0
+        else:
+            transaction.tpdex = tpdex(
+                transaction.ttfb if response.extensions.get(STREAMED_EXTENSION) else transaction.elapsed
+            )
 
         # Dispatch message event for response
         await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, response))
@@ -481,6 +567,8 @@ class HttpProxyController(AbstractHttpProxyController):
         for name in _connection_named_headers(request.headers):
             request.headers.popall(name, None)
         request.headers.popall("connection", None)
+
+        request.received_headers = CIMultiDict(request.headers)
 
         # create the context, an event that will be passed through the transaction lifecycle.
         context = ProxyFilterEvent(
@@ -528,6 +616,17 @@ class HttpProxyController(AbstractHttpProxyController):
             context.set_response(await self.failure(context.transaction, None, error))
 
         return context
+
+
+#: Media types of responses meant to be read as they come: graded on their time to first byte.
+STREAMING_MEDIA_TYPES = frozenset({"text/event-stream", "application/x-ndjson", "application/stream+json"})
+
+
+def _is_streamed(headers) -> bool:
+    """Whether the upstream's response is a stream, graded on its time to first byte: its media type (parameters and
+    case ignored) is a streaming one. A body of no declared length is not enough."""
+    media_type = headers.get("content-type", "").partition(";")[0].strip().lower()
+    return media_type in STREAMING_MEDIA_TYPES
 
 
 def _declared_length(request: HttpRequest) -> int:

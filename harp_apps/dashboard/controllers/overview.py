@@ -6,6 +6,8 @@ from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpRequest
 from harp.views import json
 from harp_apps.storage.constants import TimeBucket
+from harp_apps.storage.settings import StorageSettings
+from harp_apps.storage.settings.sampling import SamplingSettings
 from harp_apps.storage.types import IStorage
 
 from ..utils.dates import generate_continuous_time_range, get_start_datetime_from_range
@@ -51,8 +53,9 @@ def _format_aggregate(items, count, key, *, default=None):
 
 @RouterPrefix("/api/overview")
 class OverviewController(RoutingController):
-    def __init__(self, *, storage: IStorage, handle_errors=True, router=None):
+    def __init__(self, *, storage: IStorage, settings: StorageSettings = None, handle_errors=True, router=None):
         self.storage = storage
+        self.sampling = settings.sampling if settings else SamplingSettings()
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/summary")
@@ -123,6 +126,9 @@ class OverviewController(RoutingController):
             start_datetime=start_datetime,
         )
 
+        dropped = await self.storage.dropped_by_time_bucket(time_bucket=time_bucket, start_datetime=start_datetime)
+        transactions_by_date_list = _flag_partial_buckets(transactions_by_date_list, dropped)
+
         mean_tpdex = _calculate_mean_tpdex(transactions_by_date_list)
 
         result = {
@@ -132,9 +138,23 @@ class OverviewController(RoutingController):
             "meanDuration": mean_duration,
             "meanTpdex": mean_tpdex,
             "timeRange": range,
+            "sampling": {"rate": self.sampling.rate_for(endpoint)},
         }
 
         return json(result)
+
+
+def _flag_partial_buckets(buckets, dropped):
+    """Flags the buckets in which the storage dropped items: what they hold is only a part of the traffic.
+
+    The drop counts are global, so they flag a bucket whatever the endpoint filter.
+    """
+    return [
+        {**bucket, "partial": True, "dropped": dropped[bucket["datetime"]]}
+        if bucket["datetime"] in dropped
+        else {**bucket, "partial": False}
+        for bucket in buckets
+    ]
 
 
 def _calculate_mean_tpdex(transactions_by_date_list):

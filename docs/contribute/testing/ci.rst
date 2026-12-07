@@ -28,7 +28,7 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest harp -n auto -m 'not subprocess'``
   * Uses parallel execution (``-n auto``)
   * Skips subprocess-marked tests (run by ``test-backend-subprocess``)
-  * Python 3.13
+  * Python 3.13 and 3.14
 
 **test-backend-apps**
   Tests the ``harp_apps/`` directory
@@ -36,7 +36,7 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest harp_apps -n 1 -m 'not subprocess'``
   * Single worker (``-n 1``) due to testcontainers
   * Includes tests for dashboard, proxy, storage, etc.
-  * Python 3.13
+  * Python 3.13 and 3.14
 
 **test-backend-e2e**
   Tests the ``tests/`` directory (end-to-end tests)
@@ -44,14 +44,14 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest tests -n 1 -m 'not subprocess'``
   * Single worker (``-n 1``)
   * Tests complete workflows
-  * Python 3.13
+  * Python 3.13 and 3.14
 
 **test-backend-subprocess**
   Runs the tests that spawn real processes (``uv run harp-proxy``, ``uvx harp-proxy``, ``python -m harp``, ``harp create project``)
 
   * Runs ``uv run pytest -m subprocess -n auto -v``
   * Required by *All Checks Passed*
-  * Python 3.13
+  * Python 3.13 and 3.14
 
 **test-frontend-unit**
   Runs frontend unit tests with Vitest
@@ -111,7 +111,7 @@ Build and release jobs
   * Uploads wheel artifact (7 day retention)
 
 **test-python-package**
-  Installs the built wheel on Python 3.13 and runs it
+  Installs the built wheel on Python 3.13 and 3.14 and runs it
 
   * Depends on the package build
 
@@ -353,7 +353,8 @@ For maintainers
 
 3. **Version compatibility**
 
-   * Currently testing Python 3.13
+   * Currently testing Python 3.13 and 3.14
+   * Each matrix job sets ``UV_PYTHON`` to its matrix version, so ``uv`` ignores the tracked ``.python-version``
    * Keep dependencies in sync with ``uv.lock``
    * Test wheel installation before release
 

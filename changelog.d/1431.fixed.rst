@@ -1,0 +1,1 @@
+Response-stage rules and listeners (`EVENT_FILTER_PROXY_RESPONSE`, rules `on_response`) now see the client's own `user-agent` and `host`, because the inbound request is no longer rewritten when HARP builds the upstream request; the upstream still receives HARP's.

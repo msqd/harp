@@ -13,6 +13,7 @@ from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
 from harp import get_logger
 from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
+from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
@@ -24,6 +25,7 @@ from harp_apps.http_cache.storages import (
     restore_date,
 )
 from harp_apps.http_cache.streams import ClosableByteStream, UpstreamBody
+from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 
 logger = get_logger(__name__)
 
@@ -121,7 +123,7 @@ def _invalidated_urls(request: httpx.Request, response: httpx.Response) -> list[
         try:
             url = request.url.join(value)
         except httpx.InvalidURL:
-            logger.debug(f"Ignoring unparsable {name} header for invalidation: value={value!r}")
+            logger.debug("Ignoring unparsable header for invalidation", header=name, value=value)
             continue
         if (url.host, url.port, url.scheme) == (request.url.host, request.url.port, request.url.scheme):
             urls.append(url)
@@ -151,6 +153,13 @@ def _peer_address(request: httpx.Request):
 COALESCED_METHODS = frozenset({"GET", "HEAD"})
 
 
+def _lookup_result(response: Response) -> str:
+    """``hit`` when the cache answered, ``stale`` when it held an entry that had to be revalidated, else ``miss``."""
+    if not response.metadata.get("hishel_from_cache"):
+        return "miss"
+    return "stale" if response.metadata.get("hishel_revalidated") else "hit"
+
+
 class AsyncCacheTransport(HishelAsyncCacheTransport):
     def __init__(
         self, *args, coalescing_timeout: float = DEFAULT_TIMEOUT, purge: PurgeSettings | None = None, **kwargs
@@ -168,10 +177,15 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             return await self._handle_purge(request)
 
         internal_request = _httpx_to_internal(request)
+        if on_forward := request.extensions.get(ON_FORWARD_EXTENSION):
+            # Handed on with the request that goes upstream, which is the unwrapped one: only a miss reaches it.
+            internal_request.metadata[ON_FORWARD_EXTENSION] = on_forward
         url = _rewrite_request_url(request)
 
         logger.debug(
-            f"Handling async request with rewritten URL for caching: original_url={request.url}, rewritten_url={url}"
+            "Handling async request with rewritten URL for caching",
+            original_url=str(request.url),
+            rewritten_url=str(url),
         )
 
         wrapped_request = WrappedRequest(
@@ -188,10 +202,12 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         )
 
         if _forbids_storage(request):
-            logger.debug(f"Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5): url={request.url}")
+            logger.debug("Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5)", url=str(request.url))
             internal_response = await self._send_without_caching(wrapped_request)
         else:
             internal_response = await self._handle_cacheable_request(wrapped_request)
+            if request.method in COALESCED_METHODS:
+                HTTP_CACHE_LOOKUPS.labels(_lookup_result(internal_response)).inc()
 
         response = _internal_to_httpx(internal_response)
         _restore_original_expires(response)
@@ -212,7 +228,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         endpoint_name = _endpoint_name(request)
         for url in _invalidated_urls(request, response):
             await self.storage.invalidate(await self._key_for(url, endpoint_name))
-            logger.debug(f"Cache invalidated by {request.method} {request.url}: url={url}")
+            logger.debug("Cache invalidated", method=request.method, request_url=str(request.url), url=str(url))
 
     async def _key_for(self, url: httpx.URL, endpoint_name: str) -> str:
         return await self._cache_proxy._get_key_for_request(Request(method="GET", url=_cache_url(url, endpoint_name)))
@@ -221,13 +237,13 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         """Answer ``PURGE`` here, never upstream: ``403`` for a peer out of the allow-list, else ``200`` or ``404``."""
         peer = _peer_address(request)
         if peer is None or not any(peer in network for network in self._purge.allow):
-            logger.warning(f"Cache purge refused, peer is not allowed: peer={peer} url={request.url}")
+            logger.warning("Cache purge refused, peer is not allowed", peer=peer, url=str(request.url))
             return httpx.Response(403, text="Forbidden")
         key = await self._key_for(request.url.copy_with(fragment=None), _endpoint_name(request))
         if not await self.storage.get_entries(key):
             return httpx.Response(404, text="Not in cache")
         await self.storage.invalidate(key)
-        logger.info(f"Cache purged: url={request.url}")
+        logger.info("Cache purged", url=str(request.url))
         return httpx.Response(200, text="Purged")
 
     async def _send_without_caching(self, request: WrappedRequest) -> Response:

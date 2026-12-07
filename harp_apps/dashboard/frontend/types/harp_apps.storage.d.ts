@@ -15,6 +15,7 @@ declare namespace Apps.Storage {
     migrate?: boolean;
     blobs?: BlobStorageSettings;
     redis?: RedisSettings | null;
+    sampling?: SamplingSettings;
   }
   export interface BlobStorageSettings {
     /**
@@ -56,6 +57,16 @@ declare namespace Apps.Storage {
     url?: string;
     [k: string]: unknown;
   }
+  /**
+   * Share of the transactions that are stored, uniformly at random. The other ones are proxied but leave no trace.
+   */
+  export interface SamplingSettings {
+    rate?: number;
+    endpoints?: Endpoints;
+  }
+  export interface Endpoints {
+    [k: string]: number;
+  }
   export interface BlobStorageSettings1 {
     /**
      * Base type for service definition.
@@ -76,5 +87,12 @@ declare namespace Apps.Storage {
   }
   export interface DatabaseSettings {
     url?: string;
+  }
+  /**
+   * Share of the transactions that are stored, uniformly at random. The other ones are proxied but leave no trace.
+   */
+  export interface SamplingSettings1 {
+    rate?: number;
+    endpoints?: Endpoints;
   }
 }

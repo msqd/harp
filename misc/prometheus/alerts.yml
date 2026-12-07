@@ -1,0 +1,89 @@
+# Prometheus alert rules for HARP. Validate with: promtool check rules misc/prometheus/alerts.yml
+# Routing and receivers belong to your Alertmanager configuration.
+groups:
+  - name: harp
+    rules:
+      - alert: HarpInstanceNotServing
+        # /metrics is served by HARP itself: a scrape only ever sees harp_state="up". A target that is still
+        # discovered but fails its scrape, having served harp_state="up" in the last hour. An instance replaced by a
+        # new one (rolling update) leaves the discovery and stays silent.
+        expr: (up == 0) and on(instance, job) last_over_time(harp_state{harp_state="up"}[1h])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HARP instance {{ $labels.instance }} is not serving"
+          description: "Target {{ $labels.instance }} is discovered but not scraped for 5 minutes, after serving harp_state=\"up\"."
+
+      - alert: HarpNotServing
+        # Fallback for a whole fleet gone (or never seen for an hour), which has no instance to name.
+        expr: absent(harp_state{harp_state="up"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HARP is not serving"
+          description: "No harp_state=\"up\" series for 5 minutes: the target is down, missing or not serving."
+
+      - alert: HarpEndpointDown
+        # Not on harp_proxy_endpoint_up == 0: an idle endpoint reads 0 while CHECKING.
+        expr: harp_proxy_pool_size{pool="default"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Default pool of endpoint {{ $labels.endpoint }} has no url available"
+          description: "Every url of the default pool of endpoint {{ $labels.endpoint }} has been DOWN for 1 minute. A fallback pool, if configured, may still serve it."
+
+      - alert: HarpEndpointFlapping
+        # Not increase(): it ignores the step at which a series appears, that is the first DOWN of a url. A series
+        # without a sample from 10 minutes ago counts its whole value only when it was created in the last 10
+        # minutes, so a fresh Prometheus, a new target or a scrape gap does not fire on a lifetime counter. A HARP
+        # restart resets the counters and hides flapping until the window has passed.
+        expr: |
+          sum by (endpoint, url) (
+            (
+              harp_proxy_endpoint_state_changes_total{to="DOWN"}
+              - harp_proxy_endpoint_state_changes_total{to="DOWN"} offset 10m
+            )
+            or (
+              harp_proxy_endpoint_state_changes_total{to="DOWN"}
+              and (harp_proxy_endpoint_state_changes_created{to="DOWN"} > time() - 600)
+            )
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "Endpoint {{ $labels.endpoint }} went DOWN several times"
+          description: "{{ $labels.url }} went DOWN {{ $value }} times in 10 minutes."
+
+      - alert: HarpStorageShedding
+        expr: sum by (kind) (rate(harp_dropped_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "HARP is shedding {{ $labels.kind }} from storage"
+          description: "The storage queue is backed up: {{ $labels.kind }} are not being stored."
+
+      - alert: HarpStorageBacklogHigh
+        # Bodies start being shed at 100 jobs: warn before.
+        expr: harp_async_worker_queue_backlog > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HARP storage queue backlog is high ({{ $labels.instance }})"
+          description: "The storage queue has held more than 50 jobs for 5 minutes."
+
+      - alert: HarpHigh5xxRatio
+        # What clients saw (a connection error to the upstream is a 503), per endpoint: the dashboard and metrics
+        # controllers are not counted.
+        expr: |
+          sum by (instance, name) (rate(harp_controller_responses_total{name!~"dashboard.*|metrics", status=~"5.."}[5m]))
+            / sum by (instance, name) (rate(harp_controller_responses_total{name!~"dashboard.*|metrics"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of the responses of endpoint {{ $labels.name }} are 5xx"
+          description: "{{ $value | humanizePercentage }} of its responses were 5xx over the last 5 minutes."

@@ -19,6 +19,7 @@ class TestRedactionRules(BaseRulesFlowTest):
         route = respx.get(httpbin, path="/token").mock(return_value=Response(200, content=b"ok"))
         system = await self.create_system(
             {
+                "http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}},  # respx mocks httpx
                 "proxy": {"endpoints": [{"name": "httpbin", "port": 80, "url": httpbin}]},
                 "rules": {
                     "*": {
