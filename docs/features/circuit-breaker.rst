@@ -100,9 +100,9 @@ it after two consecutive success signals. A success signal resets the failure co
 signal resets the success count. Probes emit success signals for HTTP 2xx and 3xx responses,
 and failure signals for other responses or request errors, independently of ``break_on``.
 
-Successful proxied requests do not reset the algorithm's failure count. A successful HTTP 2xx
-or 3xx response from a URL in the half-open state instead marks that URL as up directly,
-without waiting for ``success_threshold``.
+Proxied responses send the same signals, as described above: a status matched by ``break_on``
+is a failure, any other response a success once its body has been read. They count towards
+``failure_threshold`` and ``success_threshold`` like probe signals.
 
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~
