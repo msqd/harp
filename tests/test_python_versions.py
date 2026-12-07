@@ -98,3 +98,9 @@ def test_lower_bounds_job_refuses_to_build_from_source():
     assert re.search(r"--no-build(?![-\w])", install)
     assert set(re.findall(r"--no-binary-package (\S+)", install)) == SDIST_ONLY
     assert "--no-build-package" not in install
+
+
+def test_lower_bounds_job_never_syncs_again_after_the_install():
+    """A `uv run` in a test would re-resolve and upgrade the lowest-direct environment in the middle of the suite."""
+    job = _split_jobs((WORKFLOWS / "upper-bounds.yml").read_text())["lower-bounds"]
+    assert "      UV_NO_SYNC: '1'\n" in job
