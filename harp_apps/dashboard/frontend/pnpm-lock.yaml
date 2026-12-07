@@ -70,8 +70,8 @@ importers:
         specifier: ^4.18.1
         version: 4.18.1
       match-sorter:
-        specifier: ^6.3.4
-        version: 6.3.4
+        specifier: ^8.3.2
+        version: 8.3.2
       prop-types:
         specifier: ^15.8.1
         version: 15.8.1
@@ -420,6 +420,10 @@ packages:
     engines: {node: '>=6.9.0'}
     peerDependencies:
       '@babel/core': ^7.29.6
+
+  '@babel/runtime@7.29.17':
+    resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
+    engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.7':
     resolution: {integrity: sha512-Nq8OhGWiZIZGV6hLHoyAKLLcJihP/xFeBMGJoUrxTX2psI8dCifzLhZISFb+VWS3wFMRDmCGw5R+dOySCqPLhw==}
@@ -3282,8 +3286,12 @@ packages:
   markdown-table@3.0.3:
     resolution: {integrity: sha512-Z1NL3Tb1M9wH4XESsCDEksWoKTdlUafKc4pt0GRwjUyXaCFZ+dc3g2erqB6zm3szA2IUSi7VnPI+o/9jnxh9hw==}
 
-  match-sorter@6.3.4:
-    resolution: {integrity: sha512-jfZW7cWS5y/1xswZo8VBOdudUiSd9nifYRWphc9M5D/ee4w4AoXLgBEdRbgVaxbMuagBPeUC5y2Hi8DO6o9aDg==}
+  match-sorter@6.4.0:
+    resolution: {integrity: sha512-d4664ahzdL1QTTvmK1iI0JsrxWeJ6gn33qkYtnPg3mcn+naBLtXSgSPOe+X2vUgtgGwaAk3eiaj7gwKjjMAq+Q==}
+    deprecated: This was arguably a breaking change. Not in API, but more results can be returned. Upgrade to the next major when you are ready for that
+
+  match-sorter@8.3.2:
+    resolution: {integrity: sha512-XR53gtlnlFYooGPyxYyv3QDxeBKjpqWuiGLhcpu9JLs7KbUAU460FpNXBJ4VBy49oRnarPmx9+5y7M9dHzfJaA==}
 
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
@@ -4958,6 +4966,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@babel/runtime@7.29.17': {}
+
   '@babel/runtime@7.29.7': {}
 
   '@babel/template@7.27.2':
@@ -6511,7 +6521,7 @@ snapshots:
 
   broadcast-channel@3.7.0:
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.17
       detect-node: 2.1.0
       js-sha3: 0.8.0
       microseconds: 0.2.0
@@ -7672,7 +7682,7 @@ snapshots:
 
   history@5.3.0:
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.17
 
   hoist-non-react-statics@3.3.2:
     dependencies:
@@ -8174,9 +8184,14 @@ snapshots:
 
   markdown-table@3.0.3: {}
 
-  match-sorter@6.3.4:
+  match-sorter@6.4.0:
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.17
+      remove-accents: 0.5.0
+
+  match-sorter@8.3.2:
+    dependencies:
+      '@babel/runtime': 7.29.17
       remove-accents: 0.5.0
 
   math-intrinsics@1.1.0: {}
@@ -9055,7 +9070,7 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.29.7
       broadcast-channel: 3.7.0
-      match-sorter: 6.3.4
+      match-sorter: 6.4.0
       react: 18.3.1
     optionalDependencies:
       react-dom: 18.3.1(react@18.3.1)
@@ -9767,7 +9782,7 @@ snapshots:
 
   unload@2.2.0:
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.17
       detect-node: 2.1.0
 
   unrs-resolver@1.12.2:
