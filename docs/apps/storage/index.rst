@@ -59,10 +59,12 @@ Core storage
 ::::::::::::
 
 Each transaction stores the messages it carried. The ``request`` message holds the headers as the client sent them,
-before any rule ran. When HARP sends the request to a remote, a ``forwarded-request`` message holds the headers it
-sent: the ``Host`` and ``User-Agent`` it set, forwarding headers, endpoint credentials, headers set by rules. It has
-headers and no body, follows the same redaction and ``no-store`` rules as the request, and is absent when no remote was
-reached (no remote available, or a rule answered).
+before any rule ran: a header a rule removes is still stored (see :doc:`redaction`). Its method, path, query and body
+are the ones after the rules ran, so the message mixes both states. When HARP sends the request to a remote, a ``forwarded-request`` message holds the headers it
+sent: the ``Host`` and ``User-Agent`` it set, forwarding headers, endpoint credentials, headers set by ``on_request``
+and ``on_remote_request`` rules. It has headers and no body, follows the same redaction and ``no-store`` rules as the
+request, and is absent when no request left: no remote available, a response set by a rule (``on_request`` or
+``on_remote_request``), or an answer from the cache.
 
 The core storage leverages `SQLAlchemy <https://www.sqlalchemy.org/>`_ to store the transactions in a SQL database.
 
@@ -156,8 +158,8 @@ Recording capacity
 ::::::::::::::::::
 
 The storage worker runs its writes one at a time, in the order they are queued. A recorded request
-costs about 8 jobs: the transaction, its end, and a message, a headers blob and a body blob for each
-of the request and the response.
+costs about 10 jobs: the transaction, its end, and a message, a headers blob and a body blob for each
+of the request and the response, plus a message and a headers blob for the forwarded request.
 
 On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP records about **20 to
 45 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
@@ -196,8 +198,8 @@ worker writes them. Bodies are shed from 100 jobs, but jobs already queued keep 
 only stops growing at the last level: 10,000 jobs, after the 2 second hold. The backlog, so the memory, is
 bounded by that level. The worst case, with every request and response body at the 1 MiB cap, is::
 
-    memory ≈ base + (10,000 jobs / 8 jobs per request) × (request body + response body)
-           ≈ base + 1,250 × 2 MiB ≈ base + 2.5 GiB
+    memory ≈ base + (10,000 jobs / 10 jobs per request) × (request body + response body)
+           ≈ base + 1,000 × 2 MiB ≈ base + 2 GiB
 
 Smaller bodies scale it down linearly: with 10 KiB bodies the backlog holds about 25 MiB of bodies.
 Measured: 32 clients POSTing 1 MiB bodies against a paused PostgreSQL, the proxy grew from 109 MB to a

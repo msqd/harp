@@ -347,7 +347,7 @@ class HttpProxyController(AbstractHttpProxyController):
         async def record_forwarded(remote_request) -> None:
             forwarded = ForwardedHttpRequest(
                 method=remote_request.method,
-                path=remote_request.url.path,
+                path=remote_request.url.raw_path.partition(b"?")[0].decode("ascii"),
                 query=remote_request.url.params.multi_items(),
                 headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
             )

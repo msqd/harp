@@ -12,6 +12,18 @@ Storage
   transactions.ttfb``). It is a development database: delete the file (it is recreated at next start) or run
   ``harp-proxy db:reset``. Its transactions are lost.
 
+- **Transactions record the forwarded request**: a new ``forwarded-request`` message holds the headers sent upstream,
+  and ``messages.kind`` is widened to 20 characters. On PostgreSQL the migration widens it (``harp-proxy db:migrate up
+  head``, or at start with ``storage.migrate``). ``harp-proxy db:migrate down e4b8a60d3f19`` narrows it back and
+  **deletes the forwarded messages** recorded since: the other messages stay. SQLite files are never migrated: a file
+  written by 0.13 keeps working until it is recreated, but new forwarded messages need the wider column, so delete the
+  file or run ``harp-proxy db:reset``.
+
+- **Headers a rule removes are now stored**: the ``request`` message holds the headers as the client sent them, not as
+  they are after the ``on_request`` rules. A client header that a rule deletes (a key swapped for upstream
+  credentials) used to be absent from storage and is now recorded, in clear unless redacted. Add its name to
+  ``transaction.redaction.headers`` in a rule. See :doc:`/apps/storage/redaction`.
+
 - **MySQL and MariaDB are removed**: the ``mysql`` extra and the ``aiomysql`` driver are gone, and a
   ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start with an error naming
   PostgreSQL. To move an existing database, use `pgloader <https://pgloader.readthedocs.io/>`_. This recipe is

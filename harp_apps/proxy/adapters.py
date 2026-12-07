@@ -11,6 +11,7 @@ from harp.http import HttpRequest
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
+from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
 
 
 def strip_credentials(url: str) -> str:
@@ -88,12 +89,11 @@ class HttpClientProxyAdapter:
         :param request: The HttpRequest object to be sent.
         :param url: The URL to which the request is sent.
         :param transaction: The transaction the request belongs to, whose redaction and markers the cache applies.
-        :param on_forward: Called with the upstream request, built and about to be sent, whatever comes of the send.
+        :param on_forward: Called with the upstream request at the moment it leaves, below the cache and after the
+            ``on_remote_request`` filters (see ``AsyncFilterableTransport``): never for a request answered before.
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
-        request = self._build_request(request, url, transaction=transaction)
-        if on_forward is not None:
-            await on_forward(request)
+        request = self._build_request(request, url, transaction=transaction, on_forward=on_forward)
         response = await self.http_client.send(request, stream=True)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
 
@@ -153,7 +153,14 @@ class HttpClientProxyAdapter:
             return {}
         return {"redaction": transaction.redaction, "markers": frozenset(transaction.markers)}
 
-    def _build_request(self, request: HttpRequest, url: str, *, transaction: Optional[Transaction] = None) -> Request:
+    def _build_request(
+        self,
+        request: HttpRequest,
+        url: str,
+        *,
+        transaction: Optional[Transaction] = None,
+        on_forward: Optional[Callable[[Request], Awaitable[None]]] = None,
+    ) -> Request:
         """
         Build the HTTP request.
 
@@ -176,7 +183,8 @@ class HttpClientProxyAdapter:
                     **self._transaction_extensions(transaction),
                     # The peer HARP is talking to, never a forwarded header: the cache's PURGE allow-list reads it.
                     "client_ip": request.client_ipaddr,
-                }
+                },
+                **({ON_FORWARD_EXTENSION: on_forward} if on_forward else {}),
             },
         )
 

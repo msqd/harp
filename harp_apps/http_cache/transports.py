@@ -13,6 +13,7 @@ from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
 from harp import get_logger
 from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
+from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
@@ -176,6 +177,9 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             return await self._handle_purge(request)
 
         internal_request = _httpx_to_internal(request)
+        if on_forward := request.extensions.get(ON_FORWARD_EXTENSION):
+            # Handed on with the request that goes upstream, which is the unwrapped one: only a miss reaches it.
+            internal_request.metadata[ON_FORWARD_EXTENSION] = on_forward
         url = _rewrite_request_url(request)
 
         logger.debug(

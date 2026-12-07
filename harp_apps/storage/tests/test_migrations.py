@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from harp_apps.storage.utils.testing.sql import run_cli_migrate_command
 
@@ -73,3 +73,23 @@ async def test_message_kind_widening_is_applied_and_reverted_by_its_migration(sq
 
     assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
     assert await _message_kind_length(sql_engine) >= len("forwarded-request")
+
+
+async def test_downgrade_deletes_the_forwarded_messages_and_keeps_the_others(sql_engine):
+    if sql_engine.dialect.name == "sqlite":
+        pytest.skip("sqlite schema is created from the models, not by alembic")
+
+    url = sql_engine.url.render_as_string(hide_password=False)
+    async with sql_engine.begin() as conn:
+        await conn.execute(text("INSERT INTO transactions (id, type, started_at) VALUES ('t1', 'http', now())"))
+        for kind in ("request", "forwarded-request", "response"):
+            await conn.execute(
+                text("INSERT INTO messages (kind, summary, created_at, transaction_id) VALUES (:k, 's', now(), 't1')"),
+                {"k": kind},
+            )
+
+    assert (await run_cli_migrate_command(url, operation="down", revision="e4b8a60d3f19")).exit_code == 0
+
+    async with sql_engine.connect() as conn:
+        kinds = (await conn.execute(text("SELECT kind FROM messages ORDER BY id"))).scalars().all()
+    assert kinds == ["request", "response"]

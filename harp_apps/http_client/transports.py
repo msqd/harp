@@ -13,6 +13,10 @@ from harp_apps.http_client.events import (
 
 logger = get_logger(__name__)
 
+#: Request extension holding an async callable told about the request at the moment it leaves. The cache carries it
+#: in the request metadata, under the same key.
+ON_FORWARD_EXTENSION = "harp_on_forward"
+
 
 class AsyncFilterableTransport(AsyncBaseTransport):
     def __init__(self, transport: AsyncBaseTransport, dispatcher: IAsyncEventDispatcher):
@@ -25,6 +29,9 @@ class AsyncFilterableTransport(AsyncBaseTransport):
         logger.debug("▶▶▶", request=str(event.request), headers=event.request.headers)
         upstream = None
         if not event.response:
+            # The request leaves now: below the cache, after the filters. Whoever asked to know, learns what is sent.
+            if on_forward := event.request.extensions.get(ON_FORWARD_EXTENSION):
+                await on_forward(event.request)
             event.response = upstream = await self._transport.handle_async_request(event.request)
         await self._dispatcher.adispatch(EVENT_FILTER_HTTP_CLIENT_RESPONSE, event)
         if upstream is not None and event.response is not upstream:

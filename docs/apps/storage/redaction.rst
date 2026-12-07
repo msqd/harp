@@ -25,6 +25,11 @@ Redacted values are replaced in every copy HARP keeps:
   becomes ``REDACTED``, and a ``Cookie`` or ``Set-Cookie`` value is replaced whole, cookie names included;
 - the **headers of the cache entry**, under the conditions below.
 
+The ``request`` message keeps the headers as the client sent them, before any rule ran. A header a rule removes
+(for instance a client ``X-Api-Key`` swapped for upstream credentials) is therefore still stored, in clear unless it is
+redacted: add it to ``transaction.redaction.headers``. Since 0.14, ``Authorization``, ``Cookie`` and the other default
+headers are redacted in the ``forwarded-request`` message too, including those a rule or the endpoint's credentials add.
+
 Header names match case-insensitively; query parameter names match exactly. The request forwarded to the origin and
 the response returned to the caller are never changed: only what is stored.
 
