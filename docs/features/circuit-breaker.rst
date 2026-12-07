@@ -73,6 +73,10 @@ Configuration
 Configure the circuit breaker for each proxy endpoint under ``proxy.endpoints[].remote``.
 The ``liveness`` setting selects the algorithm, ``break_on`` selects which request failures
 count against a remote URL, and the optional ``probe`` checks remote health in the background.
+``liveness`` can also be set on a single URL under ``remote.endpoints[]``. ``break_on`` accepts
+``network_error``, ``unhandled_exception``, ``http_4xx`` and ``http_5xx``, and defaults to
+``[network_error, unhandled_exception]``: HTTP error statuses count only once listed.
+``check_after`` defaults to ``10.0`` seconds.
 See the :doc:`proxy settings reference <../apps/proxy/settings>` for the full configuration.
 
 .. code-block:: yaml
@@ -95,14 +99,18 @@ See the :doc:`proxy settings reference <../apps/proxy/settings>` for the full co
               interval: 10.0
               timeout: 5.0
 
-The naive algorithm marks a URL as down after three consecutive failure signals and restores
-it after two consecutive success signals. A success signal resets the failure count; a failure
-signal resets the success count. Probes emit success signals for HTTP 2xx and 3xx responses,
+With these thresholds, the naive algorithm marks a URL as down after three consecutive failure
+signals, and marks it up again after two consecutive success signals. A success signal resets
+the failure count; a failure signal resets the success count. Probes emit success signals for HTTP 2xx and 3xx responses,
 and failure signals for other responses or request errors, independently of ``break_on``.
+An absolute probe ``path`` such as ``/health`` replaces the path of the URL: for
+``https://api.example.com/v1/``, write ``health`` to probe ``https://api.example.com/v1/health``.
 
-Proxied responses send the same signals, as described above: a status matched by ``break_on``
-is a failure, any other response a success once its body has been read. They count towards
-``failure_threshold`` and ``success_threshold`` like probe signals.
+Proxied requests send the same signals, as described above: a network error or unhandled
+exception listed in ``break_on``, or a status it matches, is a failure; any other response is a
+success once its body has been read. They count towards ``failure_threshold`` and
+``success_threshold`` like probe signals, except that a URL marked down ignores proxied
+successes: only a probe or ``check_after`` brings it back.
 
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~
@@ -139,7 +147,7 @@ the level reaches the threshold; a success marks it as up when the level is belo
       - Amount drained from the bucket per second.
     * - ``capacity``
       - ``60.0``
-      - Maximum bucket level.
+      - Maximum bucket level. Keep it at or above ``threshold``, or the URL is never marked down.
     * - ``threshold``
       - ``10.0``
       - Bucket level at which a failure marks the URL as down.
