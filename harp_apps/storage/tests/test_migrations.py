@@ -87,7 +87,7 @@ async def test_message_kind_widening_is_applied_and_reverted_by_its_migration(sq
 
     url = sql_engine.url.render_as_string(hide_password=False)
 
-    assert (await run_cli_migrate_command(url, operation="down", revision="e4b8a60d3f19")).exit_code == 0
+    assert (await run_cli_migrate_command(url, operation="down", revision="f2c6a9d85b14")).exit_code == 0
     assert await _message_kind_length(sql_engine) == 10
 
     assert (await run_cli_migrate_command(url, operation="up", revision="head")).exit_code == 0
@@ -107,7 +107,7 @@ async def test_downgrade_deletes_the_forwarded_messages_and_keeps_the_others(sql
                 {"k": kind},
             )
 
-    assert (await run_cli_migrate_command(url, operation="down", revision="e4b8a60d3f19")).exit_code == 0
+    assert (await run_cli_migrate_command(url, operation="down", revision="f2c6a9d85b14")).exit_code == 0
 
     async with sql_engine.connect() as conn:
         kinds = (await conn.execute(text("SELECT kind FROM messages ORDER BY id"))).scalars().all()

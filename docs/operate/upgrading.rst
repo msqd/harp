@@ -14,7 +14,7 @@ Storage
 
 - **Transactions record the forwarded request**: a new ``forwarded-request`` message holds the headers sent upstream,
   and ``messages.kind`` is widened to 20 characters. On PostgreSQL the migration widens it (``harp-proxy db:migrate up
-  head``, or at start with ``storage.migrate``). ``harp-proxy db:migrate down e4b8a60d3f19`` narrows it back and
+  head``, or at start with ``storage.migrate``). ``harp-proxy db:migrate down f2c6a9d85b14`` narrows it back and
   **deletes the forwarded messages** recorded since: the other messages stay. SQLite files are never migrated: see the
   previous point.
 

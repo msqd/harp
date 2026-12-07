@@ -160,14 +160,15 @@ Recording capacity
 ::::::::::::::::::
 
 The storage worker runs its writes one at a time, in the order they are queued. A recorded request
-costs about 10 jobs: the transaction, its end, and a message, a headers blob and a body blob for each
-of the request and the response, plus a message and a headers blob for the forwarded request.
+costs about 11 jobs: the transaction, its end, the update of the remote that served it, and a message, a headers
+blob and a body blob for each of the request and the response, plus a message and a headers blob for the forwarded
+request.
 
-On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP records about **15 to
-40 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
+On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP records about **14 to
+36 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
 the load generator and PostgreSQL in Docker: the bound is the proxy's CPU (one Python event loop)
 more than the database, which commits in about 1 ms. To estimate yours, divide the drain rate you
-observe (the fall of ``harp_async_worker_queue_backlog`` per second once traffic stops) by 10.
+observe (the fall of ``harp_async_worker_queue_backlog`` per second once traffic stops) by 11.
 
 Above that rate, the queue grows and the worker sheds, by backlog size:
 
@@ -200,10 +201,10 @@ worker writes them. Bodies are shed from 100 jobs, but jobs already queued keep 
 only stops growing at the last level: 10,000 jobs, after the 2 second hold. The backlog, so the memory, is
 bounded by that level. The worst case, with every request and response body at the 1 MiB cap, is::
 
-    memory ≈ base + (10,000 jobs / 10 jobs per request) × (request body + response body)
-           ≈ base + 1,000 × 2 MiB ≈ base + 2 GiB
+    memory ≈ base + (10,000 jobs / 11 jobs per request) × (request body + response body)
+           ≈ base + 909 × 2 MiB ≈ base + 1.8 GiB
 
-Smaller bodies scale it down linearly: with 10 KiB bodies the backlog holds about 20 MiB of bodies.
+Smaller bodies scale it down linearly: with 10 KiB bodies the backlog holds about 18 MiB of bodies.
 Measured: 32 clients POSTing 1 MiB bodies against a paused PostgreSQL, the proxy grew from 109 MB to a
 plateau of 1,670 MB. Size the memory limit of the container for the formula with your own body sizes, not
 for the base footprint.
