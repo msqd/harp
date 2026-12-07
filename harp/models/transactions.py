@@ -10,6 +10,10 @@ from .messages import Message
 from .redaction import Redaction
 
 
+REMOTE_MAX_LENGTH = 2048
+"""Longest remote base URL a transaction records (the width of its storage column)."""
+
+
 def encode_markers(markers) -> str | None:
     """Encode transaction markers for the ``markers`` storage column (sorted, comma separated)."""
     return ",".join(sorted(markers)) or None
@@ -93,6 +97,7 @@ class Transaction(Entity):
         data["markers"] = encode_markers(self.markers)
         data["x_cached"] = encode_cache_flag(extras.get("cached"))
         data["x_method"] = extras.get("method")
+        data["x_remote"] = extras.get("remote")
         data["x_no_cache"] = bool(extras.get("no_cache"))
         data["x_status_class"] = extras.get("status_class")
 
