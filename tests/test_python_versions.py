@@ -88,22 +88,13 @@ def test_lower_bounds_job_runs_every_tested_version():
     assert "      UV_PYTHON: ${{ matrix.python-version }}\n" in job
 
 
-COMPILED_FLOORS = (
-    "aiohttp",
-    "asyncpg",
-    "multidict",
-    "orjson",
-    "psycopg2-binary",
-    "pydantic-core",
-    "pyheck",
-    "pyyaml",
-    "uvloop",
-    "watchfiles",
-)
+SDIST_ONLY = {"python-baseconv", "svix-ksuid"}
 
 
-def test_lower_bounds_job_refuses_to_build_the_compiled_dependencies():
+def test_lower_bounds_job_refuses_to_build_from_source():
     """A floor without a wheel must fail the job: runners have compilers, so a source build would pass silently."""
     job = _split_jobs((WORKFLOWS / "upper-bounds.yml").read_text())["lower-bounds"]
     install = re.search(r"uv sync[^\n]*\n(?:\s+--[^\n]*\n)*", job).group()
-    assert {p for p in COMPILED_FLOORS if f"--no-build-package {p}" in install} == set(COMPILED_FLOORS)
+    assert re.search(r"--no-build(?![-\w])", install)
+    assert set(re.findall(r"--no-binary-package (\S+)", install)) == SDIST_ONLY
+    assert "--no-build-package" not in install
