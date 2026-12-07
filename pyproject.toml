@@ -54,8 +54,9 @@ dependencies = [
     "packaging>=23.2",
     # Imported directly (harp_apps.metrics, harp.commandline.server).
     "prometheus-client>=0.20,<1",
-    # 2.14.0 is the first release pinning a pydantic-core with cp315 wheels (2.50.0; 2.13.x pins 2.46).
-    "pydantic>=2.14,<3",
+    # 2.14.x pin a pydantic-core with cp315 wheels (2.13.x pins 2.46, without). 2.14.0 and 2.14.1 name parametrized generics differently
+    # (tests/test_generate_types_script.py), so the floor is 2.14.2.
+    "pydantic>=2.14.2,<3",
     "pyheck>=0.1,<0.2",
     # 6.0.4 is the first release with cp315 wheels.
     "pyyaml>=6.0.4,<7",
