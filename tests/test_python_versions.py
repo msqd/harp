@@ -86,3 +86,24 @@ def test_lower_bounds_job_runs_every_tested_version():
     job = _split_jobs((WORKFLOWS / "upper-bounds.yml").read_text())["lower-bounds"]
     assert set(re.findall(r"python-version: '(3\.\d+)'", job)) == TESTED
     assert "      UV_PYTHON: ${{ matrix.python-version }}\n" in job
+
+
+COMPILED_FLOORS = (
+    "aiohttp",
+    "asyncpg",
+    "multidict",
+    "orjson",
+    "psycopg2-binary",
+    "pydantic-core",
+    "pyheck",
+    "pyyaml",
+    "uvloop",
+    "watchfiles",
+)
+
+
+def test_lower_bounds_job_refuses_to_build_the_compiled_dependencies():
+    """A floor without a wheel must fail the job: runners have compilers, so a source build would pass silently."""
+    job = _split_jobs((WORKFLOWS / "upper-bounds.yml").read_text())["lower-bounds"]
+    install = re.search(r"uv sync[^\n]*\n(?:\s+--[^\n]*\n)*", job).group()
+    assert {p for p in COMPILED_FLOORS if f"--no-build-package {p}" in install} == set(COMPILED_FLOORS)

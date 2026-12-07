@@ -60,8 +60,15 @@ jobs:
       - name: Ensure web directory exists
         run: mkdir -p harp_apps/dashboard/web
 
+      # No source build for the compiled dependencies: a floor without a wheel must fail here, not build on the runner.
+      # (No "binary only except" switch exists: svix-ksuid and python-baseconv are pure-Python sdists, so no blanket --no-build.)
       - name: Install the lowest declared versions
-        run: uv sync --resolution lowest-direct --all-extras
+        run: >-
+          uv sync --resolution lowest-direct --all-extras
+          --no-build-package aiohttp --no-build-package asyncpg --no-build-package multidict
+          --no-build-package orjson --no-build-package psycopg2-binary --no-build-package pydantic-core
+          --no-build-package pyheck --no-build-package pyyaml --no-build-package uvloop
+          --no-build-package watchfiles
 
       - name: Run backend tests
         run: uv run --no-sync pytest -n auto -m 'not subprocess'
