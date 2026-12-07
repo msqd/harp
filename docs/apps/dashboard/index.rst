@@ -157,10 +157,13 @@ recorded ``https://api.example/v1``), but the path is: a secret held in a remote
 (``/services/T0/B0/TOKEN``) is stored with each transaction and appears in the info-level proxy log lines. Keep secrets
 in credentials or the query string, or in a header.
 
-``extras.remote`` is ``null`` for a transaction recorded before this was kept, one that failed before any remote was
-chosen (none available), one that ended after a remote was chosen but before it was reached (routing error, URI too
-long), one answered by a rule, and one rejected while its request was being read. On a cache hit it is the remote that
-would have served the request. A remote URL longer than 2048 characters is refused at start.
+``extras.remote`` is ``null`` for a transaction recorded before this was kept, and for one that ended before the
+remote was recorded: none available, a routing error, a URI too long, or a response set by a request filter (a rule
+on the request). A request rejected while its body is read (too large, too slow) is ``null`` only when storage read
+the body before a remote was chosen; with ``skip-request-storage``, messages shed under pressure, or a client
+disconnecting mid-body, the remote is recorded first and stays. A response-filter rule runs after the remote is
+recorded. On a cache hit it is the remote that would have served the request. A remote URL longer than 2048
+characters is refused at start.
 
 ``GET /api/transactions`` filters on it with ``remote=<url>``, repeated to match any of several. A comma belongs to the
 value. The match is exact on the stored value: a bare host is stored with a trailing slash (``https://api.example/``),

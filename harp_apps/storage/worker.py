@@ -56,7 +56,7 @@ UNSAMPLED_COUNTER = Counter(
 
 DROPPED_KINDS = ("transactions", "messages", "bodies")
 
-#: Backlog size (queued jobs) at which each pressure level starts. A request is about 8 jobs.
+#: Backlog size (queued jobs) at which each pressure level starts. A request is about 9 jobs.
 PRESSURE_LEVELS = {level: 10**level for level in range(1, 5)}
 
 # Expose every series at 0 from startup, so alerts and rate() never face a missing series.
