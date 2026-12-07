@@ -277,6 +277,7 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+          - python-version: '3.15'
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     permissions:
@@ -319,6 +320,7 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+          - python-version: '3.15'
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     permissions:
@@ -362,6 +364,7 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+          - python-version: '3.15'
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     permissions:
@@ -407,6 +410,7 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+          - python-version: '3.15'
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     permissions:
@@ -715,6 +719,7 @@ jobs:
         include:
           - python-version: '3.13'
           - python-version: '3.14'
+          - python-version: '3.15'
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     permissions:

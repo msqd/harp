@@ -1,0 +1,1 @@
+Python 3.15 is supported and tested in CI. The lockfile moved to releases that ship Python 3.15 wheels (cffi, greenlet, markupsafe, orjson, pyyaml, uvloop, watchfiles, psycopg2-binary, and asgi-tools 3.x for tests).
