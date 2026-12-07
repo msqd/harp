@@ -15,6 +15,7 @@ from harp.utils.background import AsyncWorkerQueue
 from harp_apps.proxy.events import (
     EVENT_TRANSACTION_ENDED,
     EVENT_TRANSACTION_MESSAGE,
+    EVENT_TRANSACTION_REMOTE,
     EVENT_TRANSACTION_STARTED,
     HttpMessageEvent,
     TransactionEvent,
@@ -229,6 +230,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
     def register_events(self, dispatcher: IAsyncEventDispatcher):
         dispatcher.add_listener(EVENT_TRANSACTION_STARTED, self.on_transaction_started)
         dispatcher.add_listener(EVENT_TRANSACTION_MESSAGE, self.on_transaction_message)
+        dispatcher.add_listener(EVENT_TRANSACTION_REMOTE, self.on_transaction_remote)
         dispatcher.add_listener(EVENT_TRANSACTION_ENDED, self.on_transaction_ended)
 
     def cleanup(self):
@@ -392,6 +394,25 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
                 await conn.commit()
 
         await self.push(create_message)
+
+    async def on_transaction_remote(self, event: TransactionEvent):
+        """Record the remote as soon as it is chosen, so in-progress transactions already match a remote filter.
+
+        The worker is a single FIFO consumer: this update always runs after the insert of the transaction."""
+        if SKIP_STORAGE in event.transaction.markers:
+            return
+
+        transaction_id = event.transaction.id
+        remote = event.transaction.extras.get("remote")
+
+        async def update_remote():
+            async with self.engine.connect() as conn:
+                await conn.execute(
+                    update(SqlTransaction).where(SqlTransaction.id == transaction_id).values(x_remote=remote)
+                )
+                await conn.commit()
+
+        await self.push(update_remote)
 
     async def on_transaction_ended(self, event: TransactionEvent):
         if SKIP_STORAGE in event.transaction.markers:

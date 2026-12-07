@@ -49,6 +49,7 @@ from .events import (
     EVENT_PROXY_ERROR,
     EVENT_TRANSACTION_ENDED,
     EVENT_TRANSACTION_MESSAGE,
+    EVENT_TRANSACTION_REMOTE,
     EVENT_TRANSACTION_STARTED,
     HttpMessageEvent,
     ProxyErrorEvent,
@@ -228,6 +229,7 @@ class HttpProxyController(AbstractHttpProxyController):
             try:
                 base_url, full_url = await self._get_next_url_for(context)
                 context.transaction.extras["remote"] = metric_url(base_url)
+                await self.adispatch(EVENT_TRANSACTION_REMOTE, TransactionEvent(context.transaction))
             except IndexError as exc:
                 response = HttpError(
                     "Unavailable",

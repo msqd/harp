@@ -10,6 +10,10 @@ from .messages import Message
 from .redaction import Redaction
 
 
+REMOTE_MAX_LENGTH = 2048
+"""Longest remote base URL a transaction records (the width of its storage column)."""
+
+
 def encode_markers(markers) -> str | None:
     """Encode transaction markers for the ``markers`` storage column (sorted, comma separated)."""
     return ",".join(sorted(markers)) or None

@@ -148,13 +148,23 @@ Values beyond the top 20 of a key are not listed, but ``tag=key:value`` still fi
 Filtering transactions by remote
 --------------------------------
 
-Each transaction records the base URL of the remote that served it, without credentials or query string
-(``https://user:pw@api.example/v1?k=v`` is recorded ``https://api.example/v1``), as ``extras.remote`` in
-``GET /api/transactions`` and ``GET /api/transactions/{id}``. It is ``null`` for a transaction recorded before this was
-kept, and for one that failed before any remote was chosen (none available).
+Each transaction records the base URL of the remote that served it, as ``extras.remote`` in
+``GET /api/transactions`` and ``GET /api/transactions/{id}``. It is recorded as soon as the remote is chosen, so
+transactions still in progress (and abandoned ones) match the filter too.
+
+Credentials (``user:password@``), query string and fragment are never stored (``https://user:pw@api.example/v1?k=v`` is
+recorded ``https://api.example/v1``), but the path is: a secret held in a remote's base path
+(``/services/T0/B0/TOKEN``) is stored with each transaction and appears in the info-level proxy log lines. Keep secrets
+in credentials or the query string, or in a header.
+
+``extras.remote`` is ``null`` for a transaction recorded before this was kept, one that failed before any remote was
+chosen (none available), one that ended after a remote was chosen but before it was reached (routing error, URI too
+long), one answered by a rule, and one rejected while its request was being read. On a cache hit it is the remote that
+would have served the request. A remote URL longer than 2048 characters is refused at start.
 
 ``GET /api/transactions`` filters on it with ``remote=<url>``, repeated to match any of several. A comma belongs to the
-value. The filter combines with the other filters, ``search``, ``from`` and ``to``.
+value. The match is exact on the stored value: a bare host is stored with a trailing slash (``https://api.example/``),
+the host lowercased, the path as configured. The filter combines with the other filters, ``search``, ``from`` and ``to``.
 
 .. code-block:: shell
 

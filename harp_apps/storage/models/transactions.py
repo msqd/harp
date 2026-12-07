@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship, selectinload
 
 from harp.models.transactions import Transaction as TransactionModel
-from harp.models.transactions import decode_markers
+from harp.models.transactions import REMOTE_MAX_LENGTH, decode_markers
 
 from .base import Base, Repository, with_session
 from .flags import FLAGS_BY_TYPE, UserFlag
@@ -54,7 +54,7 @@ class Transaction(Base):
     tpdex: Mapped[int] = mapped_column(Integer(), nullable=True)
     x_method: Mapped[str] = mapped_column(String(16), nullable=True, index=True)
     x_status_class: Mapped[str] = mapped_column(String(3), nullable=True, index=True)
-    x_remote: Mapped[str] = mapped_column(String(2048), nullable=True, index=True)
+    x_remote: Mapped[str] = mapped_column(String(REMOTE_MAX_LENGTH), nullable=True, index=True)
     x_cached: Mapped[str] = mapped_column(String(32), nullable=True)
     x_no_cache: Mapped[bool] = mapped_column(Boolean(), nullable=True, default=False)
     markers: Mapped[str] = mapped_column(Text(), nullable=True)
