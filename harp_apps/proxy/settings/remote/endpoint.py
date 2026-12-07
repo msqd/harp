@@ -3,6 +3,7 @@ from typing import List, Optional
 from pydantic import Field, HttpUrl, field_serializer, field_validator, model_validator
 
 from harp.config import Configurable, Stateful
+from harp.models.transactions import REMOTE_MAX_LENGTH
 from harp_apps.proxy.constants import AVAILABLE_POOLS, CHECKING
 from harp_apps.proxy.settings.liveness import InheritLiveness, InheritLivenessSettings, Liveness, LivenessSettings
 
@@ -25,6 +26,14 @@ class RemoteEndpointSettings(Configurable):
     url: HttpUrl
     pools: List[str] = ["default"]
     liveness: LivenessSettings = Field(default_factory=InheritLivenessSettings)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url_length(cls, url: HttpUrl) -> HttpUrl:
+        # Transactions record the remote in a column of this width: a longer one would fail their storage.
+        if len(str(url)) > REMOTE_MAX_LENGTH:
+            raise ValueError(f"The url must be at most {REMOTE_MAX_LENGTH} characters long.")
+        return url
 
     @field_validator("pools")
     @classmethod

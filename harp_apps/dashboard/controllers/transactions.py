@@ -16,6 +16,7 @@ from ..filters import (
     TransactionEndpointFacet,
     TransactionFlagFacet,
     TransactionMethodFacet,
+    TransactionRemoteFacet,
     TransactionStatusFacet,
     TransactionTagFacet,
     TransactionTpdexFacet,
@@ -51,6 +52,7 @@ class TransactionsController(RoutingController):
         }
 
         self.tag_facet = TransactionTagFacet()
+        self.remote_facet = TransactionRemoteFacet()
 
         super().__init__(handle_errors=handle_errors, router=router)
 
@@ -92,6 +94,7 @@ class TransactionsController(RoutingController):
         try:
             filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
             filters[self.tag_facet.name] = self.tag_facet.parse(request.query)
+            filters[self.remote_facet.name] = self.remote_facet.parse(request.query)
             from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
         except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)

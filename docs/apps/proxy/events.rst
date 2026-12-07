@@ -47,6 +47,18 @@ response), with a :class:`HttpMessageEvent` instance.
     .. literalinclude:: ./examples/events.transaction.message.py
 
 
+⚡️ EVENT_TRANSACTION_REMOTE
+----------------------------
+
+Dispatched as a :attr:`EVENT_TRANSACTION_REMOTE` event, with a :class:`TransactionEvent` instance, once the remote that
+will serve a transaction is chosen, before the request body is read: ``transaction.extras["remote"]`` is its base URL,
+without credentials, query string or fragment. Storage uses it to record the remote while the transaction is still in
+progress.
+
+It is not dispatched when no remote is available, on a routing error, when the forwarded URI is too long, or when a
+request filter already set the response.
+
+
 ⚡️ EVENT_TRANSACTION_ENDED
 -----------------------
 

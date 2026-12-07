@@ -301,6 +301,45 @@ class TestTransactionsListFiltersThroughASGI(
         assert await self.endpoints_of(client, "?method=POST") == ["post"]
 
     @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_remote(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="a", extras={"remote": "http://a.example/"})
+        await self.create_transaction(controller.storage, endpoint="b", extras={"remote": "http://b.example/"})
+        await self.create_transaction(controller.storage, endpoint="none")
+
+        assert await self.endpoints_of(client, "?remote=http://b.example/") == ["b"]
+        assert await self.endpoints_of(client, "?remote=http://a.example/&remote=http://b.example/") == ["a", "b"]
+        assert await self.endpoints_of(client, "?remote=http://nope.example/") == []
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_remote_is_combined_with_the_other_filters(self, controller, client):
+        remote = {"remote": "http://a.example/"}
+        await self.create_transaction(controller.storage, endpoint="get", extras={"method": "GET", **remote})
+        await self.create_transaction(controller.storage, endpoint="post", extras={"method": "POST", **remote})
+        await self.create_transaction(
+            controller.storage, endpoint="other", extras={"method": "POST", "remote": "http://b.example/"}
+        )
+
+        assert await self.endpoints_of(client, "?remote=http://a.example/&method=POST") == ["post"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_remote_with_a_comma_is_matched_whole(self, controller, client):
+        await self.create_transaction(controller.storage, endpoint="a", extras={"remote": "http://a.example/x,y"})
+
+        assert await self.endpoints_of(client, "?remote=http://a.example/x,y") == ["a"]
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_remote_is_returned_by_the_list_and_by_the_detail(self, controller, client):
+        created = await self.create_transaction(
+            controller.storage, endpoint="a", extras={"remote": "http://a.example/"}
+        )
+
+        listed = orjson.loads((await client.http_get("/api/transactions/"))["body"])
+        detail = orjson.loads((await client.http_get(f"/api/transactions/{created.id}"))["body"])
+
+        assert listed["items"][0]["extras"]["remote"] == "http://a.example/"
+        assert detail["extras"]["remote"] == "http://a.example/"
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_status(self, controller, client):
         await self.create_transaction(controller.storage, endpoint="ok", extras={"status_class": "2xx"})
         await self.create_transaction(controller.storage, endpoint="ko", extras={"status_class": "5xx"})

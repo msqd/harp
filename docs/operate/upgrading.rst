@@ -12,6 +12,12 @@ Storage
   transactions.ttfb``). It is a development database: delete the file (it is recreated at next start) or run
   ``harp-proxy db:reset``. Its transactions are lost.
 
+- **Transactions record the remote that served them**: a new indexed ``transactions.x_remote`` column, ``NULL`` on
+  existing rows. Same upgrade path as above: the PostgreSQL migration adds it, and ``db:migrate down e4b8a60d3f19``
+  drops it. Building the index locks writes to ``transactions`` while the migration runs: run it off peak. A SQLite
+  file written before it is refused at start (``missing: transactions.x_remote``): delete it or run
+  ``harp-proxy db:reset``.
+
 - **MySQL and MariaDB are removed**: the ``mysql`` extra and the ``aiomysql`` driver are gone, and a
   ``mysql://``, ``mysql+aiomysql://`` or ``mariadb://`` ``storage.url`` refuses to start with an error naming
   PostgreSQL. To move an existing database, use `pgloader <https://pgloader.readthedocs.io/>`_. This recipe is
