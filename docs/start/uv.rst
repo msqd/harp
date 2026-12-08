@@ -33,7 +33,7 @@ This will start the proxy with SQLite storage and a httpbin endpoint. The dashbo
 .. note::
    **Python 3.13, 3.14 or 3.15 Required**
 
-   HARP 0.9+ requires Python 3.13, 3.14 or 3.15. If your system's default Python version is neither, you can explicitly specify the Python version:
+   HARP 0.9 to 0.13 require Python 3.13; HARP 0.14 supports Python 3.13, 3.14 and 3.15. If your system's default Python version is outside that range, you can explicitly specify the Python version:
 
    .. code-block:: shell
 

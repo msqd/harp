@@ -1,1 +1,1 @@
-The pydantic requirement is now ``>=2.12,<3`` (was ``<2.13``), and the lock moves to pydantic 2.14.4. Service and stateful serializers no longer pass pydantic arguments it now rejects.
+The pydantic requirement is now ``>=2.14.2,<3`` (was ``<2.13``), and the lock moves to pydantic 2.14.4. Service and stateful serializers no longer pass pydantic arguments it now rejects.
