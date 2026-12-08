@@ -139,8 +139,10 @@ class BasicAuthSettings(Configurable):
             matches = verify_password(self.algorithm, password, stored)
         except ValueError:
             logger.error(
-                f"Dashboard user «{username}» has a stored password that is not a valid {self.algorithm} hash, "
-                "authentication refused. Check dashboard.auth.users."
+                "Dashboard user has a stored password that is not a valid hash, "
+                "authentication refused. Check dashboard.auth.users.",
+                username=username,
+                algorithm=self.algorithm,
             )
             # Not faster than an unknown user.
             verify_password(self.algorithm, password, self._dummy_hash)

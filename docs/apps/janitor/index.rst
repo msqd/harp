@@ -13,12 +13,12 @@ An orphan is a blob referenced by no message and by no HTTP cache entry. Blobs w
 as the message or cache entry referencing them may not be committed yet. ``cache/meta`` blobs, the HTTP cache entries
 themselves, are never deleted by the janitor: cache storage is reclaimed by the ``ttl`` of ``http_cache.storage``
 (see :doc:`/apps/http_cache/settings`). Once an entry is expired or replaced, the janitor removes the header and body
-blobs nothing references anymore. The ``storage_blobs_orphans`` metric counts the same orphans.
+blobs nothing references anymore. The ``harp_storage_blobs_orphans`` metric counts the same orphans.
 
 The sweep runs on every blob backend that can list its blobs (``sql``, ``redis`` and ``memory``). With ``redis``, the
 janitor scans the blob keys, keeps those referenced by a message in the SQL storage or by a ``cache/meta`` entry, and deletes
 the others unless they were written in the last 10 minutes (tracked by short-lived ``harp:blob-written:<id>`` keys).
-The ``storage_blobs`` and ``storage_blobs_orphans`` metrics count what the blob backend holds.
+The ``harp_storage_blobs`` and ``harp_storage_blobs_orphans`` metrics count what the blob backend holds.
 
 With ``redis`` (and ``memory``), one sweep per loop serves the cleanup and the metrics. It reads the ``cache/meta``
 entries first, then the blob keys by ``SCAN`` in batches of 500 ids: each batch is looked up in the messages and its

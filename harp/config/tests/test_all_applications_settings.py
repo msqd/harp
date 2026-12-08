@@ -37,11 +37,20 @@ all_apps = [
 ]
 
 
+def _defining_module(cls):
+    """
+    Module where a class is defined. A parametrized generic (``BaseLiveness[Foo]``) belongs to its origin: recent
+    pydantic reports the module that parametrizes it instead.
+    """
+    origin = getattr(cls, "__pydantic_generic_metadata__", {}).get("origin")
+    return (origin or cls).__module__
+
+
 def get_all_settings_classes(modname):
     modpath, modattr = modname.rsplit(".", 1)
     module = __import__(modname, fromlist=[modattr])
     for _name, _impl in inspect.getmembers(module, inspect.isclass):
-        if not _impl.__module__.startswith(modpath):
+        if not _defining_module(_impl).startswith(modpath):
             continue
         for submodname in list_submodules(module):
             yield from get_all_settings_classes(f"{modname}.{submodname}")
@@ -110,7 +119,7 @@ def test_all_applications_default_settings(app, snapshot):
 def _get_all_configurable_types_for_application(app):
     all_settings_classes = {}
     for _name, _type in get_all_settings_classes(app + ".settings"):
-        _fullname = f"{_type.__module__}.{_type.__qualname__}"
+        _fullname = f"{_defining_module(_type)}.{_type.__qualname__}"
         if _fullname not in all_settings_classes:
             all_settings_classes[_fullname] = _name, _type
     return all_settings_classes

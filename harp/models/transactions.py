@@ -1,10 +1,17 @@
 import dataclasses
 from datetime import datetime
-from typing import List
+from typing import Annotated, List
+
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from .base import Entity
 from .messages import Message
 from .redaction import Redaction
+
+
+REMOTE_MAX_LENGTH = 2048
+"""Longest remote base URL a transaction records (the width of its storage column)."""
 
 
 def encode_markers(markers) -> str | None:
@@ -53,6 +60,10 @@ class Transaction(Entity):
     elapsed: float = None
     """Elapsed time in seconds, if the transaction has ended."""
 
+    ttfb: float = None
+    """Time to first byte in milliseconds: from the request start to the first response byte sent to the client. Set
+    once the transaction has ended, and ``None`` for transactions stored before it was recorded."""
+
     tpdex: int = None
     """TPDEX score, if the transaction has ended."""
 
@@ -68,12 +79,8 @@ class Transaction(Entity):
     markers: set = dataclasses.field(default_factory=set)
 
     # Which header and query parameter values are replaced by a placeholder before anything is stored
-    redaction: Redaction = dataclasses.field(default_factory=Redaction)
-
-    @classmethod
-    def _get_fields(cls, base_fields=True):
-        """Redaction rules are working state: kept out of the serialised form (dict and schema)."""
-        return [f for f in super()._get_fields(base_fields) if f.field.name != "redaction"]
+    # (working state: kept out of the serialised form, dict and schema)
+    redaction: Annotated[Redaction, Field(exclude=True), SkipJsonSchema] = dataclasses.field(default_factory=Redaction)
 
     def as_storable_dict(self, /, *, with_messages=False, with_tags=False):
         """Create a dict that can be passed to a storage creation method."""
@@ -90,10 +97,15 @@ class Transaction(Entity):
         data["markers"] = encode_markers(self.markers)
         data["x_cached"] = encode_cache_flag(extras.get("cached"))
         data["x_method"] = extras.get("method")
+        data["x_remote"] = extras.get("remote")
         data["x_no_cache"] = bool(extras.get("no_cache"))
         data["x_status_class"] = extras.get("status_class")
 
         return data
+
+    def to_dict(self) -> dict:
+        """JSON-compatible dict of this transaction. ``ttfb`` is always there: ``null`` where it was not recorded."""
+        return {"ttfb": None, **super().to_dict()}
 
     def _asdict(self, /, *, secure=True):
         result = dataclasses.asdict(self)

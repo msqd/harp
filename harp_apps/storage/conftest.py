@@ -56,7 +56,7 @@ async def sql_engine(database_url, test_id) -> AsyncEngine:
     """
     Use a DMBS conncetion string to create a sqlalchemy async engine to a new isolated database that will gets an
     initial status/structure/schema by executing migrations on it, whatever the migration process is for the given
-    URL (for example, sqlite will use a simple create_all strategy, while postgres or mysql will use alembic).
+    URL (for example, sqlite will use a simple create_all strategy, while postgres will use alembic).
 
     This looks a bit overkill, but this is the simplest way to guarantee isolated and repeatable tests that depends on
     databases.

@@ -31,9 +31,9 @@ The fastest way to try HARP:
 This will start the proxy with SQLite storage and a httpbin endpoint. The dashboard will be available at http://localhost:4080.
 
 .. note::
-   **Python 3.13 Required**
+   **Python 3.13, 3.14 or 3.15 Required**
 
-   HARP 0.9+ requires Python 3.13. If your system's default Python version is older, you can explicitly specify the Python version:
+   HARP 0.9+ requires Python 3.13, 3.14 or 3.15. If your system's default Python version is neither, you can explicitly specify the Python version:
 
    .. code-block:: shell
 
@@ -43,17 +43,17 @@ This will start the proxy with SQLite storage and a httpbin endpoint. The dashbo
 
    UV will automatically download and manage the correct Python version for you.
 
+   On Linux, Python 3.15 needs glibc 2.39 or later (Ubuntu 24.04, Debian 13) or musl (Alpine): older systems have no ``orjson`` wheel for 3.15
+   and UV would build it from source. On those systems, use ``-p 3.13`` or ``-p 3.14``.
+
 To store in PostgreSQL (the production database), add its extra:
 
 .. code-block:: shell
 
     uvx --from "harp-proxy[postgresql]" harp-proxy server
 
-MySQL/MariaDB is unsupported since 0.13 and removed in 0.14, do not use it. Its extra is:
-
-.. code-block:: shell
-
-    uvx --from "harp-proxy[mysql]" harp-proxy server
+HARP runs on uvloop, installed with it everywhere but Windows, where it runs on the asyncio event loop with a warning
+(see :doc:`/apps/http_client/index`).
 
 To report errors to Sentry, add the ``sentry`` extra (see :doc:`/apps/contrib/sentry/index`):
 

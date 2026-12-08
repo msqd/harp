@@ -2,12 +2,13 @@
 
 import asyncio
 import gzip
+import logging
 
 import httpx
 import pytest
 import respx
 
-from harp.http import HttpRequest, HttpResponse
+from harp.http import HttpRequest, HttpResponse, UpstreamDisconnected
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.events import (
     EVENT_FILTER_PROXY_RESPONSE,
@@ -16,7 +17,7 @@ from harp_apps.proxy.events import (
     EVENT_TRANSACTION_MESSAGE,
 )
 from harp_apps.proxy.settings.remote import Remote
-from harp_apps.storage.constants import CLIENT_DISCONNECTED, TRUNCATED_RESPONSE_BODY
+from harp_apps.storage.constants import CLIENT_DISCONNECTED, TRUNCATED_RESPONSE_BODY, UPSTREAM_DISCONNECTED
 
 BASE_URL = "http://example.com"
 
@@ -141,22 +142,82 @@ async def test_recording_cap_defaults_to_one_mebibyte():
 
 
 @respx.mock
-async def test_upstream_failing_mid_body_ends_the_transaction_as_an_error():
+async def test_upstream_failing_mid_body_is_recorded_as_the_response_the_client_got(caplog):
     async def upstream_body():
         yield b"partial"
         raise httpx.ReadError("connection reset")
+
+    respx.get(BASE_URL).mock(
+        side_effect=lambda request: httpx.Response(200, headers={"x-upstream": "yes"}, content=upstream_body())
+    )
+    dispatcher = RecordingDispatcher()
+    controller = create_controller(dispatcher)
+
+    response = await controller(HttpRequest())
+    with caplog.at_level(logging.DEBUG), pytest.raises(UpstreamDisconnected):
+        await read_all(response)
+
+    (_, ended) = dispatcher.events[-1]
+    assert ended.transaction.extras["status_class"] == "2xx"
+    assert UPSTREAM_DISCONNECTED in ended.transaction.markers
+    assert CLIENT_DISCONNECTED not in ended.transaction.markers
+    assert ended.transaction.tpdex > 0
+    assert EVENT_PROXY_ERROR in dispatcher.ids()
+    recorded = dispatcher.recorded_response()
+    assert recorded.status == 200
+    assert recorded.headers["x-upstream"] == "yes"
+    assert await recorded.aread() == b"partial"
+    warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].exc_info is None
+
+
+@respx.mock
+async def test_warning_omits_an_empty_exception_message(caplog):
+    async def upstream_body():
+        yield b"partial"
+        raise httpx.ReadError("")
+
+    respx.get(BASE_URL).mock(side_effect=lambda request: httpx.Response(200, content=upstream_body()))
+    controller = create_controller(RecordingDispatcher())
+
+    response = await controller(HttpRequest())
+    with caplog.at_level(logging.DEBUG), pytest.raises(UpstreamDisconnected):
+        await read_all(response)
+
+    (warning,) = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert "(ReadError)" in str(warning.msg)
+
+
+@respx.mock
+async def test_a_failure_that_is_not_the_upstream_going_away_is_recorded_as_an_error_and_propagates():
+    async def upstream_body():
+        yield b"partial"
+        raise KeyError("bug")
 
     respx.get(BASE_URL).mock(side_effect=lambda request: httpx.Response(200, content=upstream_body()))
     dispatcher = RecordingDispatcher()
     controller = create_controller(dispatcher)
 
     response = await controller(HttpRequest())
-
-    with pytest.raises(httpx.ReadError):
+    with pytest.raises(KeyError):
         await read_all(response)
-    assert EVENT_PROXY_ERROR in dispatcher.ids()
+
     (_, ended) = dispatcher.events[-1]
     assert ended.transaction.extras["status_class"] == "ERR"
+    assert UPSTREAM_DISCONNECTED not in ended.transaction.markers
+
+
+@respx.mock
+async def test_upstream_completing_its_body_is_not_marked_as_disconnected():
+    respx.get(BASE_URL).mock(return_value=httpx.Response(200, content=b"hello"))
+    dispatcher = RecordingDispatcher()
+    controller = create_controller(dispatcher)
+
+    await read_all(await controller(HttpRequest()))
+
+    (_, ended) = dispatcher.events[-1]
+    assert UPSTREAM_DISCONNECTED not in ended.transaction.markers
 
 
 @respx.mock
@@ -242,6 +303,8 @@ async def test_a_response_without_a_body_ends_the_transaction(method, status):
     await send_through_asgi(await controller(HttpRequest(method=method)))
 
     assert dispatcher.ids()[-1] == EVENT_TRANSACTION_ENDED
+    (_, ended) = dispatcher.events[-1]
+    assert ended.transaction.ttfb == ended.transaction.elapsed
 
 
 @respx.mock

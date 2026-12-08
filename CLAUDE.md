@@ -36,14 +36,13 @@ that maintain a working state throughout development.
 
 ## Technology Stack
 
-- **Backend**: Python 3.13 (required `>=3.13,<3.14`)
+- **Backend**: Python 3.13, 3.14 and 3.15, all tested in CI (required `>=3.13,<3.16`; `.python-version` pins 3.13 for local use and CI jobs without a matrix; matrix jobs set `UV_PYTHON`)
 - **Frontend**: React 18 with TypeScript, built with Vite
 - **Package Management**:
     - Backend: UV (migrating from Poetry)
     - Frontend: pnpm (ALWAYS use pnpm, never npm)
 - **Database Support**: PostgreSQL (production), SQLite (development). MySQL and MariaDB are
-  deprecated (ADR-0005) and their removal is announced (#1360): treat them as unsupported, write no
-  new code or tests for them.
+  removed (ADR-0005, #1684): write no code or tests for them.
 - **Testing**: pytest (backend), Vitest/Playwright (frontend)
 
 ## Development Workflow
@@ -204,8 +203,7 @@ uv run pytest tests/features/test_http_proxy.py::TestAsgiProxyWithoutEndpoints::
 Local test runs share one machine with every other session and engineer, and each run starts its
 own database containers. Running too many at once has OOM-killed sessions. So:
 
-- Set `TEST_DATABASE_DIALECTS=sqlite,postgresql`: no MySQL or MariaDB container locally. CI runs the
-  full matrix.
+- Set `TEST_DATABASE_DIALECTS=sqlite,postgresql`: CI runs the full matrix.
 - Run the tests your change touches, not the whole suite, with at most `-n 2` xdist workers.
 - Before a database-backed run, check available memory (`free -h`); below 3 GiB, wait for other
   runs to finish.

@@ -1,4 +1,5 @@
 import math
+from datetime import UTC, datetime
 
 from sqlalchemy.exc import NoResultFound
 
@@ -8,15 +9,31 @@ from harp.models.transactions import Transaction
 from harp.settings import PAGE_SIZE
 from harp.views.json import json
 from harp_apps.storage.models.flags import FLAGS_BY_NAME
-from harp_apps.storage.types import IStorage
+from harp_apps.storage.types import InvalidCursor, IStorage
 
 from ..filters import (
+    AbstractMinMaxFacet,
     TransactionEndpointFacet,
     TransactionFlagFacet,
     TransactionMethodFacet,
+    TransactionRemoteFacet,
     TransactionStatusFacet,
+    TransactionTagFacet,
     TransactionTpdexFacet,
 )
+from ..filters.sidebar import choices_filter, min_max_filter, tag_filter
+
+
+def _datetime_from_query(request: HttpRequest, name: str):
+    """Parse an optional ISO 8601 query parameter as UTC, raising ``ValueError`` naming it when malformed or out of range."""
+    value = request.query.get(name)
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(UTC) if parsed.tzinfo else parsed
+    except (ValueError, OverflowError):
+        raise ValueError(f"Invalid {name!r} datetime: expected ISO 8601, got {value!r}") from None
 
 
 @RouterPrefix("/api/transactions")
@@ -26,7 +43,7 @@ class TransactionsController(RoutingController):
         self.facets = {
             facet.name: facet
             for facet in (
-                TransactionEndpointFacet(storage=self.storage),
+                TransactionEndpointFacet(),
                 TransactionMethodFacet(),
                 TransactionStatusFacet(),
                 TransactionFlagFacet(),
@@ -34,38 +51,74 @@ class TransactionsController(RoutingController):
             )
         }
 
+        self.tag_facet = TransactionTagFacet()
+        self.remote_facet = TransactionRemoteFacet()
+
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
-        await self.facets["endpoint"].refresh()
+        """Facet values with their counts over the search and period of the list, computed for each request."""
+        try:
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+            for facet in self.facets.values():
+                facet.parse(request.query)
+            self.tag_facet.parse(request.query)
+        except ValueError as exc:  # includes TooManyFacetValues
+            return JsonHttpResponse({"error": str(exc)}, status=400)
 
-        return json(
-            {name: facet.filter_from_query(request.query) for name, facet in self.facets.items()},
+        counts = await self.storage.get_facet_counts(
+            username=request.extensions.get("user") or "anonymous",
+            text_search=request.query.get("search", ""),
+            from_=from_,
+            to=to,
         )
+        sidebar = {name: self._sidebar_filter(facet, request.query, counts) for name, facet in self.facets.items()}
+        sidebar["tags"] = tag_filter(self.tag_facet, request.query, counts=counts["tags"])
+        return json(sidebar)
+
+    def _sidebar_filter(self, facet, query, counts):
+        if isinstance(facet, AbstractMinMaxFacet):
+            return min_max_filter(facet, query)
+        return choices_filter(facet, query, counts=counts[facet.name])
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
-        page = int(request.query.get("page", 1))
-        if page < 1:
-            page = 1
+        try:
+            page = max(int(request.query.get("page", 1)), 1)
+        except ValueError:
+            return JsonHttpResponse({"error": "Invalid 'page': expected an integer"}, status=400)
 
         cursor = str(request.query.get("cursor", ""))
 
-        results = await self.storage.get_transaction_list(
-            with_messages=True,
-            filters={name: facet.get_filter_from_query(request.query) for name, facet in self.facets.items()},
-            page=page,
-            cursor=cursor,
-            username=request.extensions.get("user") or "anonymous",
-            text_search=request.query.get("search", ""),
-        )
+        try:
+            filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
+            filters[self.tag_facet.name] = self.tag_facet.parse(request.query)
+            filters[self.remote_facet.name] = self.remote_facet.parse(request.query)
+            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+        except ValueError as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
+
+        try:
+            results = await self.storage.get_transaction_list(
+                with_messages=True,
+                filters=filters,
+                page=page,
+                cursor=cursor,
+                username=request.extensions.get("user") or "anonymous",
+                text_search=request.query.get("search", ""),
+                from_=from_,
+                to=to,
+            )
+        except InvalidCursor as exc:
+            return JsonHttpResponse({"error": str(exc)}, status=400)
 
         return json(
             {
                 "items": list(map(Transaction.to_dict, results.items)),
                 "pages": math.ceil(results.meta.get("total", 0) / PAGE_SIZE),
                 "total": results.meta.get("total", 0),
+                "inProgress": results.meta.get("in_progress", 0),
                 "perPage": PAGE_SIZE,
             }
         )

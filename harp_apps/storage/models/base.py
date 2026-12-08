@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.sql.functions import func
 
+from harp_apps.storage.utils.sql import valid_identifiers
+
 
 class Base(AsyncAttrs, DeclarativeBase):
     pass
@@ -68,6 +70,8 @@ class Repository(Generic[TRow]):
 
     @with_session
     async def find_one_by_id(self, id: str, /, session=None, **select_kwargs) -> TRow:
+        if not valid_identifiers([id]):
+            raise NoResultFound(f"No {self.Type.__name__} with this id")
         return await self.find_one({"id": id}, session=session, **select_kwargs)
 
     @with_session

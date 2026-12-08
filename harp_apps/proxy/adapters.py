@@ -1,7 +1,7 @@
 import time
 from base64 import b64encode
 from ipaddress import IPv4Network, IPv6Network, ip_address
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, Optional, Sequence
 from urllib.parse import unquote, urlparse
 
 from httpx import AsyncClient, Request, Response
@@ -11,12 +11,18 @@ from harp.http import HttpRequest
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
+from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
 
 
 def strip_credentials(url: str) -> str:
     """The url without its ``user:password@`` part, safe to log and record."""
     parsed_url = urlparse(url)
     return parsed_url._replace(netloc=parsed_url.netloc.rpartition("@")[2]).geturl()
+
+
+def metric_url(url: str) -> str:
+    """The url as a metric label: scheme, host, port and path only, without credentials, query or fragment."""
+    return urlparse(strip_credentials(url))._replace(params="", query="", fragment="").geturl()
 
 
 FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
@@ -69,16 +75,25 @@ class HttpClientProxyAdapter:
         self.user_agent = self.user_agent or self._get_default_user_agent()
         self.extensions = extensions or {}
 
-    async def send(self, request: HttpRequest, url: str, *, transaction: Optional[Transaction] = None) -> Response:
+    async def send(
+        self,
+        request: HttpRequest,
+        url: str,
+        *,
+        transaction: Optional[Transaction] = None,
+        on_forward: Optional[Callable[[Request], Awaitable[None]]] = None,
+    ) -> Response:
         """
         Send the HTTP request using the provided URL.
 
         :param request: The HttpRequest object to be sent.
         :param url: The URL to which the request is sent.
         :param transaction: The transaction the request belongs to, whose redaction and markers the cache applies.
+        :param on_forward: Called with the upstream request at the moment it leaves, below the cache and after the
+            ``on_remote_request`` filters (see ``AsyncFilterableTransport``): never for a request answered before.
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
-        request = self._build_request(request, url, transaction=transaction)
+        request = self._build_request(request, url, transaction=transaction, on_forward=on_forward)
         response = await self.http_client.send(request, stream=True)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
 
@@ -116,11 +131,13 @@ class HttpClientProxyAdapter:
         :return: A list of updated headers.
         """
         parsed_url = urlparse(url)
-        request.headers["host"] = parsed_url.netloc.rpartition("@")[2]
+        # Work on a copy: the inbound request keeps what the client sent, for everything running after the adapter.
+        outgoing = request.headers.copy()
+        outgoing["host"] = parsed_url.netloc.rpartition("@")[2]
         if self.user_agent:
-            request.headers["user-agent"] = self.user_agent
-        dropped = hop_by_hop_names(request.headers)
-        headers = [(name, value) for name, value in request.headers.items() if name.lower() not in dropped]
+            outgoing["user-agent"] = self.user_agent
+        dropped = hop_by_hop_names(outgoing)
+        headers = [(name, value) for name, value in outgoing.items() if name.lower() not in dropped]
         # Endpoint credentials are a fallback: any Authorization already on the request wins. Added to the
         # outgoing list only, so they never land on the recorded request.
         if parsed_url.username is not None and "authorization" not in request.headers:
@@ -136,7 +153,14 @@ class HttpClientProxyAdapter:
             return {}
         return {"redaction": transaction.redaction, "markers": frozenset(transaction.markers)}
 
-    def _build_request(self, request: HttpRequest, url: str, *, transaction: Optional[Transaction] = None) -> Request:
+    def _build_request(
+        self,
+        request: HttpRequest,
+        url: str,
+        *,
+        transaction: Optional[Transaction] = None,
+        on_forward: Optional[Callable[[Request], Awaitable[None]]] = None,
+    ) -> Request:
         """
         Build the HTTP request.
 
@@ -159,7 +183,8 @@ class HttpClientProxyAdapter:
                     **self._transaction_extensions(transaction),
                     # The peer HARP is talking to, never a forwarded header: the cache's PURGE allow-list reads it.
                     "client_ip": request.client_ipaddr,
-                }
+                },
+                **({ON_FORWARD_EXTENSION: on_forward} if on_forward else {}),
             },
         )
 

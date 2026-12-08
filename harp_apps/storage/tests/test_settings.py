@@ -18,6 +18,7 @@ def test_empty_settings():
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings) == {}
@@ -32,6 +33,7 @@ def test_secure():
         "url": "postgresql+asyncpg://user:***@localhost:5432/db",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings, mode="python") == {
@@ -44,6 +46,7 @@ def test_secure():
         "url": "postgresql+asyncpg://user:password@localhost:5432/db",
         "blobs": {"type": "sql"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings, secure=False) == {
@@ -59,6 +62,7 @@ def test_override_blob_storage_type():
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
         "blobs": {"type": "redis"},
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
     }
 
     assert asdict(settings) == {
@@ -73,6 +77,7 @@ def test_override_redis_url():
         "enabled": True,
         "migrate": True,
         "redis": {"url": "redis://example.com:1234/42"},
+        "sampling": {"endpoints": {}, "rate": 1.0},
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
     }
     assert asdict(settings) == {
@@ -87,9 +92,23 @@ def test_settings_normalization_does_not_hide_password():
     assert settings["url"] == "postgresql+asyncpg://user:password@localhost:5432/db"
 
 
-def test_asyncmy_refused():
-    with pytest.raises(ValidationError, match=r"mysql\+aiomysql://"):
-        StorageSettings(url="mysql+asyncmy://user:password@localhost:3306/db")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "mysql://user:s3cret@localhost:3306/db",
+        "mysql+aiomysql://user:s3cret@localhost:3306/db",
+        "mysql+asyncmy://user:s3cret@localhost:3306/db",
+        "mariadb://user:s3cret@localhost:3306/db",
+        "MySQL://user:s3cret@localhost:3306/db",
+        " mysql://user:s3cret@localhost:3306/db",
+        "MARIADB://user:s3cret@localhost:3306/db",
+    ],
+)
+def test_mysql_and_mariadb_refused_naming_postgresql(url):
+    with pytest.raises(ValidationError, match="PostgreSQL") as excinfo:
+        StorageSettings(url=url)
+
+    assert "s3cret" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -97,8 +116,6 @@ def test_asyncmy_refused():
     [
         ("postgresql://user:password@localhost:5432/db", "asyncpg", "postgresql"),
         ("postgresql+asyncpg://user:password@localhost:5432/db", "asyncpg", "postgresql"),
-        ("mysql://user:password@localhost:3306/db", "aiomysql", "mysql"),
-        ("mysql+aiomysql://user:password@localhost:3306/db", "aiomysql", "mysql"),
     ],
 )
 def test_missing_driver_names_the_extra(monkeypatch, url, module, extra):

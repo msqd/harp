@@ -8,14 +8,13 @@ from urllib.parse import quote, quote_plus
 
 from pydantic_core import MultiHostUrl, Url
 from sqlalchemy import URL, inspect, make_url, text
-from sqlalchemy.exc import OperationalError
 
 from harp import get_logger
 from harp.config import ConfigurationBuilder
 from harp.config.asdict import mask_credentials
 from harp.errors import OutdatedSchemaError
 from harp_apps import storage
-from harp_apps.storage.models import Base, Message, Transaction
+from harp_apps.storage.models import Base
 
 logger = get_logger(__name__)
 
@@ -138,7 +137,7 @@ async def do_reset(engine):
 
 
 async def _do_migrate(engine, *, migrator, reset=False):
-    logger.info(f"🛢 Starting database migrations... (dialect={engine.dialect.name}, reset={reset}).")
+    logger.info("🛢 Starting database migrations...", dialect=engine.dialect.name, reset=reset)
     if reset:
         await do_reset(engine)
 
@@ -154,27 +153,7 @@ async def _do_migrate(engine, *, migrator, reset=False):
         logger.info("🛢 [db:migrate] Running database migrations...")
 
         with ThreadPoolExecutor() as executor:
-            await asyncio.get_event_loop().run_in_executor(executor, migrator)
-
-    if engine.dialect.name == "mysql":
-        logger.debug("🛢 [db:migrate dialect=mysql] creating fulltext indexes.")
-
-        try:
-            async with engine.begin() as conn:
-                await conn.execute(
-                    text(f"CREATE FULLTEXT INDEX endpoint_ft_index ON {Transaction.__tablename__} (endpoint);")
-                )
-                # Create the full text index for messages.summary
-                await conn.execute(
-                    text(f"CREATE FULLTEXT INDEX summary_ft_index ON {Message.__tablename__} (summary);")
-                )
-                await conn.commit()
-        except OperationalError as e:
-            # check for duplicate key error
-            if e.orig and e.orig.args[0] == 1061:
-                pass
-            else:
-                raise e
+            await asyncio.get_running_loop().run_in_executor(executor, migrator)
 
     logger.debug("🛢 [db:migrate] Done.")
 
@@ -184,7 +163,7 @@ async def do_migrate(engine, *, migrator, reset=False):
         await _do_migrate(engine, migrator=migrator, reset=reset)
     except Exception as e:
         message = render_failure(e, engine.url)
-        logger.error(f"🛢 [db:migrate] Migrations failed: {message}")
+        logger.error("🛢 [db:migrate] Migrations failed", error=message)
         raise RuntimeError(f"Could not run migrations ({message}).").with_traceback(e.__traceback__) from None
 
 

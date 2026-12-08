@@ -1,0 +1,1 @@
+``storage.sampling.rate`` and ``storage.sampling.endpoints`` store only a share of the transactions, chosen uniformly at random (global rate, per-endpoint override); ``GET /api/overview`` returns the rate in effect, counts are not extrapolated, and ``harp_storage_unsampled_total`` counts the transactions left out.

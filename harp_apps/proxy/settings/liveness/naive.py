@@ -32,6 +32,12 @@ class NaiveLiveness(BaseLiveness[NaiveLivenessSettings]):
         return getattr(subject, _attr)
 
     @override
+    def reset(self, subject: LivenessSubject):
+        state = self.get_state_of(subject)
+        state.failure_score = 0
+        state.success_score = 0
+
+    @override
     def success(self, subject: LivenessSubject) -> bool:
         """Returns a boolean indicating if a state change happened."""
         state = self.get_state_of(subject)

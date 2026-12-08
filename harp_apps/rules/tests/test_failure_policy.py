@@ -4,6 +4,7 @@ import time
 import httpx
 import pytest
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs
 from whistle import AsyncEventDispatcher
 
 from harp.http import HttpRequest, HttpResponse
@@ -27,7 +28,7 @@ def _subscriber(rules: dict, **kwargs):
 
 def _failures(rule: str, reason: str):
     labels = {"endpoint": "api", "rule": rule, "reason": reason}
-    return REGISTRY.get_sample_value("rules_failures_count_total", labels) or 0
+    return REGISTRY.get_sample_value("harp_rules_failures_total", labels) or 0
 
 
 async def test_failing_on_request_rule_fails_closed():
@@ -142,3 +143,17 @@ async def test_slow_rule_does_not_block_other_requests():
 def test_time_budget_must_be_positive(budget):
     with pytest.raises(ValueError):
         RulesSubscriber(RuleSet(), time_budget=budget)
+
+
+async def test_rule_failure_log_carries_fields():
+    dispatcher = _subscriber({"on_response": "raise ValueError('boom')"})
+    event = ProxyFilterEvent("api", request=HttpRequest(), response=HttpResponse("ok", status=200))
+
+    with capture_logs() as logs:
+        await dispatcher.adispatch(EVENT_FILTER_PROXY_RESPONSE, event)
+
+    (log,) = [log for log in logs if log["log_level"] == "warning"]
+    assert log["event"] == "Rule failed, carrying on without it."
+    assert log["endpoint"] == "api"
+    assert "boom" in log["detail"]
+    assert "on_response" in log["rule"]

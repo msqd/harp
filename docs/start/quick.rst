@@ -17,7 +17,7 @@ The **fastest** way to run HARP is using UV:
     uvx harp-proxy server --example sqlite --example proxy:httpbin
 
 .. note::
-   HARP 0.9+ requires Python 3.13. If your system's default Python version is older, use:
+   HARP 0.9+ requires Python 3.13, 3.14 or 3.15. If your system's default Python version is neither, use:
 
    .. code-block:: shell
 

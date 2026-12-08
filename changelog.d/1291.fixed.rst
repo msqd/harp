@@ -1,0 +1,1 @@
+The transactions list filters on the endpoint you ask for even before the filters sidebar has loaded, and an unknown endpoint lists nothing instead of every row. Requested filter values are cleaned (NUL bytes stripped, empty and duplicate values dropped) and more than 100 distinct values answer HTTP 400 instead of a server error.

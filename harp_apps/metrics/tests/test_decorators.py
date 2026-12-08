@@ -24,9 +24,9 @@ async def test_controller_records_requests_and_responses():
 
     await wrapped(HttpRequest(method="GET", path="/x"))
 
-    assert sample("controller_requests_count_total", **labels) == 1
-    assert sample("controller_responses_count_total", **labels, status="201") == 1
-    assert sample("controller_requests_in_progress", **labels) == 0
+    assert sample("harp_controller_requests_total", **labels) == 1
+    assert sample("harp_controller_responses_total", **labels, status="201") == 1
+    assert sample("harp_controller_requests_in_progress", **labels) == 0
 
 
 async def test_controller_exceptions_have_bounded_labels():
@@ -43,7 +43,7 @@ async def test_controller_exceptions_have_bounded_labels():
     assert series_count(CONTROLLER_EXCEPTIONS) == before + 2  # the _total and _created samples of one series
     assert (
         sample(
-            "controller_exceptions_count_total", name="ctl-bounded", port="2222", method="GET", exception="ValueError"
+            "harp_controller_exceptions_total", name="ctl-bounded", port="2222", method="GET", exception="ValueError"
         )
         == 20
     )
@@ -61,7 +61,7 @@ async def test_remote_exceptions_have_bounded_labels():
             await wrapped(httpx.Request("GET", f"http://example.com/p{i}?token={i}"))
 
     assert series_count(REMOTE_EXCEPTIONS) == before + 2
-    assert sample("remote_exceptions_count_total", name="-", method="GET", exception="ConnectError") == 20
+    assert sample("harp_remote_exceptions_total", name="-", method="GET", exception="ConnectError") == 20
 
 
 async def test_remote_records_responses():
@@ -71,8 +71,8 @@ async def test_remote_records_responses():
     wrapped = decorate_http_client_send(send)
     await wrapped(httpx.Request("POST", "http://example.com/", extensions={"harp": {"endpoint": "ep-ok"}}))
 
-    assert sample("remote_responses_count_total", name="ep-ok", method="POST", status="204") == 1
-    assert sample("remote_requests_in_progress", name="ep-ok", method="POST") == 0
+    assert sample("harp_remote_responses_total", name="ep-ok", method="POST", status="204") == 1
+    assert sample("harp_remote_requests_in_progress", name="ep-ok", method="POST") == 0
 
 
 async def test_exceptions_keep_their_cause():
@@ -99,8 +99,8 @@ async def test_controller_method_label_is_bounded():
     await wrapped(HttpRequest(method="PATCH", path="/x"))
 
     assert series_count(CONTROLLER_REQUESTS) == before + 2 * 2  # "other" and "PATCH": _total and _created each
-    assert sample("controller_requests_count_total", name="ctl-method", port="4444", method="other") == 20
-    assert sample("controller_requests_count_total", name="ctl-method", port="4444", method="PATCH") == 1
+    assert sample("harp_controller_requests_total", name="ctl-method", port="4444", method="other") == 20
+    assert sample("harp_controller_requests_total", name="ctl-method", port="4444", method="PATCH") == 1
 
 
 async def test_remote_method_label_is_bounded():
@@ -115,5 +115,5 @@ async def test_remote_method_label_is_bounded():
     await wrapped(httpx.Request("DELETE", "http://example.com/", extensions={"harp": {"endpoint": "ep-m"}}))
 
     assert series_count(REMOTE_REQUESTS) == before + 2 * 2
-    assert sample("remote_requests_count_total", name="ep-m", method="other") == 20
-    assert sample("remote_requests_count_total", name="ep-m", method="DELETE") == 1
+    assert sample("harp_remote_requests_total", name="ep-m", method="other") == 20
+    assert sample("harp_remote_requests_total", name="ep-m", method="DELETE") == 1

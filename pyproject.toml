@@ -7,7 +7,7 @@ name = "harp-proxy"
 version = "0.14.0.dev0"
 description = "HARP is an API Runtime Proxy, a toolkit to enhance the speed, reliability and observability of external APIs."
 authors = [{ name = "Romain Dorgueil", email = "romain@makersquad.fr" }]
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.13,<3.16"
 readme = "README.rst"
 license = "LGPL-3.0-or-later"
 license-files = ["LICENSE.rst"]
@@ -20,58 +20,63 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: Proxy Servers",
     "Topic :: Internet :: WWW/HTTP",
 ]
 dependencies = [
     # Floor plus major cap. On 0.x releases the minor is the breaking level, so those cap the next minor instead.
     # Any other narrower cap carries a comment naming the regression.
+    # The default upstream transport (harp_apps.http_client.aiohttp_transport).
+    "aiohttp>=3.14.4,<4",
     "aiosqlite>=0.20,<0.22",
     "alembic>=1.17,<2",
     "asgimiddlewarestaticfile>=0.6,<0.7",
     "asgiref>=3.10,<3.13",
-    # Not imported directly (httpx's trust store). Floor: older bundles trust compromised eMudhra intermediates, see #1405.
+    # Imported directly (the aiohttp transport trusts what httpx trusts). Floor: older bundles trust compromised eMudhra intermediates, see #1405.
     "certifi>=2026.10.19",
-    "click>=8.1,<9",
-    "dataclasses-jsonschema>=2.16,<2.17",
-    "essentials-configuration>=2.0,<3",
+    "click>=8.2.1,<9",
+    "essentials-configuration>=2.0.4,<3",
     # Capped below 1.1.10: it regresses the RFC 9111 suite (conditional-etag-vary-headers-mismatch, see #869).
     "hishel>=1.1.7,<1.1.10",
-    "http-router>=5.0,<6.0",
+    "http-router>=10.1,<11",
     # Imported directly (harp.utils.urls, http_cache). httpx 0.28 itself requires httpcore 1.*.
-    "httpcore>=1.0,<2",
-    "httpx>=0.27,<0.29",
+    "httpcore>=1.0.9,<2",
+    "httpx>=0.28,<0.29",
     "hypercorn>=0.17,<0.18",
     "multidict>=6.9.1,<7",
-    "orjson>=3.11,<4",
+    # 3.12.0 is the first release with cp315 wheels.
+    "orjson>=3.12,<4",
     # Deliberately unbounded above: packaging is a PyPA core utility much of the
     # environment also depends on, and a cap on it propagates to co-installed
     # packages. We use two frozen names from it (Version, InvalidVersion).
     "packaging>=23.2",
     # Imported directly (harp_apps.metrics, harp.commandline.server).
     "prometheus-client>=0.20,<1",
-    # Capped below 2.13, the last series validated: 2.14.1 breaks model_dump in our serializers (PydanticSerializationError, "index_key").
-    "pydantic>=2.12,<2.13",
+    # 2.14.x pin a pydantic-core with cp315 wheels (2.13.x pins 2.46, without). 2.14.0 and 2.14.1 name parametrized generics differently
+    # (tests/test_generate_types_script.py), so the floor is 2.14.2.
+    "pydantic>=2.14.2,<3",
     "pyheck>=0.1,<0.2",
-    "pyyaml>=6.0,<7",
+    # 6.0.4 is the first release with cp315 wheels.
+    "pyyaml>=6.0.4,<7",
     "redis>=5.2,<8.1",
     "rich>=14.0,<15",
     "rich-click>=1.9,<2",
-    "rodi>=2.0,<3",
-    "sqlalchemy[asyncio]>=2.0,<3",
+    "rodi>=2.0.5,<3",
+    # 2.0.45 is the first with cp314 wheels (the C extensions), older ones fall back to pure Python on 3.14.
+    "sqlalchemy[asyncio]>=2.0.45,<3",
     "structlog>=25,<27",
     "svix-ksuid>=0.6,<0.7",
+    # The default event loop. No wheels for Windows: HARP falls back to the asyncio loop there.
+    # 0.22.1 is the first release with cp314 wheels, 0.23.0 the first with cp315 wheels.
+    "uvloop>=0.23,<0.24; sys_platform != 'win32' and sys_platform != 'cygwin'",
     "whistle>=2.0.1,<3",
 ]
 
 [project.optional-dependencies]
 argon2 = ["argon2-cffi>=23.1,<26"]
-# Unsupported since 0.13, removed in 0.14.
-mysql = [
-    "aiomysql>=0.2,<0.4",
-    "cryptography>=50.0,<51",
-]
-postgresql = ["asyncpg>=0.30,<0.31"]
+postgresql = ["asyncpg>=0.32,<0.33"]
 sentry = ["sentry-sdk>=2.18,<3"]
 
 [project.urls]
@@ -87,25 +92,26 @@ harp = "harp.commandline:entrypoint"
 
 [dependency-groups]
 dev = [
-    "asgi-tools>=1.3,<1.4",
+    "asgi-tools>=3.1,<4",
     "colorama>=0.4,<0.5",
     "cookiecutter>=2.6,<2.7",
     "freezegun>=1.5.5,<2",
     "hatchling==1.27.0",
-    "harp-proxy[argon2,mysql,postgresql,sentry]",
+    "harp-proxy[argon2,postgresql,sentry]",
     "honcho>=2.0,<2.1",
     "jscc>=0.3.0,<0.4",
     "jsonpointer>=3.0.0,<4",
     "jsonref>=1.1.0,<2",
     "myst-parser>=4.0.0,<6",
     "pre-commit>=3.7.1,<5.0.0",
-    "psycopg2-binary>=2.9,<2.10",
+    "psycopg2-binary>=2.9.13,<2.10",
     "pytest-asyncio>=1.3,<1.4",
     "pytest-cov>=7.0,<7.1",
     "pytest-timeout>=2.3.1,<3",
     "pytest-xdist[psutil]>=3.6.1,<4",
     "pytest>=7.4.3,<10",
-    "respx>=0.20.2,<0.23.0",
+    "referencing>=0.37,<1",
+    "respx>=0.22,<0.23.0",
     "ruff>=0.14,<0.15",
     "sphinx",
     "sphinx-autobuild>=2025.8.25,<2026.0.0",
@@ -119,7 +125,8 @@ dev = [
     "syrupy>=5.0,<5.1",
     "testcontainers[postgres]>=4.7,<4.14",
     "towncrier>=26.9.0",
-    "watchfiles>=1.1,<1.3",
+    # 1.2.0 is the first release with cp315 wheels.
+    "watchfiles>=1.2,<1.3",
     "makersquad-sphinx-theme==3.9.0",
 ]
 
@@ -129,9 +136,9 @@ default-groups = ["dev"]
 exclude-newer = "3 days"
 # GHSA-cx6f-vjhg-g3cc: 21.14.9 to 21.14.12 are vulnerable, 21.14.13 is the fix. Drop once it is 3 days old.
 exclude-newer-package = { virtualenv = false, makersquad-sphinx-theme = false }
-# First uv that reads a relative exclude-newer is 0.9.17 (bisected with `uv lock --check`).
+# First uv that reads this project's lock (its `[options]` table, relative exclude-newer included) is 0.9.25 (bisected with `uv lock --check`: 0.9.24 fails).
 # Older uv cannot even parse this table, so this line documents the floor more than it enforces it.
-required-version = ">=0.9.17"
+required-version = ">=0.9.25"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -182,6 +189,9 @@ exclude = [
 
 [tool.ruff.format]
 docstring-code-format = true
+
+[tool.ruff.lint]
+extend-select = ["G"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["harp"]

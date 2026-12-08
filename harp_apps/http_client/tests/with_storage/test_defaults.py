@@ -29,7 +29,7 @@ class TestDefaultsWithStorage(BaseTestDefaultsWith):
             "timeout": 30.0,
             "transport": {
                 "retries": 0,
-                "type": "httpx.AsyncHTTPTransport",
+                "type": "harp_apps.http_client.aiohttp_transport.AiohttpTransport",
                 "verify": True,
             },
             "type": "httpx.AsyncClient",
@@ -40,6 +40,7 @@ class TestDefaultsWithStorage(BaseTestDefaultsWith):
             "migrate": ANY,
             "url": ANY,
             "redis": None,
+            "sampling": {"rate": 1.0, "endpoints": {}},
         }
 
         assert type(system.provider.get(IBlobStorage)).__name__ == "SqlBlobStorage"

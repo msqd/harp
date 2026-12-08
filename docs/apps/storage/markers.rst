@@ -20,13 +20,15 @@ Prefix          Cause                                           Markers
                                                                 ``skip-response-body-storage``,
                                                                 ``skip-request-headers-storage``,
                                                                 ``skip-response-headers-storage``
-``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-headers``, ``shed-bodies``
+``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-bodies``
 ``truncated-``  A recording cap cut the data                    ``truncated-request-body``, ``truncated-response-body``
 ``client-``     The client went away                            ``client-disconnected``
+``upstream-``   The upstream went away                          ``upstream-disconnected``
 ``no-store-``   A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
+(none)          The transaction never finished                  ``abandoned``
 ==============  ==============================================  ==========================================================
 
-The storage worker sets the ``shed-`` markers when it drops the messages, headers or bodies of a transaction because
+The storage worker sets the ``shed-`` markers when it drops the messages or bodies of a transaction because
 of its :attr:`pressure <harp_apps.storage.worker.StorageAsyncWorkerQueue.pressure>`. They tell an empty payload caused
 by load shedding apart from one caused by a rule.
 
@@ -130,6 +132,41 @@ with the response body read until then, and ends when the client left. The dashb
 
 It is also set when the client goes away before the end of its request body: nothing is sent upstream, since the
 request is incomplete, and the transaction is recorded as a ``400`` error.
+
+Upstream Markers
+----------------
+
+``upstream-disconnected``
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 0.14
+
+Set by the proxy when the upstream breaks the connection after its response started, before the end of the body. A read timeout mid-body (the upstream stalled and HARP gave up) sets it too. The
+client got the status and the headers, then a body cut short, so the transaction keeps exactly that: the status, the
+response headers and the body received (up to the recording cap), not an error response. It is graded by TPDEX like a
+completed transaction. The failure counts for the endpoint's liveness as a ``network_error`` under ``break_on``, and
+is logged as one warning line.  The marker is returned by the transaction API.
+
+Abandoned Marker
+----------------
+
+``abandoned``
+~~~~~~~~~~~~~
+
+.. versionadded:: 0.14
+
+Added by the transaction API, never stored, to a transaction that has no end and started at least 5 minutes ago, in
+the list and in the detail. Causes:
+
+- the process that served it crashed;
+- storage dropped its end under load;
+- a long-lived response (server-sent events, long polling) has been open for more than 5 minutes: it is listed
+  ``abandoned`` while still running.
+
+A younger unfinished transaction is in progress: ``GET /api/transactions`` leaves it out of ``items`` and ``total`` and
+returns the count of those as ``inProgress``, under the same filters, search and period, on every page. The filter
+counts leave them out too. The abandoned transaction is listed with its partial data and is not counted in
+``inProgress``, so a crashed row never counts as in progress forever.
 
 No-store Markers
 ----------------

@@ -11,9 +11,11 @@ from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, Ro
 from harp.http import HttpRequest, HttpResponse, JsonHttpResponse
 from harp.typedefs.global_settings import GlobalSettings
 from harp.views.json import json
-from harp_apps.storage.models import MetricValue
+from harp_apps.storage.constants import DROPPED_METRIC_PREFIX
+from harp_apps.storage.models import Metric, MetricValue
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IStorage
+from harp_apps.update_check.service import UpdateCheck
 
 from ..utils.dependencies import get_python_dependencies, parse_dependencies
 from .models.system import SystemPutProxyInput
@@ -29,12 +31,14 @@ class SystemController(RoutingController):
         storage: IStorage,
         settings: GlobalSettings,
         resolver: ProxyControllerResolver,
+        update_check: UpdateCheck = None,
         handle_errors=True,
         router=None,
     ):
         self.settings = settings
         self.storage: SqlStorage = cast(SqlStorage, storage)
         self.resolver = resolver
+        self.update_check = update_check
 
         self._dependencies = None
 
@@ -50,6 +54,7 @@ class SystemController(RoutingController):
                 "revision": __revision__,
                 "user": user,
                 "development_only_settings": development_only_settings(self.settings),
+                "update": self.update_check.as_dict() if self.update_check else UpdateCheck.disabled_dict(),
             }
         )
 
@@ -116,7 +121,12 @@ class SystemController(RoutingController):
             MetricValue,
         ).subquery()
         v = aliased(MetricValue, subquery)
-        query = select(v).where(subquery.c.rank == 1).options(joinedload(v.metric))
+        query = (
+            select(v)
+            .join(v.metric)
+            .where(subquery.c.rank == 1, ~Metric.name.startswith(DROPPED_METRIC_PREFIX))
+            .options(joinedload(v.metric))
+        )
 
         async with self.storage.session_factory() as session:
             result = (await session.execute(query)).scalars().all()
@@ -125,6 +135,8 @@ class SystemController(RoutingController):
             {
                 "settings": asdict(self.settings.get("storage", {}), secure=True, mode="python"),
                 "counts": {value.metric.name.split(".", 1)[-1]: value.value for value in result},
+                "sampled_at": {value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
+                "period": janitor.period if (janitor := self.settings.get("janitor")) else None,
             }
         )
 

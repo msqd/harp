@@ -51,6 +51,42 @@ services:
       - MAX_BODY_SIZE=1048576
       - USE_REAL_HOSTNAME=1
 
+  # Observability: Prometheus scrapes HARP (:9100, see etc/proxy.yml) and loads the shipped alert rules, Grafana
+  # shows them on the provisioned "HARP kitchen-sink" dashboard. Both listen on loopback only.
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    networks:
+      - kitchen-sink
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/targets.yml:/etc/prometheus/targets.yml:ro
+      - ../prometheus/alerts.yml:/etc/prometheus/harp-alerts.yml:ro
+
+  # Anonymous read-only access; no login form and no basic auth on the API, so the default admin:admin cannot be used.
+  grafana:
+    image: grafana/grafana:11.6.16@sha256:d67af92050b8d93b393dc741864752a69c9da1ffa39c1bb9af49ad5d9e47d2c3
+    networks:
+      - kitchen-sink
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_AUTH_BASIC_ENABLED=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/harp.json
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
 networks:
   kitchen-sink:
     driver: bridge

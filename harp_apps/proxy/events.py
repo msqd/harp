@@ -16,6 +16,9 @@ logger = get_logger(__name__)
 #: Event fired when a transaction is created.
 EVENT_TRANSACTION_STARTED = "proxy.transaction.started"
 
+#: Event fired once the remote that will serve a transaction is chosen (``extras["remote"]`` is set).
+EVENT_TRANSACTION_REMOTE = "proxy.transaction.remote"
+
 #: Event fired when a message is sent to a transaction (either request or response).
 EVENT_TRANSACTION_MESSAGE = "proxy.transaction.message"
 

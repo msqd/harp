@@ -4,4 +4,7 @@ storage:
   enabled: true
   migrate: true
   redis: null
+  sampling:
+    endpoints: {}
+    rate: 1.0
   url: sqlite+aiosqlite:///:memory:?cache=shared

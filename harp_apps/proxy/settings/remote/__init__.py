@@ -1,14 +1,17 @@
 import asyncio
 import warnings
-from collections import deque
+from collections import Counter, deque
 from typing import ClassVar, Iterable, List, Mapping, Optional
 
+from pydantic.json_schema import SkipJsonSchema
 from pydantic import Field, computed_field, field_serializer, field_validator, model_validator
 
 from harp import get_logger
 from harp.config import Configurable, Stateful
 from harp.utils.background import is_event_loop_running
 from harp.utils.urls import normalize_url
+from harp_apps.proxy.adapters import metric_url
+from harp_apps.metrics.constants import PROXY_ENDPOINT_STATE_CHANGES, PROXY_ENDPOINT_UP, PROXY_POOL_SIZE
 from harp_apps.proxy.constants import (
     ALL_BREAK_ON_VALUES,
     BREAK_ON_NETWORK_ERROR,
@@ -26,6 +29,8 @@ from .endpoint import RemoteEndpoint, RemoteEndpointSettings
 from .probe import RemoteProbe, RemoteProbeSettings
 
 logger = get_logger(__name__)
+
+STATE_NAMES = {UP: "UP", DOWN: "DOWN", CHECKING: "CHECKING"}
 
 __all__ = [
     "Remote",
@@ -97,6 +102,9 @@ class Remote(Stateful[RemoteSettings]):
     #: be active although some urls from default pool are still available.
     current_pool_name: str = DEFAULT_POOL
 
+    #: Name of the endpoint this remote belongs to, labelling its metrics. A remote without one exposes none.
+    name: SkipJsonSchema[Optional[str]] = Field(None, exclude=True)
+
     #: Probe reference
     probe: Optional[RemoteProbe] = None
 
@@ -109,6 +117,12 @@ class Remote(Stateful[RemoteSettings]):
 
     #: Remote endpoints with current status.
     _endpoints: Mapping[str, RemoteEndpoint] = None
+
+    #: Last state exposed as metrics, by ``_endpoints`` key, to count transitions whatever changed them.
+    _exposed_states: dict[str, int] = None
+
+    #: Metric label of each endpoint, by ``_endpoints`` key.
+    _metric_label_by_key: dict[str, str] = None
 
     @computed_field
     @property
@@ -133,14 +147,12 @@ class Remote(Stateful[RemoteSettings]):
         if self.settings.liveness.type == "inherit":
             self.liveness = self.DEFAULT_LIVENESS
         else:
-            # If it quacks, it's a duck.
-            try:
-                self.liveness = self.settings.liveness.build_impl()
-            except AttributeError as exc:
+            if not hasattr(self.settings.liveness, "build_impl"):
                 raise NotImplementedError(
                     f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
                     f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                ) from exc
+                )
+            self.liveness = self.settings.liveness.build_impl()
 
         # replace the endpoint liveness object by ours if it is set to inherit
         for url, endpoint in self._endpoints.items():
@@ -153,6 +165,18 @@ class Remote(Stateful[RemoteSettings]):
 
     def __getitem__(self, url: str) -> RemoteEndpoint:
         return self._endpoints[normalize_url(url)]
+
+    def _metric_labels(self) -> dict[str, str]:
+        """Metric label of each endpoint, by ``_endpoints`` key. Urls that only differ by credentials, query,
+        fragment or params would share one, so they get a ``(n)`` suffix, n being their position among them."""
+        labels = {key: metric_url(str(endpoint.settings.url)) for key, endpoint in self._endpoints.items()}
+        counts = Counter(labels.values())
+        positions: Counter[str] = Counter()
+        for key, label in labels.items():
+            if counts[label] > 1:
+                positions[label] += 1
+                labels[key] = f"{label} ({positions[label]})"
+        return labels
 
     def refresh(self):
         """Recompute the current pool of endpoints."""
@@ -170,6 +194,68 @@ class Remote(Stateful[RemoteSettings]):
             self.current_pool_name = DEFAULT_POOL
 
         self._current_pool = refreshed
+        self._expose_metrics()
+        self._schedule_recovery()
+
+    def _expose_metrics(self):
+        """Publish the state of each url and the size of each pool, counting the transitions since last time.
+
+        Labels come from the configuration only: the endpoint name, its urls without credentials, query, fragment or
+        params, the two pool names."""
+        if self.name is None:
+            return
+        if self._exposed_states is None:
+            self._exposed_states = {}
+        if self._metric_label_by_key is None:
+            self._metric_label_by_key = self._metric_labels()
+            for label, count in Counter(metric_url(str(e.settings.url)) for e in self._endpoints.values()).items():
+                if count > 1:
+                    logger.warning(
+                        "Several urls of an endpoint differ only by credentials, query, fragment or params: "
+                        "their metrics are labelled with a (n) suffix in configuration order.",
+                        endpoint=self.name,
+                        urls=count,
+                        label=label,
+                    )
+        for key, endpoint in self._endpoints.items():
+            url = self._metric_label_by_key[key]
+            previous = self._exposed_states.get(key)
+            if previous is not None and previous != endpoint.status:
+                PROXY_ENDPOINT_STATE_CHANGES.labels(
+                    self.name, url, STATE_NAMES[previous], STATE_NAMES[endpoint.status]
+                ).inc()
+            self._exposed_states[key] = endpoint.status
+            PROXY_ENDPOINT_UP.labels(self.name, url).set(1 if endpoint.status == UP else 0)
+        for pool in (DEFAULT_POOL, FALLBACK_POOL):
+            size = sum(
+                1
+                for endpoint in self._endpoints.values()
+                if pool in endpoint.settings.pools and endpoint.status >= CHECKING
+            )
+            PROXY_POOL_SIZE.labels(self.name, pool).set(size)
+
+    def _schedule_recovery(self):
+        """Whatever took an endpoint DOWN (liveness, probe, dashboard), it goes back to CHECKING after check_after."""
+        for url, endpoint in self._endpoints.items():
+            pending = getattr(endpoint, "_delayed_set_checking", None)
+            if endpoint.status != DOWN:
+                if pending:
+                    pending.cancel()
+                    del endpoint._delayed_set_checking
+                continue
+            if (pending and not pending.done()) or not is_event_loop_running():
+                continue
+
+            async def delayed_set_checking(url=url, endpoint=endpoint):
+                await asyncio.sleep(self.settings.check_after)
+                del endpoint._delayed_set_checking
+                if endpoint.status == DOWN:
+                    self.set_checking(url)
+
+            try:
+                endpoint._delayed_set_checking = asyncio.create_task(delayed_set_checking())
+            except RuntimeError as exc:
+                warnings.warn(f"Failed to schedule delayed checking state: {exc}")
 
     def get_url(self) -> str:
         """Get next candidate url from the current pool, then rotate."""
@@ -181,46 +267,39 @@ class Remote(Stateful[RemoteSettings]):
         finally:
             self._current_pool.rotate(-1)
 
+    def is_break_status(self, status: int) -> bool:
+        """Whether a response with this http status code is a failure for the circuit breaker (see ``break_on``)."""
+        return ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
+            "http_4xx" in self.settings.break_on and 400 <= status < 500
+        )
+
     def notify_url_status(self, url, status):
         """
         Take into account a http status code to update the status of the url. Behaviour differs depending on the
         instance configuration (some considers 5xx as down, some ignores non-network errors).
         """
-        if ("http_5xx" in self.settings.break_on and 500 <= status < 600) or (
-            "http_4xx" in self.settings.break_on and 400 <= status < 500
-        ):
-            if self[url].failure(f"HTTP_{status}"):
-                self.refresh()
+        if self.is_break_status(status):
+            changed = self[url].failure(f"HTTP_{status}")
+        elif self[url].status == DOWN:
+            # A response in flight when the endpoint went DOWN does not bring it back: check_after (or a probe) does.
+            changed = False
+        else:
+            changed = self[url].success()
+        if changed:
+            self.refresh()
 
     def set_down(self, url):
-        old_status = self[url].status
-
         self[url].status = DOWN
-
-        if old_status > DOWN:
-            if is_event_loop_running():
-                if pending := getattr(self[url], "_delayed_set_checking", None):
-                    pending.cancel()
-
-                async def delayed_set_checking():
-                    await asyncio.sleep(self.settings.check_after)
-                    if self[url].status == DOWN:
-                        self.set_checking(url)
-                    del self[url]._delayed_set_checking
-
-                try:
-                    self[url]._delayed_set_checking = asyncio.create_task(delayed_set_checking())
-                except RuntimeError as exc:
-                    warnings.warn(f"Failed to schedule delayed checking state: {exc}")
-
         self.refresh()
 
     def set_checking(self, url):
         self[url].status = CHECKING
+        self[url].reset_liveness()
         self.refresh()
 
     def set_up(self, url):
         self[url].status = UP
+        self[url].reset_liveness()
         self.refresh()
 
     async def check(self):
@@ -244,5 +323,5 @@ class Remote(Stateful[RemoteSettings]):
             try:
                 await self.check()
             except Exception as exc:
-                logger.error(f"Failed to check remote health: {exc}")
+                logger.error("Failed to check remote health", error=str(exc))
             await asyncio.sleep(self.probe.settings.interval)

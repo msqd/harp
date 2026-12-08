@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
 from multidict import CIMultiDictProxy
 
+from harp.http.errors import UpstreamDisconnected
 from harp.utils.bytes import ensure_bytes, header_bytes
 
 if TYPE_CHECKING:
@@ -48,6 +49,15 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
                         await self.asgi_send({"type": "http.response.body", "body": chunk, "more_body": True})
             await self.asgi_send({"type": "http.response.body", "body": b""})
         except _ClientGone:
+            pass
+        except UpstreamDisconnected:
+            # The upstream cut the body of a response already started, and the transaction is recorded. Ending the
+            # call without the final message, instead of raising, keeps the server from logging a traceback for it.
+            # What the client sees depends on the protocol:
+            # - HTTP/1.1: the server closes the connection at once, the chunked body is truncated and the client
+            #   notices it.
+            # - HTTP/2: the stream is not reset yet (https://github.com/msqd/harp/issues/1824).
+            # - HTTP/1.0: the body runs until the connection closes, so the client cannot tell it is short.
             pass
         finally:
             if client_gone is not None:

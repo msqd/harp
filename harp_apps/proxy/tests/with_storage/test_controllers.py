@@ -16,7 +16,7 @@ from harp.utils.testing.mixins.controllers import _create_request
 from harp_apps.http_cache.storages import AsyncStorage
 from harp_apps.http_cache.transports import AsyncCacheTransport
 from harp_apps.proxy.controllers import HttpProxyController
-from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST, EVENT_TRANSACTION_STARTED
+from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST, EVENT_TRANSACTION_REMOTE, EVENT_TRANSACTION_STARTED
 from harp_apps.proxy.settings import TagsSettings
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage.constants import SKIP_STORAGE, TRUNCATED_REQUEST_BODY, TRUNCATED_RESPONSE_BODY
@@ -86,7 +86,7 @@ class TestHttpProxyController(HttpProxyControllerTestFixtureMixin, DispatcherTes
         # check output and side effects
         assert endpoint.called and endpoint.call_count == 1
         assert response.status == 200
-        assert response.headers == {}
+        assert list(response.headers) == ["x-request-id"]
         assert response.body == b"Hello."
 
     @respx.mock
@@ -119,7 +119,7 @@ class TestHttpProxyController(HttpProxyControllerTestFixtureMixin, DispatcherTes
 
         # check we got a valid response
         assert response.status == 200
-        assert response.headers == {}
+        assert list(response.headers) == ["x-request-id"]
         assert response.body == b"Hello."
 
     @respx.mock
@@ -224,6 +224,7 @@ class TestHttpProxyControllerWithStorage(
             "type": "http",
             "endpoint": None,
             "elapsed": ANY,
+            "ttfb": ANY,
             "tpdex": ANY,
             "started_at": ANY,
             "finished_at": ANY,
@@ -233,6 +234,7 @@ class TestHttpProxyControllerWithStorage(
             "extras": {
                 "flags": [],
                 "method": "GET",
+                "remote": "http://example.com/",
                 "status_class": "2xx",
                 "cached": False,
                 "no_cache": False,
@@ -292,6 +294,7 @@ class TestHttpProxyControllerWithStorage(
             "type": "http",
             "endpoint": None,
             "elapsed": ANY,
+            "ttfb": ANY,
             "tpdex": ANY,
             "started_at": ANY,
             "finished_at": ANY,
@@ -301,6 +304,7 @@ class TestHttpProxyControllerWithStorage(
             "extras": {
                 "flags": [],
                 "method": "GET",
+                "remote": "http://example.com/",
                 "status_class": "2xx",
                 "cached": False,
                 "no_cache": False,
@@ -391,8 +395,7 @@ class TestHttpProxyControllerWithStorage(
         await self._proxy_repeatedly(controller, dispatcher, sql_storage, blob_storage, times=2)
 
         assert endpoint.call_count == 1
-        # MySQL keeps `started_at` to the second, so two requests of one test tie and their order is
-        # not recoverable from storage: assert on the set of outcomes, not on their order.
+        # Two requests of one test may tie on `started_at`: assert on the set of outcomes, not on their order.
         transactions = await self._find_transactions_from_storage(sql_storage)
         assert sorted(t.extras["cached"] for t in transactions) == [False, True]
 
@@ -602,3 +605,93 @@ class TestHttpProxyControllerWithStorage(
         transaction, recorded, _ = await self._find_one_transaction_with_messages_from_storage(sql_storage)
         assert (await blob_storage.get(recorded.body)).data == b"0123"
         assert transaction.markers == {TRUNCATED_REQUEST_BODY}
+
+
+class TestServingRemoteRecording(
+    HttpProxyControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    DispatcherTestFixtureMixin,
+):
+    """The transaction records the remote that served it, without credentials."""
+
+    async def call_and_read(self, remote, sql_storage, blob_storage):
+        dispatcher = AsyncEventDispatcher()
+        controller = HttpProxyController(remote, dispatcher=dispatcher, http_client=AsyncClient())
+        worker = self.create_worker(dispatcher, sql_storage.engine, sql_storage, blob_storage)
+        try:
+            await self.call_controller(controller)
+        finally:
+            await worker.wait_until_empty()
+        return await sql_storage.get_transaction_list(username="anonymous")
+
+    @respx.mock
+    async def test_each_transaction_records_the_remote_that_served_it_without_credentials(
+        self, sql_storage: SqlStorage, blob_storage: IBlobStorage
+    ):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        respx.route(host="two.example").mock(return_value=Response(200))
+        first = Remote.from_settings_dict({"endpoints": [{"url": "http://user:pw@one.example/"}]})
+        second = Remote.from_settings_dict({"endpoints": [{"url": "http://two.example/"}]})
+
+        await self.call_and_read(first, sql_storage, blob_storage)
+        transactions = await self.call_and_read(second, sql_storage, blob_storage)
+
+        assert sorted(t.extras["remote"] for t in transactions) == ["http://one.example/", "http://two.example/"]
+        assert "pw" not in str([t.extras for t in transactions])
+
+    @respx.mock
+    async def test_one_remote_rotating_over_two_endpoints_records_the_one_that_served_each(
+        self, sql_storage: SqlStorage, blob_storage: IBlobStorage
+    ):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        respx.route(host="two.example").mock(return_value=Response(200))
+        remote = Remote.from_settings_dict(
+            {"endpoints": [{"url": "http://user:pw@one.example/"}, {"url": "http://two.example/"}]}
+        )
+        remote.set_up("http://user:pw@one.example/")
+        remote.set_up("http://two.example/")
+        dispatcher = AsyncEventDispatcher()
+        controller = HttpProxyController(remote, dispatcher=dispatcher, http_client=AsyncClient())
+        worker = self.create_worker(dispatcher, sql_storage.engine, sql_storage, blob_storage)
+
+        await self.call_controller(controller)
+        await self.call_controller(controller)
+        await worker.wait_until_empty()
+
+        transactions = await sql_storage.get_transaction_list(username="anonymous")
+        assert sorted(t.extras["remote"] for t in transactions) == ["http://one.example/", "http://two.example/"]
+
+    @respx.mock
+    async def test_remote_is_announced_once_chosen_before_the_response_is_read(self):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/"}]})
+        dispatcher = AsyncEventDispatcher()
+        announced = []
+
+        async def listener(event):
+            announced.append(dict(event.transaction.extras))
+
+        dispatcher.add_listener(EVENT_TRANSACTION_REMOTE, listener)
+        controller = HttpProxyController(remote, dispatcher=dispatcher, http_client=AsyncClient())
+
+        await controller(await _create_request())
+
+        assert [extras["remote"] for extras in announced] == ["http://one.example/"]
+
+    @respx.mock
+    async def test_query_string_is_not_recorded(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
+        respx.route(host="one.example").mock(return_value=Response(200))
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/api?token=s3cret"}]})
+
+        transactions = await self.call_and_read(remote, sql_storage, blob_storage)
+
+        assert transactions[0].extras["remote"] == "http://one.example/api"
+
+    async def test_no_remote_available_records_null(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/"}]})
+        remote.set_down("http://one.example/")
+
+        transactions = await self.call_and_read(remote, sql_storage, blob_storage)
+
+        assert len(transactions) == 1
+        assert transactions[0].extras["remote"] is None
