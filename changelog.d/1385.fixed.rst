@@ -1,0 +1,1 @@
+YAML configuration files and the files they ``!include`` are read as UTF-8 again, whatever the locale: since 0.12.0 they were read with the locale encoding, so non-ASCII text failed to load or came out garbled under a non-UTF-8 locale, such as a Windows code page. A file that is not valid UTF-8 now stops the command with one line naming it, instead of a traceback.

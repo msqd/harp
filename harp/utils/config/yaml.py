@@ -1,4 +1,5 @@
 import os.path
+from contextlib import contextmanager
 from importlib import import_module
 
 from config.yaml import YAMLFile as _BaseYAMLFile
@@ -6,6 +7,8 @@ from yaml import Node, ScalarNode, SequenceNode
 from yaml import dump as yaml_dump
 from yaml import load as yaml_load
 from yaml import safe_load as yaml_safe_load
+
+from harp.errors import ConfigurationFileError
 
 try:
     from yaml import CDumper as Dumper
@@ -26,8 +29,18 @@ def add_constructor(tag, constructor):
     Loader.add_constructor(tag, constructor)
 
 
+@contextmanager
+def _open_utf8(filename):
+    """Opens a configuration file as UTF-8, whatever the locale. A file that is not UTF-8 is refused, naming it."""
+    with open(filename, encoding="utf-8") as f:
+        try:
+            yield f
+        except UnicodeDecodeError as exc:
+            raise ConfigurationFileError(f"Configuration file {filename} is not valid UTF-8 ({exc.reason}).") from exc
+
+
 def load(filename, *, Loader=Loader):
-    with open(filename) as f:
+    with _open_utf8(filename) as f:
         return yaml_load(f, Loader=Loader)
 
 
@@ -49,7 +62,7 @@ def _include(filename, loader_class=Loader):
     if filename.endswith(".yaml") or filename.endswith(".yml"):
         return load(filename, Loader=loader_class)
     if filename.endswith(".py"):
-        with open(filename) as f:
+        with _open_utf8(filename) as f:
             return f.read()
     raise ValueError(f"Unknown file extension in yaml include: {filename}")
 
