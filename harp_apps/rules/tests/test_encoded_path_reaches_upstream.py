@@ -41,7 +41,8 @@ class TestEncodedPathReachesUpstream(BaseRulesFlowTest):
 
         assert [r.split(b"\r\n")[0] for r in server.requests] == [f"GET {path} HTTP/1.1".encode()]
 
-    async def test_forwarded_request_records_the_path_as_sent(self):
+    async def test_stored_forwarded_request_records_the_url_as_sent(self):
+        """What is stored for the forwarded request, not what goes on the wire (the test above checks that)."""
         async with RawServer() as server:
             await self.get(server, "GET /admin", "/admin%3Bx=1")
         storage = self.system.provider.get(IStorage)
