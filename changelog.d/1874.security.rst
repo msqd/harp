@@ -1,0 +1,1 @@
+The aiohttp upstream transport re-encoded the request path (decoding `%3B`, `%2e`, `%3A`, `%61`), so a deny rule on `/admin` was bypassed by `/admin%3Bx=1`, which reached the upstream as `/admin;x=1`. It now sends path and query as received. Affects 0.14 pre-releases only (0.13 used httpx).

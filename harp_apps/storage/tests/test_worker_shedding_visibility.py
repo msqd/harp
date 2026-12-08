@@ -507,6 +507,19 @@ async def test_persisted_drops_carry_the_wall_time_of_the_drop(worker, clock, re
     assert recorded[0][1] == datetime(2026, 12, 1, 10, 59, 59, tzinfo=UTC)
 
 
+async def test_kept_drops_are_summed_without_touching_the_counts_given(worker, recorded):
+    first, second = {"bodies": 1}, {"bodies": 2, "messages": 1}
+    at = datetime(2026, 12, 1, 10, 15, tzinfo=UTC)
+
+    worker._keep_unpersisted(at, first)
+    worker._keep_unpersisted(at + timedelta(minutes=5), second)
+    await worker.flush_dropped()
+
+    assert recorded == [({"bodies": 3, "messages": 1}, at + timedelta(minutes=5))]
+    assert first == {"bodies": 1}
+    assert second == {"bodies": 2, "messages": 1}
+
+
 async def test_a_failed_persist_keeps_the_counts_for_the_next_one(worker, clock):
     outcomes = [RuntimeError("db down"), None]
     seen = []
