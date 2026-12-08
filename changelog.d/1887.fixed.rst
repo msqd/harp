@@ -1,0 +1,1 @@
+The aiohttp transport now accepts a request whose url carries `user:password@`, sending it as `Authorization: Basic` (an `Authorization` already on the request is kept), as the httpx transport does, for code sending requests through the `http_client` client directly.

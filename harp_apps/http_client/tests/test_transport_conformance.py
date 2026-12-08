@@ -97,6 +97,37 @@ async def test_no_header_is_added_on_its_own(transport):
     assert names == {b"host"}
 
 
+async def _send_with_client(transport, url, **kwargs):
+    """Through an httpx client, which turns the credentials of the url into an Authorization header."""
+    async with httpx.AsyncClient(transport=transport) as client:
+        await client.get(url, **kwargs)
+
+
+def _head(server) -> list[bytes]:
+    return server.requests[0].partition(b"\r\n\r\n")[0].split(b"\r\n")
+
+
+async def test_url_credentials_are_sent_as_basic_authorization_only(transport):
+    async with RawServer() as server:
+        await _send_with_client(transport, server.url.replace("//", "//user:p%40ss@") + "/a?q=1")
+    lines = _head(server)
+    assert lines[0] == b"GET /a?q=1 HTTP/1.1"
+    assert [line for line in lines if line.lower().startswith(b"authorization")] == [
+        b"Authorization: Basic dXNlcjpwQHNz"
+    ]
+    assert not [line for line in lines if b"@" in line]
+
+
+async def test_authorization_on_the_request_is_kept_whatever_the_url_carries(transport):
+    async with RawServer() as server:
+        url = server.url.replace("//", "//user:pass@")
+        await send(transport, get(url, headers=[("host", "stub"), ("Authorization", "Bearer token")]))
+    lines = _head(server)
+    assert lines[0] == b"GET / HTTP/1.1"
+    assert [line for line in lines if line.lower().startswith(b"authorization")] == [b"Authorization: Bearer token"]
+    assert not [line for line in lines if b"@" in line]
+
+
 async def test_request_without_body_has_none(transport):
     async with RawServer() as server:
         await send(transport, get(server.url, headers=[("host", "stub")]))
