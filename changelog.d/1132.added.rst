@@ -1,0 +1,1 @@
+Python 3.15 is supported and tested in CI. On Linux it needs glibc 2.39 or later (or musl), else use Python 3.13 or 3.14. SQLAlchemy, propcache and frozenlist run without their C extensions on 3.15 until they publish wheels.

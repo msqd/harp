@@ -35,10 +35,19 @@ jobs:
         run: uv run --no-project --with packaging python bin/check_upper_bounds.py
 
   lower-bounds:
-    name: Lower bounds install and pass the suite (Py3.13)
+    name: Lower bounds install and pass the suite (Py${{ matrix.python-version }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: '3.13'
+          - python-version: '3.14'
+          - python-version: '3.15'
     env:
-      UV_PYTHON: '3.13'
+      UV_PYTHON: ${{ matrix.python-version }}
+      # Tests shell out to `uv run`: without this it re-resolves (highest) and upgrades the lowest-direct environment mid-suite.
+      UV_NO_SYNC: '1'
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -53,8 +62,12 @@ jobs:
       - name: Ensure web directory exists
         run: mkdir -p harp_apps/dashboard/web
 
+      # No source build: a floor without a wheel must fail here, not build on the runner.
+      # Exceptions: svix-ksuid and python-baseconv are pure-Python and ship an sdist only.
       - name: Install the lowest declared versions
-        run: uv sync --resolution lowest-direct --all-extras
+        run: >-
+          uv sync --resolution lowest-direct --all-extras
+          --no-build --no-binary-package svix-ksuid --no-binary-package python-baseconv
 
       - name: Run backend tests
         run: uv run --no-sync pytest -n auto -m 'not subprocess'
