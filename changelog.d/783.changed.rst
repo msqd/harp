@@ -1,2 +1,2 @@
-HARP now installs and is tested on Python 3.14 as well as 3.13: ``requires-python`` becomes ``>=3.13,<3.15`` (3.15 does not install yet), and a tracked ``.python-version`` keeps a plain ``uv sync`` on 3.13.
+HARP now installs and is tested on Python 3.14 as well as 3.13: ``requires-python`` becomes ``>=3.13,<3.16``, and a tracked ``.python-version`` keeps a plain ``uv sync`` on 3.13.
 The Docker image moves to ``python:3.14-slim``. Dependency floors rise to the versions tested on 3.14: ``sqlalchemy>=2.0.45`` (first release with cp314 wheels), ``http-router>=10.1,<11`` and ``asyncpg>=0.32,<0.33`` (the old caps have no 3.14 wheels).

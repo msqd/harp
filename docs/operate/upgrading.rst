@@ -10,7 +10,10 @@ Storage
   adds it (``harp-proxy db:migrate up head``, or at start with ``storage.migrate``); ``db:migrate down c5e8b2d41f73``
   drops it. SQLite files are never migrated: a file written by 0.13 is refused at start (``missing:
   transactions.ttfb``). It is a development database: delete the file (it is recreated at next start) or run
-  ``harp-proxy db:reset``. Its transactions are lost.
+  ``harp-proxy db:reset``. Its transactions are lost. The recreated file also has the new
+  ``trans_tag_values(value_id, transaction_id)`` index that speeds up tag filters. SQLite never builds it on an
+  existing file, and does not notice it missing: a file that already has the 0.14 columns (a development build) needs
+  ``harp-proxy db:reset`` to get it.
 
 - **Transactions record the forwarded request**: a new ``forwarded-request`` message holds the headers sent upstream,
   and ``messages.kind`` is widened to 20 characters. On PostgreSQL the migration widens it (``harp-proxy db:migrate up
@@ -22,6 +25,12 @@ Storage
   they are after the ``on_request`` rules. A client header that a rule deletes (a key swapped for upstream
   credentials) used to be absent from storage and is now recorded, in clear unless redacted. Add its name to
   ``transaction.redaction.headers`` in a rule. See :doc:`/apps/storage/redaction`.
+
+- **Headers an ``on_remote_request`` rule adds are stored in clear**: the ``forwarded-request`` message holds the
+  headers sent upstream, redacted only for the default names (``Authorization``, ``Proxy-Authorization``, ``Cookie``
+  and ``Set-Cookie``) and those in ``transaction.redaction.headers``. A custom header such as ``X-Api-Key`` that a rule
+  adds is recorded as is. ``on_remote_*`` scripts have no transaction, so declare the name from an ``on_request`` rule:
+  ``transaction.redaction.headers.add("X-Api-Key")``. Only new traffic is redacted.
 
 - **Transactions record the remote that served them**: a new indexed ``transactions.x_remote`` column, ``NULL`` on
   existing rows. Same upgrade path as above: the PostgreSQL migration adds it, and ``db:migrate down e4b8a60d3f19``
@@ -89,6 +98,37 @@ Storage
   Check that pgloader's summary shows 0 errors. If anything failed, drop the PostgreSQL database and start again
   from an empty one: a failed run can leave the foreign keys dropped. When it is clean, point ``storage.url`` at
   the PostgreSQL database.
+
+Upstream requests
+:::::::::::::::::
+
+- **The aiohttp transport is the default** for requests sent to the remote, and the proxy runs on uvloop (the asyncio
+  loop on Windows). The transport refuses at startup what it cannot honour, instead of ignoring it: ``retries`` above
+  0, ``max_keepalive_connections``, a ``verify`` that is not a boolean (a CA path), ``http2``, ``cert``, ``proxy``,
+  ``uds``, ``local_address``, ``socket_options`` and ``trust_env``. The error names the way back. To keep httpx and
+  these settings, set ``http_client.transport.type: httpx.AsyncHTTPTransport``. Otherwise, remove the setting, or for a
+  private CA set ``SSL_CERT_FILE`` or ``SSL_CERT_DIR`` (both are honoured). The ``write`` timeout is not applied and
+  the upstream connection is HTTP/1.1 only. Parsing is stricter: a response with both ``Content-Length`` and
+  ``Transfer-Encoding``, or a 204 with a body, answers 502.
+
+Logging
+:::::::
+
+- **The Docker image logs JSON**: it sets ``LOGGING_FORMAT=json``. Besides your log tooling now parsing JSON lines,
+  the dashboard password generated at each start (when ``dashboard.auth`` is not configured) is written in the ``Dashboard login`` line, so it appears
+  in whatever collects the container's logs. Restrict who can read them, or choose your own users with
+  ``dashboard.auth``. Set ``LOGGING_FORMAT=pretty`` to get the previous output. An unknown ``LOGGING_FORMAT`` now
+  refuses to start.
+- **The server access log is structured**: it replaces hypercorn's line with a record holding ``method``, ``path``,
+  ``status``, ``duration_ms``, ``client``, ``user_agent``, ``transaction`` and ``client_request_id``. The query string
+  and the ``Referer`` are no longer logged. Parsers of the old line must change. See :doc:`logging`.
+
+Update check
+::::::::::::
+
+- **HARP checks PyPI for new releases by default**: the ``update_check`` application sends one anonymous request a
+  day and logs when a newer stable release exists. To turn it off, set ``update_check.enabled: false`` or the
+  ``HARP_NO_UPDATE_CHECK=1`` environment variable. See :doc:`update-check`.
 
 Metrics
 :::::::

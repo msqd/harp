@@ -128,7 +128,7 @@ Metrics about the http cache, for the ``GET`` and ``HEAD`` requests that look in
 with ``Cache-Control: no-store`` does not).
 
 * ``harp_http_cache_lookups_total``, a counter of lookups. Label: ``result``, one of ``hit`` (answered from the cache),
-  ``stale`` (a stored response had expired, was revalidated with the upstream and confirmed by a ``304``) or ``miss``.
+  ``stale`` (a stored response had expired, was revalidated with the upstream and confirmed by a ``304``) or ``miss`` (anything else, including an expired response refreshed with a ``200``).
 * ``harp_http_cache_store_errors_total``, a counter of cache writes that failed. The response is served anyway.
 
 Every label has a bounded set of values: request paths and request URLs are never used as labels. The only urls used
