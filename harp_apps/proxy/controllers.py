@@ -237,7 +237,7 @@ class HttpProxyController(AbstractHttpProxyController):
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
-                context.transaction.extras["remote"] = metric_url(base_url)
+                context.transaction.extras["remote"] = _remote_label(base_url)
                 await self.adispatch(EVENT_TRANSACTION_REMOTE, TransactionEvent(context.transaction))
             except IndexError as exc:
                 response = HttpError(
@@ -640,6 +640,12 @@ def _declared_length(request: HttpRequest) -> int:
 def _connection_named_headers(headers) -> set:
     """Header names the message's own `Connection` field marks as connection-specific."""
     return hop_by_hop_names(headers) - HOP_BY_HOP_HEADERS
+
+
+@lru_cache
+def _remote_label(base_url: str) -> str:
+    """The remote as recorded on a transaction: computed once per remote url, not once per request."""
+    return metric_url(base_url)
 
 
 @lru_cache
