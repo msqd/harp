@@ -6,6 +6,7 @@ from typing import AsyncIterator, Optional, Union
 import aiohttp
 import certifi
 import httpx
+import yarl
 from aiohttp import hdrs
 from multidict import CIMultiDict
 
@@ -174,7 +175,8 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         try:
             response = await self._get_session().request(
                 request.method,
-                str(request.url),
+                # Already encoded as received: yarl would decode `%3B`, `%2e`... and the upstream would see another path.
+                yarl.URL(str(request.url), encoded=True),
                 data=body or None,
                 headers=headers,
                 chunked=chunked or None,

@@ -69,6 +69,27 @@ async def test_request_line_headers_and_body_are_sent_as_given(transport):
     assert body == b"payload"
 
 
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/admin%3Bx=1",
+        "/admin%3B/users",
+        "/a%2eb/%2E%2e/c",
+        "/a%3Ab",
+        "/%61dmin",
+        "/caf%c3%a9",
+        "/caf%C3%A9",
+        "/p?q=%3B%61&r=a%2Bb&s=%c3%a9",
+        "/a%2Fb%20c",
+        "/a;b=c",
+    ],
+)
+async def test_path_and_query_are_sent_as_received(transport, target):
+    async with RawServer() as server:
+        await send(transport, get(server.url + target, headers=[("host", "stub")]))
+    assert server.requests[0].split(b"\r\n")[0] == b"GET " + target.encode() + b" HTTP/1.1"
+
+
 async def test_no_header_is_added_on_its_own(transport):
     async with RawServer() as server:
         await send(transport, get(server.url, headers=[("host", "stub")]))
