@@ -23,7 +23,14 @@ from harp_apps.proxy.constants import (
     UP,
 )
 
-from ..liveness import IgnoreLiveness, IgnoreLivenessSettings, InheritLivenessSettings, Liveness, LivenessSettings
+from ..liveness import (
+    IgnoreLiveness,
+    IgnoreLivenessSettings,
+    InheritLivenessSettings,
+    Liveness,
+    LivenessSettings,
+    build_liveness,
+)
 from ..liveness.base import BaseLiveness
 from .endpoint import RemoteEndpoint, RemoteEndpointSettings
 from .probe import RemoteProbe, RemoteProbeSettings
@@ -147,12 +154,7 @@ class Remote(Stateful[RemoteSettings]):
         if self.settings.liveness.type == "inherit":
             self.liveness = self.DEFAULT_LIVENESS
         else:
-            if not hasattr(self.settings.liveness, "build_impl"):
-                raise NotImplementedError(
-                    f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
-                    f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                )
-            self.liveness = self.settings.liveness.build_impl()
+            self.liveness = build_liveness(self.settings.liveness)
 
         # replace the endpoint liveness object by ours if it is set to inherit
         for url, endpoint in self._endpoints.items():
