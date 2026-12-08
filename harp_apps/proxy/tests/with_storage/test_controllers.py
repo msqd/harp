@@ -15,6 +15,7 @@ from harp.utils.testing.mixins import ControllerTestFixtureMixin
 from harp.utils.testing.mixins.controllers import _create_request
 from harp_apps.http_cache.storages import AsyncStorage
 from harp_apps.http_cache.transports import AsyncCacheTransport
+from harp_apps.proxy.adapters import metric_url
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST, EVENT_TRANSACTION_REMOTE, EVENT_TRANSACTION_STARTED
 from harp_apps.proxy.settings import TagsSettings
@@ -677,6 +678,28 @@ class TestServingRemoteRecording(
         await controller(await _create_request())
 
         assert [extras["remote"] for extras in announced] == ["http://one.example/"]
+
+    @respx.mock
+    async def test_the_remote_label_is_computed_once_per_remote_url(self, monkeypatch):
+        from harp_apps.proxy import controllers
+
+        respx.route(host="one.example").mock(return_value=Response(200))
+        calls = []
+
+        def counting(url):
+            calls.append(url)
+            return metric_url(url)
+
+        controllers._remote_label.cache_clear()
+        monkeypatch.setattr(controllers, "metric_url", counting)
+        remote = Remote.from_settings_dict({"endpoints": [{"url": "http://one.example/"}]})
+        remote.set_up("http://one.example/")
+        controller = HttpProxyController(remote, dispatcher=AsyncEventDispatcher(), http_client=AsyncClient())
+
+        await self.call_controller(controller)
+        await self.call_controller(controller)
+
+        assert calls == ["http://one.example/"]
 
     @respx.mock
     async def test_query_string_is_not_recorded(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):

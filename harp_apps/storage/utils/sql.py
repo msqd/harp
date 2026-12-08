@@ -17,6 +17,11 @@ def valid_identifiers(values: Iterable[str]) -> list[str]:
     return [value for value in values if "\x00" not in value]
 
 
+def is_valid_identifier(value: str) -> bool:
+    """Whether one identifier can be matched, see :func:`valid_identifiers`."""
+    return "\x00" not in value
+
+
 async def run_sql(engine, sql, *, autocommit=True):
     if isinstance(sql, str):
         sql = text(sql)

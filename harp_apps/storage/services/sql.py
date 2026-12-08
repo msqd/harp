@@ -16,7 +16,7 @@ from harp.settings import PAGE_SIZE
 from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import ABANDONED, DROPPED_METRIC_PREFIX, IN_PROGRESS_MAX_AGE, TimeBucket
-from harp_apps.storage.utils.sql import valid_identifiers, without_nul
+from harp_apps.storage.utils.sql import is_valid_identifier, valid_identifiers, without_nul
 from harp_apps.storage.models import (
     FLAGS_BY_NAME,
     FLAGS_BY_TYPE,
@@ -135,7 +135,7 @@ def _filter_tags(query, tags: Optional[dict[str, list[str]]]):
     tag: the value is dropped, and a key left with no value matches nothing, it never widens the filter.
     """
     for key, values in (tags or {}).items():
-        values = valid_identifiers(values) if valid_identifiers([key]) else []
+        values = valid_identifiers(values) if is_valid_identifier(key) else []
         if not values:
             return query.filter(false())
         query = query.filter(
@@ -153,28 +153,27 @@ def _filter_tags(query, tags: Optional[dict[str, list[str]]]):
     return query
 
 
-def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
 def _period_clauses(from_: Optional[datetime], to: Optional[datetime]) -> list:
     """Conditions keeping transactions started in ``[from_, to)``, either bound optional, naive values being UTC."""
     clauses = []
     if from_ is not None:
-        clauses.append(SqlTransaction.started_at >= _as_utc(from_))
+        clauses.append(SqlTransaction.started_at >= ensure_datetime(from_, UTC))
     if to is not None:
-        clauses.append(SqlTransaction.started_at < _as_utc(to))
+        clauses.append(SqlTransaction.started_at < ensure_datetime(to, UTC))
     return clauses
 
 
 def _in_progress_clause(now: datetime):
     """Condition keeping transactions in progress at ``now``: unfinished and younger than ``IN_PROGRESS_MAX_AGE``."""
-    return and_(SqlTransaction.finished_at.is_(None), SqlTransaction.started_at > _as_utc(now) - IN_PROGRESS_MAX_AGE)
+    return and_(
+        SqlTransaction.finished_at.is_(None),
+        SqlTransaction.started_at > ensure_datetime(now, UTC) - IN_PROGRESS_MAX_AGE,
+    )
 
 
 def _mark_abandoned(transaction: Transaction, now: datetime) -> Transaction:
     """Add the ``abandoned`` marker (never stored) to a transaction unfinished for at least ``IN_PROGRESS_MAX_AGE``."""
-    if transaction.finished_at is None and transaction.started_at <= _as_utc(now) - IN_PROGRESS_MAX_AGE:
+    if transaction.finished_at is None and transaction.started_at <= ensure_datetime(now, UTC) - IN_PROGRESS_MAX_AGE:
         transaction.markers.add(ABANDONED)
     return transaction
 
@@ -515,7 +514,7 @@ class SqlStorage(IStorage):
         # the cursor bounds the page and its total, not the count of transactions in progress
         listed = ~in_progress
         if page and cursor:
-            if not valid_identifiers([cursor]):
+            if not is_valid_identifier(cursor):
                 raise InvalidCursor("Invalid 'cursor'")
             listed = and_(listed, SqlTransaction.id <= cursor)
 
