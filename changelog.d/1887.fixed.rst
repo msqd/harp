@@ -1,0 +1,1 @@
+Under the aiohttp transport, an endpoint url with credentials no longer fails every request: they are sent as `Authorization: Basic`.

@@ -176,7 +176,9 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
             response = await self._get_session().request(
                 request.method,
                 # Already encoded as received: yarl would decode `%3B`, `%2e`... and the upstream would see another path.
-                yarl.URL(str(request.url), encoded=True),
+                # Without its userinfo: aiohttp refuses a url carrying credentials next to an Authorization header, and
+                # httpx already put them in the header (or the request's own header won).
+                yarl.URL(str(request.url), encoded=True).with_user(None),
                 data=body or None,
                 headers=headers,
                 chunked=chunked or None,

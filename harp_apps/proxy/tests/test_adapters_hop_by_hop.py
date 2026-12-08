@@ -22,7 +22,7 @@ from harp.http import HttpRequest
 from harp_apps.proxy.adapters import HttpClientProxyAdapter
 
 
-async def _forward(headers, body=b"hello world", url_userinfo=""):
+async def _forward(headers, body=b"hello world", url_userinfo="", transport=None):
     """Forward a request through the adapter and return the raw bytes the upstream received."""
     received = asyncio.Queue()
 
@@ -37,7 +37,7 @@ async def _forward(headers, body=b"hello world", url_userinfo=""):
     server = await asyncio.start_server(upstream, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     try:
-        async with AsyncClient() as client:
+        async with AsyncClient(transport=transport) as client:
             adapter = HttpClientProxyAdapter(client, extensions={"endpoint": "test"})
             request = HttpRequest(method="POST", path="/x", headers=headers, body=body)
             await request.aread()
