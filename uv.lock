@@ -967,6 +967,7 @@ dependencies = [
     { name = "svix-ksuid" },
     { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'" },
     { name = "whistle" },
+    { name = "yarl" },
 ]
 
 [package.optional-dependencies]
@@ -1053,6 +1054,7 @@ requires-dist = [
     { name = "svix-ksuid", specifier = ">=0.6,<0.7" },
     { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.23,<0.24" },
     { name = "whistle", specifier = ">=2.0.1,<3" },
+    { name = "yarl", specifier = ">=1.25.1,<2" },
 ]
 provides-extras = ["argon2", "postgresql", "sentry"]
 
