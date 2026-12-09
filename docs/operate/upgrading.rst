@@ -378,3 +378,62 @@ Logging
 
 - Event dispatches are logged at ``debug`` instead of ``info``: log filters or alerts built on those
   lines stop matching.
+
+.. _upgrading-replicas:
+
+Upgrading several replicas
+==========================
+
+Several HARP replicas share one PostgreSQL database, so they share its schema. During an upgrade, replicas of the old
+and the new version can run against it at the same time.
+
+Compatibility policy
+::::::::::::::::::::
+
+A migration stays compatible with the previous minor version: it expands the schema (new nullable columns, new tables,
+new indexes, wider columns), and the previous version keeps working on it. What the new version no longer uses is
+removed one release later (contract).
+
+Recreate
+::::::::
+
+The simplest path, with a short downtime: stop every replica, then start the new version. On Kubernetes, set the
+Deployment strategy:
+
+.. code-block:: yaml
+
+    spec:
+      strategy:
+        type: Recreate
+
+Kubernetes then terminates every pod of the old version before it creates the new ones.
+
+With ``storage.migrate`` on (the default), each new replica migrates at start. With several replicas, they migrate at
+the same time and all but one can fail to start (``Could not run migrations``). The schema still ends at the new
+revision and their next start succeeds: Kubernetes restarts them, without a restart policy they stay down. To avoid it,
+set ``storage.migrate: false`` and run the migration job of the next section before starting the new version.
+
+Rolling upgrade
+:::::::::::::::
+
+Kubernetes' default strategy, ``RollingUpdate``, starts new pods before the old ones are gone. With the default
+``maxSurge`` and ``maxUnavailable`` (25% each, the surge rounded up and the unavailable count rounded down), even a
+single replica gets its new pod before the old one stops. The migration then runs once, before the rollout:
+
+1. Set ``storage.migrate: false`` on every replica.
+2. Run the migration with the new version, as a job using the new image and the replicas' configuration:
+
+   .. code-block:: shell
+
+       harp-proxy db:migrate up head
+
+3. Roll out the new version.
+
+The old replicas keep serving on the migrated schema, as the policy above guarantees.
+
+Schema newer than the code
+::::::::::::::::::::::::::
+
+The schema is checked at start only, never at runtime. A replica refuses to start on a schema newer than its code; one
+already running keeps serving. Once the migration ran, an old replica that restarts (crash, eviction, rollback of the
+Deployment) does not come back: finish the rollout, or migrate down with the new version first, see :doc:`migrations`.
