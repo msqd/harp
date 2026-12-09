@@ -180,6 +180,10 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         if on_forward := request.extensions.get(ON_FORWARD_EXTENSION):
             # Handed on with the request that goes upstream, which is the unwrapped one: only a miss reaches it.
             internal_request.metadata[ON_FORWARD_EXTENSION] = on_forward
+        if "harp" in request.extensions:
+            # Same for what the proxy says about the request (endpoint, redaction...): the http client below reads it.
+            # Never stored, only KNOWN_REQUEST_EXTENSIONS are.
+            internal_request.metadata["harp"] = request.extensions["harp"]
         url = _rewrite_request_url(request)
 
         logger.debug(
