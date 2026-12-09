@@ -1,0 +1,1 @@
+The HTTP client debug log (``LOGGING_HTTP_CLIENT=debug``) showed the ``Cookie`` of outgoing requests in clear, and any header the transaction redacts. It now shows ``REDACTED`` for those and for the four default redacted headers, whatever the transaction opts out, with the HTTP cache on or off.

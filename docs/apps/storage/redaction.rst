@@ -79,6 +79,14 @@ again, and stores them in clear.
 A transaction marked ``skip-request-storage`` or ``skip-response-storage`` is not cached either: what an operator keeps
 out of storage stays out of every store. See :doc:`markers`.
 
+The debug log
+:::::::::::::
+
+With ``LOGGING_HTTP_CLIENT=debug`` (see :doc:`/operate/logging`), the HTTP client logs the headers of each request it
+sends upstream, cache revalidations and credentials added by rules and endpoint urls included. The four default headers and the headers the
+transaction redacts read ``REDACTED`` there too. Opting a header out of redaction stores it in clear but does not log it
+in clear: the four default headers are always redacted in the log.
+
 What is not covered
 :::::::::::::::::::
 
