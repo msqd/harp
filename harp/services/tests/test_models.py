@@ -1,5 +1,6 @@
 from harp.services.models import ServiceDefinition
-
+import pytest
+from pydantic import ValidationError
 
 def test_override_with_takes_every_set_field_of_the_other():
     base = ServiceDefinition(name="a", description="d", lifestyle="singleton", base="b", type="t", constructor="c")
@@ -26,3 +27,11 @@ def test_override_with_keeps_own_fields_the_other_leaves_unset():
 def test_override_with_drops_the_override_condition():
     base = ServiceDefinition(name="a", override="cond")
     assert base.override_with(ServiceDefinition(name="a")).override is None
+
+def test_service_definition_errors_do_not_leak_input():
+    with pytest.raises(ValidationError) as exc:
+        ServiceDefinition.model_validate({"name": "db", "arguments": ["postgresql://user:s3cret@db/harp"]})
+
+    message = str(exc.value)
+    assert "arguments" in message
+    assert "s3cret" not in message

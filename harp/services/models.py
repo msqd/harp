@@ -33,7 +33,7 @@ class ServiceDefinition(BaseModel):
 
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     #: service name (todo: constraints ?)
     name: str
