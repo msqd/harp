@@ -75,3 +75,14 @@ class TestBlobsControllerThroughASGI(
         response = await client.http_get("/api/blobs/a%00b")
 
         assert response["status"] == 404
+
+
+class TestBlobsControllerHostileJson(BlobsControllerTestFixtureMixin, StorageTestFixtureMixin):
+    async def test_deeply_nested_json_is_served_raw(self, controller, blob_storage: IBlobStorage):
+        data = b"[" * 100_000 + b"]" * 100_000
+        await blob_storage.put(Blob(id="deep", data=data, content_type="application/json"))
+
+        response = await controller.get("deep")
+
+        assert response.status == 200
+        assert response.body == data

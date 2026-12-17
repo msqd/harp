@@ -28,7 +28,7 @@ class BlobsController(RoutingController):
 
         try:
             data = blob.prettify()
-        except (ValueError, NotImplementedError):
+        except (ValueError, NotImplementedError, RecursionError):
             data = blob.data
 
         return HttpResponse(data, content_type=content_type, headers=INERT_BLOB_HEADERS)

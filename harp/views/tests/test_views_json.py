@@ -52,3 +52,32 @@ async def test_serialization_error_is_detailed_with_debug(monkeypatch):
     body = await _serialize_failure_body(monkeypatch, debug=True)
     assert "Traceback" in body["traceback"]
     assert "SECRET-REPR" in body["value"]
+
+
+def _circular():
+    value = {}
+    value["self"] = value
+    return value
+
+
+async def _failure_response(monkeypatch, value):
+    import harp
+    from harp.asgi.events import ViewEvent
+    from harp.http import HttpRequest
+    from harp.views.json import json, on_json_response
+
+    monkeypatch.setattr(harp, "DEBUG", False)
+    event = ViewEvent(HttpRequest.__new__(HttpRequest), json(value))
+    await on_json_response(event)
+    return event.response
+
+
+async def test_circular_structure_answers_a_json_500(monkeypatch):
+    response = await _failure_response(monkeypatch, _circular())
+    assert response.status == 500
+    assert b"Cannot serialize response to json." in response.body
+
+
+async def test_lone_surrogate_answers_a_json_500(monkeypatch):
+    response = await _failure_response(monkeypatch, {"a": "\ud800"})
+    assert response.status == 500

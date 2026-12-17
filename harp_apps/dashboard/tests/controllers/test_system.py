@@ -169,6 +169,15 @@ class TestSystemControllerThroughASGI(
             b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
+    @parametrize_with_settings(
+        {"applications": ["proxy"], "proxy": {"endpoints": [], "client_read_timeout": float("inf")}}
+    )
+    async def test_get_settings_with_infinite_timeout_is_valid_json(self, client: ASGICommunicator):
+        response = await client.http_get("/api/system/settings")
+
+        assert response["status"] == 200
+        assert json.loads(response["body"])["proxy"]["client_read_timeout"] is None
+
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("redis")

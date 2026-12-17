@@ -73,3 +73,13 @@ def test_response_asdict_keeps_colliding_keys_apart():
     JsonHttpResponse({"admin": False}).asdict()
     response = JsonHttpResponse({"group:tkim2bobgfja6gmln7n": True})
     assert response.asdict() == {"group:tkim2bobgfja6gmln7n": True}
+
+
+def test_non_finite_floats_are_null_values_and_keys():
+    payload = {"nan": float("nan"), "inf": float("inf"), "ninf": -float("inf"), "l": [float("nan")]}
+    assert serialize(payload) == b'{"nan":null,"inf":null,"ninf":null,"l":[null]}'
+    assert serialize({float("inf"): 1}) == b'{"null":1}'
+
+
+def test_non_finite_floats_inside_defaulted_objects_are_null():
+    assert serialize({"s": {float("inf")}}) == b'{"s":[null]}'

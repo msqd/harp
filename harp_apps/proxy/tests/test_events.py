@@ -29,3 +29,15 @@ def test_execution():
 
     event.execute_script(none_response_script)
     assert event.response is None
+
+
+def test_rule_returning_a_circular_dict_answers_a_json_500():
+    circular = {}
+    circular["self"] = circular
+    event = ProxyFilterEvent("api", request=HttpRequest())
+
+    event.update(circular)
+
+    assert event.response.status == 500
+    assert event.response.content_type == "application/json"
+    assert b"Cannot serialize response to json." in event.response.body
