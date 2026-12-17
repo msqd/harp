@@ -2,6 +2,7 @@ import asyncio
 import dataclasses
 import hashlib
 import json
+import re
 
 from harp.utils.bytes import ensure_bytes, ensure_str
 
@@ -12,6 +13,30 @@ BLOB_ID_LENGTH = 40
 
 # Above this size, hashing is offloaded to a thread (hashlib releases the GIL on large buffers).
 OFFLOAD_HASH_THRESHOLD = 64 * 1024
+
+
+# Re-indentation grows with the square of the nesting depth: bodies beyond these bounds are served as recorded.
+MAX_PRETTIFY_DEPTH = 100
+MAX_PRETTIFY_SIZE = 8 * 1024 * 1024
+MAX_PRETTIFY_OUTPUT = 128 * 1024 * 1024  # worst case estimate: every byte of input starting an indented line
+
+_JSON_TOKENS = re.compile(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]')
+
+
+def _nesting_depth(data: bytes, limit: int) -> int:
+    """Greatest nesting depth of a JSON document, ignoring brackets in strings; stops counting once above limit."""
+    depth = deepest = 0
+    for match in _JSON_TOKENS.finditer(data):
+        token = match.group()
+        if token in (b"[", b"{"):
+            depth += 1
+            if depth > deepest:
+                deepest = depth
+                if deepest > limit:
+                    break
+        elif token in (b"]", b"}"):
+            depth -= 1
+    return deepest
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -51,6 +76,11 @@ class Blob(Entity):
 
     def prettify(self):
         if self.content_type == "application/json":
+            if len(self.data) > MAX_PRETTIFY_SIZE:
+                raise ValueError("Json data is too large to prettify.")
+            depth = _nesting_depth(self.data, MAX_PRETTIFY_DEPTH)
+            if depth > MAX_PRETTIFY_DEPTH or len(self.data) * (2 * depth + 1) > MAX_PRETTIFY_OUTPUT:
+                raise ValueError("Json data is too deeply nested to prettify.")
             try:
                 data = json.loads(self.data)
             except ValueError as exc:

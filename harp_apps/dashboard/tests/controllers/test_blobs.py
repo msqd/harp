@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from harp.utils.testing.communicators import ASGICommunicator
@@ -82,7 +84,9 @@ class TestBlobsControllerHostileJson(BlobsControllerTestFixtureMixin, StorageTes
         data = b"[" * 100_000 + b"]" * 100_000
         await blob_storage.put(Blob(id="deep", data=data, content_type="application/json"))
 
+        started = time.monotonic()
         response = await controller.get("deep")
 
+        assert time.monotonic() - started < 2
         assert response.status == 200
         assert response.body == data
