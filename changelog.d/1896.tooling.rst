@@ -1,0 +1,1 @@
+Bump the dashboard frontend's vite to 6.4.6, which clears GHSA-p4f5-76q4-ffq7 in the frontend audit.
