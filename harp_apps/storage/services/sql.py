@@ -516,7 +516,10 @@ class SqlStorage(IStorage):
         if page and cursor:
             if not is_valid_identifier(cursor):
                 raise InvalidCursor("Invalid 'cursor'")
-            listed = and_(listed, SqlTransaction.id <= cursor)
+            # ids are time-ordered ksuids: compare them bytewise (sqlite already does), whatever collation the
+            # database column has
+            id_ = SqlTransaction.id.collate("C") if self.engine.dialect.name == "postgresql" else SqlTransaction.id
+            listed = and_(listed, id_ <= cursor)
 
         async with self.begin() as session:
             # count items from query
