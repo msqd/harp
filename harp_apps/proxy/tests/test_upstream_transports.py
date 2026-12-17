@@ -6,6 +6,7 @@ respx mocks httpx's transport only, so the tests here talk to a raw server on a 
 
 import asyncio
 import logging
+import time
 
 import httpx
 import pytest
@@ -105,22 +106,25 @@ async def test_body_cut_short_is_an_upstream_disconnection_and_one_failure(trans
 
 
 @pytest.mark.parametrize(
-    ["server", "status"],
+    ["server", "status", "timeout"],
     [
-        [{"delay": 1}, 504],
-        [{"reset": True}, 503],
-        [{"replies": (b"",)}, 502],
+        [{"delay": 1}, 504, 0.2],
+        # The upstream answers at once: a generous timeout, or a stalled event loop (the server shares it) lets the
+        # timeout fire before the answer is processed, and a reset is then rightly reported as a timeout.
+        [{"reset": True}, 503, 5.0],
+        [{"replies": (b"",)}, 502, 5.0],
     ],
     ids=["read-timeout", "reset", "closed-without-answer"],
 )
-async def test_network_errors_are_answered_and_break_the_endpoint(transport, server, status):
+async def test_network_errors_are_answered_and_break_the_endpoint(transport, server, status, timeout):
     options = dict(server)
     async with RawServer(*options.pop("replies", ()), **options) as running:
         controller = controller_for(
-            running.url, transport, timeout=0.2, liveness={"type": "naive", "failure_threshold": 1}
+            running.url, transport, timeout=timeout, liveness={"type": "naive", "failure_threshold": 1}
         )
         endpoint = controller.remote[running.url]
         endpoint.status = UP
+        asyncio.get_running_loop().call_later(0.002, time.sleep, 0.4)  # a stalled loop, as a loaded CI runner has
 
         response = await controller(HttpRequest())
         await read_all(response)
