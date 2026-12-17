@@ -3,8 +3,6 @@ import dataclasses
 import hashlib
 import json
 
-import orjson
-
 from harp.utils.bytes import ensure_bytes, ensure_str
 
 from .base import Entity
@@ -54,18 +52,12 @@ class Blob(Entity):
     def prettify(self):
         if self.content_type == "application/json":
             try:
-                data = orjson.loads(self.data)
-            except orjson.JSONDecodeError:
-                try:
-                    data = json.loads(self.data)
-                except json.JSONDecodeError as exc:
-                    raise ValueError("Could not decode json data.") from exc
+                data = json.loads(self.data)
+            except ValueError as exc:
+                raise ValueError("Could not decode json data.") from exc
             try:
-                return orjson.dumps(data, option=orjson.OPT_INDENT_2)
-            except orjson.JSONEncodeError:
-                try:
-                    return json.dumps(data, indent=4)
-                except json.JSONDecodeError as exc:
-                    raise ValueError("Could not encode json data.") from exc
+                return json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Could not encode json data.") from exc
 
         raise NotImplementedError(f"Cannot prettify blob of type {self.content_type}")

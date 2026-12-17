@@ -1,5 +1,5 @@
 import asyncio
-import orjson
+from harp.views.json import dumps as _dumps_json
 from rich.console import Console
 from rich.pretty import Pretty
 from rich.syntax import Syntax
@@ -209,7 +209,7 @@ def config_subcommand(raw=False, json=False, unsecure=False, **kwargs):
     elif json:
         console.print(
             Syntax(
-                orjson.dumps(config, option=orjson.OPT_INDENT_2).decode(),
+                _dumps_json(config, indent=2).decode(),
                 "json",
                 background_color="default",
             )

@@ -21,7 +21,7 @@ class _Unserializable:
 
 
 async def _serialize_failure_body(monkeypatch, debug):
-    import orjson
+    import json as stdlib_json
 
     import harp
     from harp.asgi.events import ViewEvent
@@ -32,7 +32,7 @@ async def _serialize_failure_body(monkeypatch, debug):
     event = ViewEvent(HttpRequest.__new__(HttpRequest), json({"foo": _Unserializable()}))
     await on_json_response(event)
     assert event.response.status == 500
-    return orjson.loads(event.response.body)
+    return stdlib_json.loads(event.response.body)
 
 
 async def test_serialization_error_is_generic_without_debug(monkeypatch):
