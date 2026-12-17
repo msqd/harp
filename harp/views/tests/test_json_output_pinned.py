@@ -1,13 +1,13 @@
 """Pins the exact bytes HARP emits as JSON, independent of the serializer behind it."""
 
 import datetime
-import json
 import uuid
 from decimal import Decimal
 from enum import Enum
 
 from harp.controllers.routing import RoutingController
 from harp.http import HttpRequest, HttpResponse
+from harp.http.responses import JsonHttpResponse
 from harp.models.blobs import Blob
 from harp.views.json import serialize
 from harp_apps.proxy.events import ProxyFilterEvent
@@ -60,6 +60,16 @@ def test_rule_returning_dict():
     assert event.response.body == b'{"message":"h\xc3\xa9llo","n":1}'
 
 
-def test_colliding_key_payload_decodes_to_its_own_keys():
-    assert json.loads(b'{"admin":false}') == {"admin": False}
-    assert json.loads(b'{"group:tkim2bobgfja6gmln7n":true}') == {"group:tkim2bobgfja6gmln7n": True}
+def _prettify(data: bytes) -> bytes:
+    return Blob.from_data(data, content_type="application/json").prettify()
+
+
+def test_blob_prettify_keeps_colliding_keys_apart():
+    _prettify(b'{"admin":false}')
+    assert _prettify(b'{"group:tkim2bobgfja6gmln7n":true}') == b'{\n  "group:tkim2bobgfja6gmln7n": true\n}'
+
+
+def test_response_asdict_keeps_colliding_keys_apart():
+    JsonHttpResponse({"admin": False}).asdict()
+    response = JsonHttpResponse({"group:tkim2bobgfja6gmln7n": True})
+    assert response.asdict() == {"group:tkim2bobgfja6gmln7n": True}
