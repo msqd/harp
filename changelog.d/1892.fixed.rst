@@ -1,1 +1,1 @@
-Page two of a filtered transaction list no longer drops rows on PostgreSQL databases using a linguistic collation.
+Page two and later of a filtered transaction list no longer drop rows on PostgreSQL databases using a linguistic collation.

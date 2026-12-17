@@ -509,17 +509,19 @@ class SqlStorage(IStorage):
 
         in_progress = _in_progress_clause(now)
 
-        query = query.order_by(SqlTransaction.started_at.desc(), SqlTransaction.id.desc())
+        # ids are time-ordered ksuids: order and cursor compare them bytewise (sqlite already does), whatever
+        # collation the database column has
+        byte_ordered_id = (
+            SqlTransaction.id.collate("C") if self.engine.dialect.name == "postgresql" else SqlTransaction.id
+        )
+        query = query.order_by(SqlTransaction.started_at.desc(), byte_ordered_id.desc())
 
         # the cursor bounds the page and its total, not the count of transactions in progress
         listed = ~in_progress
         if page and cursor:
             if not is_valid_identifier(cursor):
                 raise InvalidCursor("Invalid 'cursor'")
-            # ids are time-ordered ksuids: compare them bytewise (sqlite already does), whatever collation the
-            # database column has
-            id_ = SqlTransaction.id.collate("C") if self.engine.dialect.name == "postgresql" else SqlTransaction.id
-            listed = and_(listed, id_ <= cursor)
+            listed = and_(listed, byte_ordered_id <= cursor)
 
         async with self.begin() as session:
             # count items from query
