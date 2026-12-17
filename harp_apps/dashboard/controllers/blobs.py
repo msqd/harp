@@ -1,3 +1,5 @@
+import asyncio
+
 from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpResponse
 from harp_apps.storage.types import IBlobStorage
@@ -27,7 +29,7 @@ class BlobsController(RoutingController):
         content_type = blob.content_type or "application/octet-stream"
 
         try:
-            data = blob.prettify()
+            data = await asyncio.to_thread(blob.prettify)
         except (ValueError, NotImplementedError, RecursionError):
             data = blob.data
 

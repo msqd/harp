@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from harp.models.blobs import MAX_PRETTIFY_DEPTH, MAX_PRETTIFY_SIZE, Blob
+from harp.models.blobs import MAX_PRETTIFY_DEPTH, MAX_PRETTIFY_OUTPUT, MAX_PRETTIFY_SIZE, Blob
 
 
 def _json_blob(data: bytes) -> Blob:
@@ -46,3 +46,33 @@ def test_hostile_nesting_is_refused_fast_whatever_the_stack(depth):
     with pytest.raises(ValueError):
         blob.prettify()
     assert time.monotonic() - started < 2
+
+
+def test_unterminated_string_is_scanned_in_linear_time():
+    body = b'["' + b'\\"' * 500_000 + b"[" * 1000
+    started = time.monotonic()
+    with pytest.raises(ValueError):
+        _json_blob(body).prettify()
+    assert time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-32-le", "utf-16", "utf-32"])
+def test_other_unicode_encodings_cannot_hide_nesting(encoding):
+    depth = 100_000
+    body = ('["\\"", ' + "[" * depth + "]" * depth + ', ""]').encode(encoding)
+    started = time.monotonic()
+    with pytest.raises(ValueError):
+        _json_blob(body).prettify()
+    assert time.monotonic() - started < 2
+
+
+def test_utf8_with_byte_order_mark_is_still_indented():
+    assert _json_blob(b'\xef\xbb\xbf{"a":1}').prettify() == b'{\n  "a": 1\n}'
+
+
+def test_output_estimate_allows_for_floats_being_rewritten():
+    # 9e15 is written back as 9000000000000000.0: the indented size can exceed the input by several times.
+    body = b"[" * 50 + b'"' + b"a" * 600_000 + b'"' + b"]" * 50
+    assert len(body) * (2 * 50 + 1) <= MAX_PRETTIFY_OUTPUT
+    with pytest.raises(ValueError):
+        _json_blob(body).prettify()

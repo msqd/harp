@@ -17,24 +17,28 @@ OFFLOAD_HASH_THRESHOLD = 64 * 1024
 
 # Re-indentation grows with the square of the nesting depth: bodies beyond these bounds are served as recorded.
 MAX_PRETTIFY_DEPTH = 100
-MAX_PRETTIFY_SIZE = 8 * 1024 * 1024
-MAX_PRETTIFY_OUTPUT = 128 * 1024 * 1024  # worst case estimate: every byte of input starting an indented line
+MAX_PRETTIFY_SIZE = 2 * 1024 * 1024
+# Upper bound of the indented size: every input byte may start an indented line, and floats can be rewritten longer
+# (9e15 becomes 9000000000000000.0), hence the expansion factor.
+MAX_PRETTIFY_OUTPUT = 256 * 1024 * 1024
+PRETTIFY_EXPANSION = 5
 
-_JSON_TOKENS = re.compile(rb'"(?:[^"\\]|\\.)*"|[\[\]{}]')
+# The closing quote is optional and the repetition possessive, so an unterminated string is scanned once.
+_JSON_TOKENS = re.compile(r'"(?:[^"\\]|\\.)*+"?|[\[\]{}]')
 
 
-def _nesting_depth(data: bytes, limit: int) -> int:
+def _nesting_depth(data: str, limit: int) -> int:
     """Greatest nesting depth of a JSON document, ignoring brackets in strings; stops counting once above limit."""
     depth = deepest = 0
     for match in _JSON_TOKENS.finditer(data):
         token = match.group()
-        if token in (b"[", b"{"):
+        if token in ("[", "{"):
             depth += 1
             if depth > deepest:
                 deepest = depth
                 if deepest > limit:
                     break
-        elif token in (b"]", b"}"):
+        elif token in ("]", "}"):
             depth -= 1
     return deepest
 
@@ -78,11 +82,19 @@ class Blob(Entity):
         if self.content_type == "application/json":
             if len(self.data) > MAX_PRETTIFY_SIZE:
                 raise ValueError("Json data is too large to prettify.")
-            depth = _nesting_depth(self.data, MAX_PRETTIFY_DEPTH)
-            if depth > MAX_PRETTIFY_DEPTH or len(self.data) * (2 * depth + 1) > MAX_PRETTIFY_OUTPUT:
+            try:
+                # Strict utf-8: json.loads on bytes would also sniff utf-16/32, which the scan below could not see through.
+                text = self.data.decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise ValueError("Could not decode json data.") from exc
+            depth = _nesting_depth(text, MAX_PRETTIFY_DEPTH)
+            if (
+                depth > MAX_PRETTIFY_DEPTH
+                or len(self.data) * (2 * depth + 1) * PRETTIFY_EXPANSION > MAX_PRETTIFY_OUTPUT
+            ):
                 raise ValueError("Json data is too deeply nested to prettify.")
             try:
-                data = json.loads(self.data)
+                data = json.loads(text)
             except ValueError as exc:
                 raise ValueError("Could not decode json data.") from exc
             try:
