@@ -305,9 +305,13 @@ class SqlStorage(IStorage):
 
         query = query.order_by(SqlTransaction.started_at.desc())
 
-        # apply cursor (before count)
+        # ids are time-ordered ksuids: the cursor compares them bytewise (sqlite already does), whatever collation
+        # the database column has
         if page and cursor:
-            query = query.filter(SqlTransaction.id <= cursor)
+            byte_ordered_id = (
+                SqlTransaction.id.collate("C") if self.engine.dialect.name == "postgresql" else SqlTransaction.id
+            )
+            query = query.filter(byte_ordered_id <= cursor)
 
         async with self.begin() as session:
             # count items from query
