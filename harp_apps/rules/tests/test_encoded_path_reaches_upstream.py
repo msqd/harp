@@ -2,6 +2,7 @@
 upstream receives the request line as the client sent it, never a decoded one the rule did not see (#1874)."""
 
 import pytest
+import pytest_asyncio
 
 from harp.utils.testing.communicators import ASGICommunicator
 from harp_apps.http_client.tests.raw_server import RawServer
@@ -15,6 +16,13 @@ DENY = "from harp.http import HttpResponse\nresponse = HttpResponse('denied', st
 
 class TestEncodedPathReachesUpstream(BaseRulesFlowTest):
     applications = ["http_client", "proxy", "rules", "storage"]
+
+    @pytest_asyncio.fixture(autouse=True)
+    async def _dispose_system(self):
+        self.system = None
+        yield
+        if self.system:
+            await self.system.dispose()
 
     async def get(self, server, rule, path):
         system = await self.create_system(
