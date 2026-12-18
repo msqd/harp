@@ -1,7 +1,6 @@
 from functools import reduce
 
-import orjson
-
+from harp.views.json import serialize
 from harp_apps.rules.constants import DEFAULT_LEVELS, DEFAULT_RULES_LEVELS
 from harp_apps.rules.models.compilers import BaseRuleSetCompiler
 
@@ -80,7 +79,7 @@ class BaseRuleSet:
         return _recursive_len(self.rules)
 
     def __repr__(self):
-        return f"{type(self).__name__}({orjson.dumps(_rules_as_human_dict(self.rules, show_scripts=False)).decode()})"
+        return f"{type(self).__name__}({serialize(_rules_as_human_dict(self.rules, show_scripts=False)).decode()})"
 
 
 class RuleSet(BaseRuleSet):
