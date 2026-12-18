@@ -82,15 +82,15 @@ Security jobs
 **audits**
   One job, a named step per check, required by *All Checks Passed*: ``pip-audit`` on ``uv.lock``, ``pnpm audit`` on ``pnpm-lock.yaml`` and the dependency review. The steps below describe each.
 
-**dependency-review** (a step of *audits*)
+**Review dependency changes** (a step of *audits*)
   On pull requests, fails when the change adds a runtime dependency with a high or critical advisory (``actions/dependency-review-action``)
 
-**audit-python** (a step of *audits*)
+**pip-audit uv.lock** (a step of *audits*)
   Fails on any known advisory in ``uv.lock`` (``uv export`` then ``pip-audit``)
 
   * Reproduce: ``uv export --frozen --all-extras --all-groups --no-emit-project -o /tmp/req.txt && uvx pip-audit --disable-pip --no-deps -r /tmp/req.txt``
 
-**audit-frontend** (a step of *audits*)
+**pnpm audit pnpm-lock.yaml** (a step of *audits*)
   Fails on any high or critical advisory in ``pnpm-lock.yaml`` (``pnpm audit --audit-level high``)
 
 **pre-commit** (a step of *static-checks*)
@@ -104,26 +104,26 @@ Documentation and UI jobs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 **builds**
-  One job, a named step per build: the Python package (step ``Build Python Package``), documentation, Storybook. The wheel and SBOM artifacts (``python-package-distributions``, ``python-package-sbom``) come from this job. The sections below describe each step.
+  One job, a named step per build: the Python package (step ``Build Python package``), documentation, Storybook. The wheel and SBOM artifacts (``python-package-distributions``, ``python-package-sbom``) come from this job. The sections below describe each step.
 
-**build-documentation** (a step of *builds*)
+**Build documentation** (a step of *builds*)
   Builds Sphinx documentation
 
   * Runs ``make docs``
   * Outputs to ``harp-doc`` artifact (30 day retention)
-  * Continues on error (won't fail the build)
+  * A failure fails *Builds*, hence the *All Checks Passed* gate, and skips *Test Python Package*, which needs *Builds*
 
-**build-storybook** (a step of *builds*)
+**Build storybook** (a step of *builds*)
   Builds Ladle (Storybook) UI component explorer
 
   * Runs ``pnpm ui:build``
   * Outputs to ``harp-ui`` artifact (30 day retention)
-  * Continues on error (won't fail the build)
+  * A failure fails *Builds*, hence the *All Checks Passed* gate, and skips *Test Python Package*, which needs *Builds*
 
 Build and release jobs
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-**build-python-package** (a step of *builds*)
+**Build Python package** (a step of *builds*)
   Builds the Python wheel
 
   * Runs ``make clean-dist wheel``

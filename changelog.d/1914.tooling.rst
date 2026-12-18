@@ -1,1 +1,1 @@
-The CI/CD workflow runs on pull requests, `main` and release tags only, cancels outdated pull request runs, tests Python 3.13 only on pull requests (full matrix on `main`, tags and nightly), and groups the short lint, audit and build jobs.
+The CI/CD workflow runs on pull requests, pushes to `main` and to version lines (`X.Y`), release tags, a nightly schedule and manual dispatch, cancels outdated pull request runs, tests Python 3.13 only on pull requests (full matrix on every other run), and groups the short lint, audit and build jobs.
