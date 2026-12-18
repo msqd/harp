@@ -240,19 +240,29 @@ In no gate at all
       - nowhere
     * - ``pnpm test:browser``
       - package.json
-      - nowhere
+      - CI, job *Test Frontend Browser* (chromium only)
     * - visual suite ``test:ui:dev``
       - ``make test-frontend``
-      - not in CI until #881 provides the browser setup
+      - CI, job *Test Frontend Visual*
     * - ``pnpm lint``
       - package.json
       - CI, *Static Checks* job, step ``pnpm lint``
 
-CI runs four backend jobs (one on the subprocess tests; MySQL and MariaDB are no longer tested since 0.13), ``pnpm test:unit``, a documentation build, and the *Static Checks* job: ``ruff
-check`` with ``ruff format --check``, and ``pnpm lint``. That is
-the entire automated gate. Everything else in the Makefile runs only when a human runs it.
+The *All Checks Passed* gate needs every one of these jobs to succeed:
 
-The *Build Python Package* step of the *Builds* job runs ``make clean-dist wheel`` before ``actions/setup-python``, so
+* *Static Checks*: lockfile check, ``ruff check``, ``ruff format --check``, ``pnpm lint``, ``zizmor``, ``pre-commit``,
+  ``promtool`` rules, and generated types and API reference being committed.
+* *Audits*: ``pip-audit`` on ``uv.lock``, ``pnpm audit`` on ``pnpm-lock.yaml`` and, on pull requests, the dependency
+  review.
+* *Builds*: the Python package, its SBOM, the documentation and Storybook.
+* Four backend jobs (core, apps, e2e, subprocess; SQLite and PostgreSQL only, MySQL and MariaDB are no longer tested
+  since 0.13), run on Python 3.13 for a pull request and on every supported version elsewhere.
+* *Test Python Package*: the built wheel installs and runs.
+* Frontend: unit tests (``pnpm test:unit``), browser tests, and visual tests.
+
+That is the entire automated gate. Everything else in the Makefile runs only when a human runs it.
+
+The *Build Python package* step of the *Builds* job runs ``make clean-dist wheel`` before ``actions/setup-python``, so
 the wheel is built with the interpreter uv provides, as on a developer machine. It does not prove
 the build is independent of the system Python: the runner image still has its own on ``PATH``, so a
 bare ``python3`` call in ``bin/build_wheel`` would pass in CI and fail on a machine without one.
