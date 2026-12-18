@@ -15,9 +15,10 @@ on:
   schedule:
     - cron: '23 2 * * *'
 
-# One run per pull request: a new push cancels the outdated run. Never cancels main, tags, schedule or dispatch.
+# One run per pull request: a new push cancels the outdated run. Every other run has its own group (the run id):
+# a shared group would let GitHub drop a pending run when a newer one queues, even without cancel-in-progress.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: every job declares what it needs. No job pushes with the checkout credentials.
