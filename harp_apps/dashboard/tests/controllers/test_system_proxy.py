@@ -1,8 +1,8 @@
 from unittest.mock import ANY
 
-import orjson
 
 from harp.http import HttpRequest
+from harp.views.json import serialize
 from harp.utils.testing.databases import parametrize_with_database_urls
 from harp_apps.dashboard.controllers.system import SystemController
 from harp_apps.dashboard.tests._mixins import SystemControllerTestFixtureMixin, parametrize_with_settings
@@ -69,7 +69,7 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
 
         response = await controller.put_proxy(
             HttpRequest(
-                body=orjson.dumps(
+                body=serialize(
                     {
                         "endpoint": "not-an-api",
                         "action": "up",
@@ -82,7 +82,7 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
 
         response = await controller.put_proxy(
             HttpRequest(
-                body=orjson.dumps(
+                body=serialize(
                     {
                         "endpoint": "api",
                         "action": "up",
@@ -95,7 +95,7 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
 
         response = await controller.put_proxy(
             HttpRequest(
-                body=orjson.dumps(
+                body=serialize(
                     {
                         "endpoint": "api",
                         "action": "up",
