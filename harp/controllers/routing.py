@@ -3,7 +3,6 @@ from typing import Optional
 
 from http_router import NotFoundError, Router
 from http_router.types import TMethodsArg, TPath
-import orjson
 
 import harp
 from harp import get_logger
@@ -63,10 +62,12 @@ class RoutingController:
     def handle_error(self, exc, *, status=500):
         if status >= 500:
             logger.exception("Unhandled error in controller.", exc_info=exc)
+        from harp.views.json import serialize
+
         body = {"error": type(exc).__name__, "status": status}
         if harp.DEBUG:
             body["traceback"] = "".join(traceback.format_exception(exc))
-        return HttpResponse(orjson.dumps(body), status=status, content_type="application/json")
+        return HttpResponse(serialize(body), status=status, content_type="application/json")
 
 
 def RouterPrefix(prefix):
