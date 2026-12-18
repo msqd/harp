@@ -9,7 +9,7 @@ from harp.http.utils.paths import _normalize_path_variants
 from harp.http import BaseHttpMessage, HttpError, HttpResponse
 from harp.http.requests import HttpRequest
 from harp.models import Transaction
-from harp.views.json import SERIALIZATION_ERRORS, serialization_failure_response, serialize
+from harp.views.json import json_response
 
 logger = get_logger(__name__)
 
@@ -107,10 +107,7 @@ class ProxyFilterEvent(Event):
             return mixed
 
         if isinstance(mixed, dict):
-            try:
-                mixed = HttpResponse(serialize(mixed), content_type="application/json")
-            except SERIALIZATION_ERRORS as exc:
-                mixed = serialization_failure_response(exc, mixed)
+            mixed = json_response(mixed)
 
         if not isinstance(mixed, HttpResponse):
             raise ValueError(
