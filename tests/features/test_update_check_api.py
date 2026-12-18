@@ -2,7 +2,7 @@
 
 import asyncio
 
-import orjson
+import json
 import pytest
 import respx
 
@@ -60,7 +60,7 @@ async def boot(test_api):
 async def get_update(client) -> dict:
     response = await client.http_request("GET", "/api/system/", port=DASHBOARD_PORT)
     assert response["status"] == 200
-    return orjson.loads(response["body"])["update"]
+    return json.loads(response["body"])["update"]
 
 
 async def test_update_is_reported_when_the_application_is_absent(boot):

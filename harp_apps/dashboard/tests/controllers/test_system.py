@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from re import escape
 from unittest.mock import ANY, Mock, patch
 
-import orjson
+import json
 import pytest
 
 from harp.http import HttpRequest
@@ -106,7 +106,7 @@ class TestSystemController(
     async def test_get_lists_development_only_settings(self, controller: SystemController):
         response = await controller.get(Mock(spec=HttpRequest, extensions={}))
 
-        (item,) = orjson.loads(serialize(response))["development_only_settings"]
+        (item,) = json.loads(serialize(response))["development_only_settings"]
         assert item["name"] == "storage.url"
         assert "PostgreSQL" in item["message"]
 
@@ -118,7 +118,7 @@ class TestSystemController(
 
         response = await controller.get(Mock(spec=HttpRequest, extensions={}))
 
-        assert orjson.loads(serialize(response))["development_only_settings"] == []
+        assert json.loads(serialize(response))["development_only_settings"] == []
 
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
@@ -168,6 +168,15 @@ class TestSystemControllerThroughASGI(
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
             b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
+
+    @parametrize_with_settings(
+        {"applications": ["proxy"], "proxy": {"endpoints": [], "client_read_timeout": float("inf")}}
+    )
+    async def test_get_settings_with_infinite_timeout_is_valid_json(self, client: ASGICommunicator):
+        response = await client.http_get("/api/system/settings")
+
+        assert response["status"] == 200
+        assert json.loads(response["body"])["proxy"]["client_read_timeout"] is None
 
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
@@ -228,7 +237,7 @@ class TestSystemControllerThroughASGI(
 
         assert response["status"] == 200
         assert response["headers"] == ((b"content-type", b"application/json"),)
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "blobs": {"type": "sql"},
@@ -337,12 +346,12 @@ REMOTE_URL = "http://127.0.0.1:1/"
 
 async def put_proxy(client: ASGICommunicator, **data):
     return await client.http_request(
-        "PUT", "/api/system/proxy", body=orjson.dumps(data), headers=[(b"content-type", b"application/json")]
+        "PUT", "/api/system/proxy", body=serialize(data), headers=[(b"content-type", b"application/json")]
     )
 
 
 def remote_status(response) -> int:
-    return orjson.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
+    return json.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
 
 
 class TestSystemControllerPutProxy(
