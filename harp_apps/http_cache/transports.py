@@ -28,6 +28,10 @@ from harp_apps.http_cache.streams import ClosableByteStream, UpstreamBody
 logger = get_logger(__name__)
 
 
+#: The request extensions the upstream transport reads, which shape the call.
+UPSTREAM_EXTENSIONS = ("timeout", "sni_hostname")
+
+
 def _httpx_to_internal(value):
     """hishel reads headers as text, and httpx guesses how to decode them: obs-text must not be guessed.
 
@@ -168,6 +172,11 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             return await self._handle_purge(request)
 
         internal_request = _httpx_to_internal(request)
+        # Handed on with the request that goes upstream, which is the unwrapped one: hishel keeps only its own
+        # extensions, and the transports read these (#1891).
+        for name in UPSTREAM_EXTENSIONS:
+            if name in request.extensions:
+                internal_request.metadata[name] = request.extensions[name]
         url = _rewrite_request_url(request)
 
         logger.debug(
