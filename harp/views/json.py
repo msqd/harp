@@ -104,10 +104,10 @@ def serialize(value):
     return dumps(value)
 
 
-SERIALIZATION_ERRORS = (TypeError, ValueError, RecursionError)
+_SERIALIZATION_ERRORS = (TypeError, ValueError, RecursionError)
 
 
-def serialization_failure_response(exc, value) -> HttpResponse:
+def _serialization_failure_response(exc, value) -> HttpResponse:
     logger.exception("Cannot serialize response to json.")
     body = {"error": "Cannot serialize response to json.", "type": type(exc).__name__}
     if harp.DEBUG:
@@ -115,14 +115,17 @@ def serialization_failure_response(exc, value) -> HttpResponse:
     return HttpResponse(serialize(body), status=500, content_type="application/json")
 
 
+def json_response(value) -> HttpResponse:
+    """The json response for a value, or a 500 describing why it could not be serialized."""
+    try:
+        return HttpResponse(serialize(value), content_type="application/json")
+    except _SERIALIZATION_ERRORS as exc:
+        return _serialization_failure_response(exc, value)
+
+
 async def on_json_response(event: ViewEvent):
     if isinstance(event.value, json):
-        try:
-            serialized = serialize(event.value)
-        except SERIALIZATION_ERRORS as exc:
-            event.set_response(serialization_failure_response(exc, event.value))
-        else:
-            event.set_response(HttpResponse(serialized, status=200, content_type="application/json"))
+        event.set_response(json_response(event.value))
 
 
 def register(dispatcher: IAsyncEventDispatcher):
