@@ -70,8 +70,8 @@ def test_utf8_with_byte_order_mark_is_still_indented():
     assert _json_blob(b'\xef\xbb\xbf{"a":1}').prettify() == b'{\n  "a": 1\n}'
 
 
-def test_output_estimate_allows_for_floats_being_rewritten():
-    # 9e15 is written back as 9000000000000000.0: the indented size can exceed the input by several times.
+def test_nested_body_is_refused_when_its_estimated_indented_size_exceeds_the_cap():
+    # The estimate grows with the depth: a body under the cap as is can still be refused once indented.
     body = b"[" * 50 + b'"' + b"a" * 600_000 + b'"' + b"]" * 50
     assert len(body) * (2 * 50 + 1) <= MAX_PRETTIFY_OUTPUT
     with pytest.raises(ValueError):
