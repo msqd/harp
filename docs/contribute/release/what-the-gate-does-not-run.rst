@@ -246,13 +246,13 @@ In no gate at all
       - not in CI until #881 provides the browser setup
     * - ``pnpm lint``
       - package.json
-      - CI, job *Lint Frontend*
+      - CI, *Static Checks* job, step ``pnpm lint``
 
-CI runs four backend jobs (one on the subprocess tests; MySQL and MariaDB are no longer tested since 0.13), ``pnpm test:unit``, a documentation build, and two lint jobs: ``ruff
-check`` with ``ruff format --check`` (*Lint Python*), and ``pnpm lint`` (*Lint Frontend*). That is
+CI runs four backend jobs (one on the subprocess tests; MySQL and MariaDB are no longer tested since 0.13), ``pnpm test:unit``, a documentation build, and the *Static Checks* job: ``ruff
+check`` with ``ruff format --check``, and ``pnpm lint``. That is
 the entire automated gate. Everything else in the Makefile runs only when a human runs it.
 
-The *Build Python Package* job runs ``make clean-dist wheel`` without ``actions/setup-python``, so
+The *Build Python Package* step of the *Builds* job runs ``make clean-dist wheel`` before ``actions/setup-python``, so
 the wheel is built with the interpreter uv provides, as on a developer machine. It does not prove
 the build is independent of the system Python: the runner image still has its own on ``PATH``, so a
 bare ``python3`` call in ``bin/build_wheel`` would pass in CI and fail on a machine without one.

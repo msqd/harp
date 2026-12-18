@@ -45,7 +45,8 @@ def test_every_python_job_runs_every_tested_version():
     jobs = _jobs()
     assert PYTHON_JOBS <= jobs.keys()
     for name in PYTHON_JOBS:
-        assert set(re.findall(r"python-version: '(3\.\d+)'", jobs[name])) == TESTED, name
+        assert set(re.findall(r'"(3\.\d+)"', jobs[name])) == TESTED, name
+        assert "github.event_name == 'pull_request' && '[\"3.13\"]'" in jobs[name], name
 
 
 def test_default_interpreter_is_pinned_within_requires_python():
@@ -72,7 +73,7 @@ def test_every_matrix_job_pins_uv_to_the_matrix_interpreter():
     checked = 0
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         for name, job in _split_jobs(workflow.read_text()).items():
-            if not re.search(r"^\s+- python-version:", job, flags=re.MULTILINE):
+            if not re.search(r"^    strategy:$", job, flags=re.MULTILINE):
                 continue
             checked += 1
             env = re.search(r"^    env:\n((?:      .*\n|\n)*)", job, flags=re.MULTILINE)
