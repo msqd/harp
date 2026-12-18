@@ -9,18 +9,18 @@ Overview
 HARP uses GitHub Actions for continuous integration. The CI pipeline is defined in ``.github/workflows/cicd.yml`` and runs automatically on:
 
 * Every pull request (a new push to the pull request cancels its outdated run)
-* Every push to ``main``
+* Every push to ``main`` and to a version line (``X.Y``, e.g. ``0.13``)
 * Semantic version tags (e.g., ``0.9.0``, ``0.9.0-rc1``)
 * A nightly schedule (02:23 UTC) and manual dispatch
 
-Pushes to other branches do not run CI until a pull request is opened. Runs on ``main``, tags, the schedule and manual dispatch are never cancelled.
+Pushes to other branches do not run CI until a pull request is opened. Runs on ``main``, version lines, tags, the schedule and manual dispatch are never cancelled.
 
 The pipeline consists of multiple jobs that run in parallel to provide fast feedback.
 
 Python versions
 ^^^^^^^^^^^^^^^
 
-The jobs matrixed on Python run on 3.13 only for a pull request. ``main`` pushes, tags, the nightly schedule and manual runs run 3.13, 3.14 and 3.15. The nightly run never pushes a Docker image.
+The jobs matrixed on Python run on 3.13 only for a pull request. ``main`` and version line pushes, tags, the nightly schedule and manual runs run 3.13, 3.14 and 3.15. The nightly run never pushes a Docker image.
 
 CI jobs
 -------
@@ -104,7 +104,7 @@ Documentation and UI jobs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 **builds**
-  One job, a named step per build: the Python package (``Build Python Package``), documentation, Storybook. The wheel and SBOM artifacts (``python-package-distributions``, ``python-package-sbom``) come from this job. The sections below describe each step.
+  One job, a named step per build: the Python package (step ``Build Python Package``), documentation, Storybook. The wheel and SBOM artifacts (``python-package-distributions``, ``python-package-sbom``) come from this job. The sections below describe each step.
 
 **build-documentation** (a step of *builds*)
   Builds Sphinx documentation
@@ -374,7 +374,7 @@ For maintainers
 
 3. **Version compatibility**
 
-   * Pull requests test Python 3.13 only; main, tags and the nightly run test 3.13, 3.14 and 3.15
+   * Pull requests test Python 3.13 only; main, version lines, tags and the nightly run test 3.13, 3.14 and 3.15
    * Each matrix job sets ``UV_PYTHON`` to its matrix version, so ``uv`` ignores the tracked ``.python-version``
    * Keep dependencies in sync with ``uv.lock``
    * Test wheel installation before release

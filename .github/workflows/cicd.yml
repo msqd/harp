@@ -1,10 +1,11 @@
 name: CI/CD
 
 on:
-  # Pull requests run on `pull_request` only; `push` is for main and release tags.
+  # Pull requests run on `pull_request` only; `push` is for main, version lines (X.Y) and release tags.
   push:
     branches:
       - main
+      - '[0-9]+.[0-9]+'
     tags:
       - '*.*.*'      # Semantic version tags (e.g., 0.9.0)
       - '*.*.*-*'    # Pre-release tags (e.g., 0.9.0-rc1, 0.9.0-beta.1)
@@ -209,11 +210,6 @@ jobs:
           # No cache: a release wheel never restores what a branch build wrote.
           enable-cache: false
 
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.13'
-
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -255,6 +251,12 @@ jobs:
           name: python-package-distributions
           path: dist/
           retention-days: 7
+
+      # After the wheel, which is built with the interpreter uv provides, as on a developer machine.
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
 
       - name: Ensure web directory exists
         if: ${{ !cancelled() }}
