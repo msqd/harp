@@ -110,6 +110,9 @@ Upstream requests
   private CA set ``SSL_CERT_FILE`` or ``SSL_CERT_DIR`` (both are honoured). The ``write`` timeout is not applied and
   the upstream connection is HTTP/1.1 only. Parsing is stricter: a response with both ``Content-Length`` and
   ``Transfer-Encoding``, or a 204 with a body, answers 502.
+- **The upstream timeout applies again when the HTTP cache is on** (the default). ``http_client.timeout`` (30 seconds
+  by default) is now enforced on upstream requests, as it is without the cache. An upstream slower than that, which
+  worked since 0.10, now answers 504. Raise ``http_client.timeout`` if you rely on slower upstreams.
 
 Logging
 :::::::

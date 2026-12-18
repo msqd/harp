@@ -46,7 +46,6 @@ dependencies = [
     "httpx>=0.28,<0.29",
     "hypercorn>=0.17,<0.18",
     "multidict>=6.9.1,<7",
-    # 3.12.0 is the first release with cp315 wheels.
     # Deliberately unbounded above: packaging is a PyPA core utility much of the
     # environment also depends on, and a cap on it propagates to co-installed
     # packages. We use two frozen names from it (Version, InvalidVersion).
