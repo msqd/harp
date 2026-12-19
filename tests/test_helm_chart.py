@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -28,6 +29,12 @@ def test_default_command_is_the_image_entrypoint():
 
 def test_default_subcommand_starts_the_server():
     assert VALUES["harp"]["container"]["subcommand"] == ["server"]
+
+
+def test_unpackaged_chart_pulls_the_image_of_its_version_line():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    line = ".".join(version.split(".")[:2])
+    assert yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"] == f"{line}-git"
 
 
 def rendered(container=None, pod_security_context=None, volumes=None):

@@ -6,9 +6,9 @@ home: https://github.com/msqd/harp
 sources:
   - https://github.com/msqd/harp
 # The release workflow sets both to the release version (bin/package_helm_chart), so a published chart pulls the image
-# of its release. Unpackaged, the chart pulls `unstable`, the image of the main branch.
+# of its release. Unpackaged, the chart pulls `0.14-git`, the image of the 0.14 branch.
 version: "0.0.0-dev"
-appVersion: "unstable"
+appVersion: "0.14-git"
 
 dependencies:
   - name: postgresql
