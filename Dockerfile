@@ -15,8 +15,10 @@ WORKDIR /app
 # zlib1g, libzstd1 and OpenSSL are fixed in Debian (CVE-2026-76844, CVE-2026-85091, CVE-2026-124851; OpenSSL CVE-2026-107494, CVE-2026-124709)
 # but not yet in the python:3.13-slim base. Drop this step once the pinned base ships zlib1g >= 1:1.3.dfsg+really1.3.1-1+deb13u1,
 # libzstd1 >= 1.5.7+dfsg-1+deb13u1 and libssl3t64 >= 3.5.10-1~deb13u1 (Trivy scan passes without it).
+# Same for glibc (CVE-2026-136270) and shadow (CVE-2026-150246): drop libc-bin and libc6 once the base ships >= 2.41-12+deb13u6,
+# login.defs and passwd once it ships >= 1:4.17.5-0+deb13u1.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends --only-upgrade zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy \
+    && apt-get install --yes --no-install-recommends --only-upgrade zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy libc-bin libc6 login.defs passwd \
     && rm -rf /var/lib/apt/lists/*
 
 # The runtime image installs nothing: no package manager left behind.
