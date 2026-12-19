@@ -308,3 +308,11 @@ cleverness.
 
 - no commit unless explicitely asked
 - Always run "uv run ruff check --fix harp harp_apps tests" before considering anything done.
+
+## Experiments
+
+- **Backport-only patch gate** ([msqd/skills#1101](https://github.com/msqd/skills/issues/1101), sprint 0 = 0.13.1): a
+  sprint whose issues are all backports of PRs merged on `main` replaces `/kickoff` with one gate: the target version
+  line's latest CI and audits (red: a sprint item or a ruling before the GO); each item against
+  `docs/contribute/branching.rst` (stable: bugs and security; oldstable: security only); one GO question carrying
+  both. DoR labels still hold. Signal per patch: questions before the GO, blockers after it.
