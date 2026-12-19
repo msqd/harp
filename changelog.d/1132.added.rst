@@ -1,1 +1,0 @@
-Python 3.15 is supported and tested in CI. SQLAlchemy, propcache and frozenlist run without their C extensions on 3.15 until they publish wheels.

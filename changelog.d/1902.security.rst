@@ -1,1 +1,0 @@
-The dashboard no longer re-indents a recorded JSON body nested deeper than 100 levels, larger than 2 MiB, not encoded as UTF-8, or whose indented form would be too large (size and depth together), so a small hostile body can no longer exhaust the memory or the event loop of the host; it is served as recorded.

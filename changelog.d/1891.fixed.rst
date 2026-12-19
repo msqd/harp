@@ -1,1 +1,0 @@
-Requests going upstream through the cache (misses, revalidations and ``no-store`` requests) get ``http_client.timeout`` again, a regression since 0.10.0.
