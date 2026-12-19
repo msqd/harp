@@ -1,4 +1,4 @@
-import orjson
+import json
 import pytest
 from structlog.testing import capture_logs
 
@@ -23,14 +23,14 @@ async def test_error_is_json_without_traceback_when_not_debug(monkeypatch):
     response = await _call("/boom")
     assert response.status == 500
     assert response.headers["content-type"].startswith("application/json")
-    assert orjson.loads(response.body) == {"error": "RuntimeError", "status": 500}
+    assert json.loads(response.body) == {"error": "RuntimeError", "status": 500}
     assert b"Traceback" not in response.body
 
 
 async def test_error_carries_traceback_when_debug(monkeypatch):
     monkeypatch.setattr(harp, "DEBUG", True)
     response = await _call("/boom")
-    body = orjson.loads(response.body)
+    body = json.loads(response.body)
     assert body["status"] == 500
     assert "Traceback" in body["traceback"]
 
@@ -47,7 +47,7 @@ async def test_not_found_is_json(monkeypatch, debug):
     monkeypatch.setattr(harp, "DEBUG", debug)
     response = await _call("/nope")
     assert response.status == 404
-    assert orjson.loads(response.body)["status"] == 404
+    assert json.loads(response.body)["status"] == 404
 
 
 class UnresolvableController(RoutingController):
@@ -60,7 +60,7 @@ async def test_unresolvable_handler_argument_is_a_500_not_a_call(monkeypatch):
     monkeypatch.setattr(harp, "DEBUG", False)
     response = await UnresolvableController()(HttpRequest(method="GET", path="/unresolvable"))
     assert response.status == 500
-    assert orjson.loads(response.body) == {"error": "TypeError", "status": 500}
+    assert json.loads(response.body) == {"error": "TypeError", "status": 500}
 
 
 async def test_router_arguments_reach_the_router_as_keywords():

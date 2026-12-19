@@ -1,6 +1,6 @@
 from unittest.mock import ANY, Mock
 
-import orjson
+import json
 import pytest
 from freezegun import freeze_time
 from multidict import MultiDict
@@ -130,7 +130,7 @@ class TestTransactionsControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "endpoint": {"current": None, "values": ANY},
             "flag": {"current": None, "values": ANY, "fallbackName": ANY},
             "method": {"current": None, "values": ANY},

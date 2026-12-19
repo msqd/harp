@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from orjson import orjson
+from harp.views.json import serialize
 from pydantic.json_schema import models_json_schema
 
 from harp import ROOT_DIR
@@ -42,7 +42,7 @@ def generate_typescript_and_jsonschema(schema, *, namespace):
         NamedTemporaryFile(delete_on_close=False) as outfile,
         NamedTemporaryFile(delete_on_close=False) as schema_outfile,
     ):
-        infile.write(orjson.dumps(schema))
+        infile.write(serialize(schema))
         infile.close()
 
         types = _run([JSON2TS, infile.name])
