@@ -1,1 +1,0 @@
-orjson is replaced by the standard library `json` and dropped as a dependency, as its four advisories (GHSA-gxwc-9pfr-x84p, GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86, GHSA-xx49-6mph-j9xm) have no patched release; the emitted JSON is equivalent, except that float exponents now read `1e+16` instead of `1e16`.
