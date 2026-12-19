@@ -8,7 +8,7 @@ import logging
 import re
 from base64 import b64encode
 
-import orjson
+import json
 import pytest
 from sqlalchemy import select
 
@@ -141,7 +141,7 @@ class TestDefaultDashboardAuth:
         async def endpoint_status():
             response = await get(client, "GET", "/api/system/proxy", good)
             assert response["status"] == 200
-            return orjson.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
+            return json.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
 
         before = await endpoint_status()
         body = b'{"endpoint": "test", "action": "down", "index": 0}'
@@ -169,7 +169,7 @@ class TestDefaultDashboardAuth:
 
         assert system.provider.get(DashboardSettings).auth is None
         response = await get(client, "GET", "/api/system/settings", good)
-        assert orjson.loads(response["body"])["dashboard"].get("auth") is None
+        assert json.loads(response["body"])["dashboard"].get("auth") is None
 
     async def test_repeated_boots_leave_one_user_row(self, boot, tmp_path):
         url = f"sqlite:///{tmp_path}/harp.db"

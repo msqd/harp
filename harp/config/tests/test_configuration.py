@@ -2,11 +2,11 @@ from importlib.machinery import ModuleSpec
 from types import ModuleType
 from unittest.mock import patch
 
-import orjson
 
 from harp.config import Application, ApplicationsRegistry, ConfigurationBuilder
 from harp.config.asdict import asdict
 from harp.utils.identifiers import is_valid_dotted_identifier
+from harp.views.json import serialize
 
 
 def test_is_valid_extension_name():
@@ -42,7 +42,7 @@ def test_add_application(snapshot):
 
     settings = builder()
 
-    serialized = orjson.dumps(asdict(settings))
+    serialized = serialize(asdict(settings))
     assert serialized == snapshot
 
     new_builder = ConfigurationBuilder.from_bytes(serialized)
@@ -62,7 +62,7 @@ def test_add_application(snapshot):
     assert asdict(new_settings) != asdict(settings)
 
     assert asdict(new_settings) == snapshot
-    assert orjson.dumps(asdict(new_settings)) == snapshot
+    assert serialize(asdict(new_settings)) == snapshot
 
 
 def test_an_application_key_with_no_settings_takes_the_defaults(tmp_path):
