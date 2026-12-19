@@ -136,6 +136,15 @@ Build and release jobs
 
   * Depends on the package build
 
+**helm-chart**
+  Checks the Helm chart (``misc/helm/charts/harp-proxy``)
+
+  * ``helm lint --strict``, then renders the chart with its default values, once with the ``postgresql`` subchart enabled
+  * Scans the rendered manifests with Trivy (config scan): a high or critical misconfiguration fails the job
+  * Packages the chart as a release does (``bin/package_helm_chart``, version ``0.0.0-ci``) and checks the default image
+    tag follows the version, without pushing
+  * ``helm`` comes from ``bin/install_helm``, pinned by version and checksum
+
 **all-checks-passed**
   Consolidation job, the required status check ("All Checks Passed")
 
@@ -147,6 +156,9 @@ Build and release jobs
 
   * Only runs for non-tag runs, never on the nightly schedule
   * Installs the wheel built by CI, starts the image and fetches the proxy and dashboard ports (``bin/smoke_docker_image``) before any push
+  * Starts the pod the Helm chart renders with its default values on that image, as Kubernetes would (its command, no
+    init process, its config and security context), and fetches its probes and ports (``bin/smoke_helm_chart.py``):
+    a chart command the image lacks fails the job
   * The pushed image is the one that was tested
   * Other branches build and test only, nothing is pushed
   * ``main`` pushes ``unstable`` to GHCR and Docker Hub
@@ -168,12 +180,19 @@ Build and release jobs
   Builds, tests and pushes the Docker image of a release
 
   * Only runs for release tags
-  * Same ``Dockerfile`` and CI wheel as the development image, smoke-tested before it is pushed
+  * Same ``Dockerfile`` and CI wheel as the development image, smoke-tested (image and Helm chart pod) before it is pushed
   * Mainline releases (``X.Y.Z``) get multiple tags: ``X``, ``X.Y``, ``X.Y.Z``
   * Pre-releases (``X.Y.Z-rc1``) get exact tag only
   * ``0.9.x`` releases also tagged as ``:latest``
 
   A manual ``workflow_dispatch`` run builds and smoke-tests the development image without pushing (dry run).
+
+**publish-helm-chart**
+  Pushes the Helm chart of a release to ``oci://ghcr.io/msqd/charts``
+
+  * Only runs for release tags, after *build-docker-image-release* pushed the image
+  * Chart ``version`` and ``appVersion`` are the tag (``bin/package_helm_chart``): the chart pulls the image of its release
+  * The only job that pushes a chart; its permissions are ``contents: read`` and ``packages: write``
 
 **create-github-release**
   Creates GitHub release
@@ -389,6 +408,8 @@ Key files
 * ``Makefile``: Build and test automation
 * ``Dockerfile``: Production image (installs the CI wheel; base pinned by digest)
 * ``bin/smoke_docker_image``: Starts an image and fetches its ports
+* ``bin/smoke_helm_chart.py``: Starts the pod the Helm chart renders on an image and fetches its probes and ports
+* ``bin/install_helm``, ``bin/package_helm_chart``: Pinned ``helm`` binary, chart packaging for a version
 * ``pyproject.toml``: Python dependencies and tool config
 * ``uv.lock``: Locked Python dependencies
 * ``harp_apps/dashboard/frontend/package.json``: Frontend dependencies

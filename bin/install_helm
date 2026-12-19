@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Installs the pinned helm binary (linux amd64), checked against its published sha256. Usage: bin/install_helm <directory>
+# Not updated by Dependabot: bump both lines from https://github.com/helm/helm/releases (the "Linux amd64" checksum).
+set -euo pipefail
+
+HELM_VERSION="v4.3.3"
+HELM_SHA256="6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656" # pragma: allowlist secret (a checksum)
+
+directory="${1:?usage: install_helm <directory>}"
+archive="$(mktemp)"
+trap 'rm -f "$archive"' EXIT
+
+curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+echo "$HELM_SHA256  $archive" | sha256sum --check --strict
+mkdir -p "$directory"
+tar -xzf "$archive" -C "$directory" --strip-components=1 linux-amd64/helm
+"$directory/helm" version --short

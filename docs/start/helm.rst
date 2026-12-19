@@ -1,24 +1,28 @@
 Helm & Kubernetes
 =================
 
-.. warning::
-
-    The Helm chart is **unsupported** and **not production-ready**. It is not tested against current images and cannot
-    start them as is. Do not rely on it. Use :doc:`Docker <docker>` instead.
+Each release publishes the ``harp-proxy`` chart to the ``oci://ghcr.io/msqd/charts`` registry. The chart version is
+the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that version by default.
 
 Install or upgrade
 ::::::::::::::::::
 
-You can install the published helm chart using the following command:
-
 .. code:: shell
 
-    helm upgrade --install my-proxy oci://europe-west1-docker.pkg.dev/makersquad/harp/harp-proxy
+    helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy --version 0.14.1
 
-This will install (or upgrade) the latest version of HARP. If you want to install a specific version, you can
-specify it using the ``--version`` flag.
+This installs (or upgrades) HARP 0.14.1. Without ``--version``, helm takes the latest published chart. The «my-proxy»
+string is the name of the release: choose any name you want.
 
-The «my-proxy» string is the name of the release. You can choose any name you want.
+Container
+:::::::::
+
+The pod runs the image entrypoint, ``harp-proxy server``, reading the chart's ConfigMap at ``/etc/harp.yaml``. The image
+has no init process: ``harp-proxy`` runs as PID 1 and stops cleanly on ``SIGTERM``, so Kubernetes needs none.
+
+By default the pod runs as the image's unprivileged user (uid and gid 1000), with a read-only root filesystem, no
+privilege escalation and every capability dropped; an ``emptyDir`` is mounted at ``/tmp``. Override
+``podSecurityContext`` and ``securityContext`` in your values to change it.
 
 
 Services

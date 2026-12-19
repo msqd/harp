@@ -595,6 +595,46 @@ jobs:
           harp-proxy rules run --help
           harp-proxy rules run -f rules.yml api=http://127.0.0.1:9 GET /
 
+  # The Helm chart: linted, rendered with its default values and scanned (the postgresql subchart enabled too), then
+  # packaged as the release does, without pushing. The pod it renders is started in the Docker image jobs.
+  helm-chart:
+    name: Helm Chart
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
+      - name: Render the chart with its default values, with and without the postgresql subchart
+        run: |
+          mkdir -p "$RUNNER_TEMP/rendered"
+          helm template harp misc/helm/charts/harp-proxy > "$RUNNER_TEMP/rendered/default.yaml"
+          helm template harp misc/helm/charts/harp-proxy --set postgresql.enabled=true > "$RUNNER_TEMP/rendered/postgresql.yaml"
+
+      # A high or critical misconfiguration of the rendered manifests fails the job.
+      - name: Scan the rendered chart
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: ${{ runner.temp }}/rendered
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      # Dry run of the release: same script, a version no release uses, never pushed.
+      - name: Package the chart as a release does (dry run)
+        run: |
+          bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart"
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'appVersion: 0.0.0-ci'
+          helm template harp "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'image: "makersquad/harp-proxy:0.0.0-ci"'
+
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
     name: All Checks Passed
@@ -610,6 +650,7 @@ jobs:
       - test-frontend-unit
       - test-frontend-browser
       - test-frontend-visual
+      - helm-chart
     # always() so a failed need fails the gate instead of skipping it (a skipped required check passes)
     if: always()
     runs-on: ubuntu-24.04
@@ -715,6 +756,17 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: bin/smoke_docker_image "${TAGS%%,*}"
+
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
+      # Fails if the chart's default values run a command the image lacks.
+      - name: Smoke test the Helm chart pod on the image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: uv run --locked --no-dev --python 3.14 python bin/smoke_helm_chart.py "${TAGS%%,*}"
 
       - name: Image ships exactly uv.lock
         env:
@@ -860,6 +912,17 @@ jobs:
           HARP_NO_UPDATE_CHECK: "1"
         run: bin/smoke_docker_image "${TAGS%%,*}"
 
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
+      # Fails if the chart's default values run a command the image lacks.
+      - name: Smoke test the Helm chart pod on the image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: uv run --locked --no-dev --python 3.14 python bin/smoke_helm_chart.py "${TAGS%%,*}"
+
       - name: Image ships exactly uv.lock
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
@@ -914,6 +977,39 @@ jobs:
           subject-digest: ${{ steps.digest.outputs.digest }}
           sbom-path: docker-image.cdx.json
           push-to-registry: true
+
+  # The Helm chart of the release (release tags only), pushed once the image its default values pull is pushed. Version
+  # and appVersion are the tag. The only job that can write the chart registry.
+  publish-helm-chart:
+    name: Publish Helm Chart
+    needs: build-docker-image-release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
+      - name: Package the chart for the release
+        run: bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart"
+
+      - name: Push the chart to oci://ghcr.io/msqd/charts
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts
+          helm registry logout ghcr.io
 
   # Signed provenance and SBOM attestations for the wheel and the sdist, the ones PyPI serves.
   attest-python-package:
