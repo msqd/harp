@@ -65,10 +65,14 @@ spec:
             - mountPath: /etc/harp.yaml
               name: config
               subPath: harp.yaml
+            - mountPath: /tmp
+              name: tmp
       volumes:
         - name: config
           configMap:
             name: {{ include "harp-proxy.fullname" . }}
+        - name: tmp
+          emptyDir: {}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

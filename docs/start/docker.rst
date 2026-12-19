@@ -23,8 +23,9 @@ Published tags:
 - ``unstable`` for the latest commit of the ``main`` branch.
 - ``X.Y-git`` for the latest commit of a version branch (e.g. ``0.11-git``).
 
-The image runs as a non-root user (uid 1000) and expects ``docker run --init`` (a minimal init process, for proper
-signal handling), which all the examples below use.
+The image runs as a non-root user (uid 1000). It has no init process: its entrypoint, ``harp-proxy``, runs as PID 1 and
+stops cleanly on ``SIGTERM``, which is how the :doc:`Helm chart <helm>` runs it. The examples below add
+``docker run --init``, a minimal init process that also reaps any orphaned child process.
 
 The image installs the ``argon2``, ``postgresql`` and ``sentry`` extras, so ``dashboard.auth.algorithm: argon2`` and
 PostgreSQL storage work out of the box. It has no pip: anything else needs a derived image.
