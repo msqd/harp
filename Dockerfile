@@ -51,6 +51,7 @@ EXPOSE 4000-4999
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/healthz', timeout=3)"]
 
-# Note: Use `docker run --init` to enable tini for proper signal handling
+# No init process in the image: harp-proxy runs as PID 1 and stops on SIGTERM (the Helm chart runs it so).
+# `docker run --init` adds one.
 ENTRYPOINT ["harp-proxy"]
 CMD ["--help"]

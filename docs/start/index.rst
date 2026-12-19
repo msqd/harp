@@ -30,8 +30,8 @@ Several options exist to install HARP on your development machine.
 The **recommended** method is :doc:`using UV <uv>`, a fast Python package manager that makes installation and execution simple.
 
 For containerized environments, you can use :doc:`Docker containers <docker>`, ensuring you have the exact set of
-dependencies, including the system, that we have battle-tested. There is also an unsupported, experimental :doc:`helm chart <helm>`,
-not tested against current images.
+dependencies, including the system, that we have battle-tested. On Kubernetes, the :doc:`Helm chart <helm>` runs
+the same image; each release publishes it.
 
 For traditional Python environments, you can choose to :doc:`install from PyPI, using pip <python>`. This method
 is more flexible but requires a working Python environment and some knowledge of Python.
