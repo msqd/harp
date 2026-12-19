@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import ANY, Mock
 
 import freezegun
-import orjson
+import json
 import pytest
 from multidict import MultiDict
 
@@ -120,7 +120,7 @@ class TestOverviewControllerThroughASGI(
         assert response["status"] == 200
         assert response["headers"] == ((b"content-type", b"application/json"),)
 
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "tpdex": {"data": Any24IntegerValues, "mean": 100},
             "errors": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
             "transactions": {"data": Any24IntegerValues, "period": "day", "rate": "3"},

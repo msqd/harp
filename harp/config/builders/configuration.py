@@ -2,7 +2,7 @@ import copy
 import os
 from typing import Iterable, Self, cast
 
-import orjson
+import json
 from config.common import ConfigurationBuilder as BaseConfigurationBuilder
 from config.common import MapSource, merge_values
 from config.env import EnvVars
@@ -488,5 +488,5 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
         Returns:
             ConfigurationBuilder: An instance of ConfigurationBuilder initialized with the deserialized configuration data.
         """
-        unserialized = orjson.loads(serialized)
+        unserialized = json.loads(serialized)
         return cls(unserialized, use_default_applications=False, **kwargs)
