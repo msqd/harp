@@ -1216,9 +1216,15 @@ jobs:
           EOF
           envsubst '$VERSION' < verify.md >> changes.md
 
+      # Same rule as the Docker `latest` tag, see bin/docker_tags.py
+      - name: Is this the latest release
+        id: latest
+        run: echo "latest=$(python3 bin/docker_tags.py --latest "$GITHUB_REF_NAME" $(git tag))" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          make_latest: ${{ steps.latest.outputs.latest }}
           body_path: changes.md
           files: dist/*
           draft: false

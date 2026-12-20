@@ -331,6 +331,9 @@ Once the workflow completes successfully:
     # View releases
     open https://github.com/msqd/harp/releases
 
+    # The latest release is the highest stable version, whatever the publication order
+    gh api repos/msqd/harp/releases/latest --jq .tag_name
+
 **Test Installation:**
 
 .. code-block:: bash
