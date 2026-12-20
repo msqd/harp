@@ -206,7 +206,8 @@ to disable the check. The silence timeout above does not catch such a client, si
 **An oversized request is refused.** A request body larger than ``max_request_body_size`` (32 MiB by default) is
 answered ``413``, and its request is never forwarded upstream. A declared ``Content-Length`` above the cap is refused
 before any of the body is read; a chunked body is refused as soon as it crosses the cap. An endpoint may set its own
-cap, in place of the global one; ``null`` removes the cap.
+cap, in place of the global one. A global ``null`` removes the cap; an endpoint's ``null`` (its default) keeps the
+global one.
 
 .. code-block:: yaml
 
@@ -228,7 +229,9 @@ together, every endpoint included. A body is charged twice its size as its bytes
 ``Content-Length`` declares), and given back once its request is answered, whatever the outcome. A request whose body
 does not fit in what is left is answered ``503`` with ``Retry-After`` and ``Connection: close`` and never forwarded
 upstream: at once when its declared ``Content-Length`` does not fit, or as soon as its body crosses the budget. HARP
-never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker.
+never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker. A body
+whose two copies exceed the whole budget could never fit, even alone (possible only with the cap removed): it is
+answered ``413`` with ``Connection: close`` and no ``Retry-After``, in the same two places.
 
 The trade-off: under a burst of large uploads, some requests get ``503`` while others are in flight, even though each
 body is under the cap. Clients that retry after ``Retry-After`` go through once the burst is over. Size the budget for
