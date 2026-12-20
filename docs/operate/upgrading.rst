@@ -394,9 +394,9 @@ and the new version can run against it at the same time.
 Compatibility policy
 ::::::::::::::::::::
 
-A migration stays compatible with the previous minor version: it expands the schema (new nullable columns, new tables,
-new indexes, wider columns), and the previous version keeps working on it. What the new version no longer uses is
-removed one release later (contract).
+From 0.15 on, a migration stays compatible with the previous minor version: it expands the schema (new nullable
+columns, new tables, new indexes, wider columns), and the previous version keeps working on it. What the new version no
+longer uses is removed one release later (contract).
 
 Recreate
 ::::::::
@@ -414,8 +414,9 @@ Kubernetes then terminates every pod of the old version before it creates the ne
 
 With ``storage.migrate`` on (the default), each new replica migrates at start. With several replicas, they migrate at
 the same time and all but one can fail to start (``Could not run migrations``). The schema still ends at the new
-revision and their next start succeeds: Kubernetes restarts them, without a restart policy they stay down. To avoid it,
-set ``storage.migrate: false`` and run the migration job of the next section before starting the new version.
+revision and their next start succeeds: on Kubernetes they restart and succeed; outside it, without a restart policy,
+they stay down. To avoid it, set ``storage.migrate: false`` and run the migration job of the next section before
+starting the new version.
 
 Rolling upgrade
 :::::::::::::::
