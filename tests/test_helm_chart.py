@@ -225,6 +225,69 @@ def test_no_other_job_pushes_a_chart():
     assert pushing == {"publish-helm-chart"}
 
 
+def test_rendered_chart_is_validated_strictly_against_the_kubernetes_schemas():
+    (validate,) = steps_running("helm-chart", "kubeconform")
+    assert "kubeconform -strict" in validate["run"]
+    # A removed apiVersion fails there: the HPA, the Ingress and the bundled PostgreSQL are rendered, at the oldest
+    # supported Kubernetes (Chart.yaml kubeVersion) as at the cluster's.
+    for option in ("autoscaling.enabled=true", "ingress.enabled=true", "postgresql.enabled=true"):
+        assert option in validate["run"], option
+    assert "1.23.0" in validate["run"]
+    assert 'kubeVersion: ">=1.23.' in (CHART / "Chart.yaml").read_text()
+    assert '"$RUNNER_TEMP/rendered"' in validate["run"]
+
+
+def test_chart_is_installed_on_a_cluster_with_pod_security_restricted_before_any_merge():
+    assert "helm-chart-cluster" in JOBS["all-checks-passed"]["needs"]
+    job = JOBS["helm-chart-cluster"]
+    assert job["permissions"] == {"contents": "read"}
+    (cluster,) = steps_running("helm-chart-cluster", "kind create cluster")
+    (install,) = steps_running("helm-chart-cluster", "ct install")
+    assert steps_running("helm-chart-cluster", "ct lint")
+    assert "pod-security.kubernetes.io/enforce=restricted" in cluster["run"]
+    assert "--namespace harp-chart" in install["run"] and "kubectl create namespace harp-chart" in cluster["run"]
+    assert "@sha256:" in job["env"]["KIND_NODE_IMAGE"]
+    assert job["steps"].index(cluster) < job["steps"].index(install)
+
+
+def test_chart_ci_values_cover_the_defaults_the_autoscaler_the_ingress_and_the_bundled_postgresql():
+    values = {path.name: yaml.safe_load(path.read_text()) for path in (CHART / "ci").glob("*-values.yaml")}
+    assert values["default-values.yaml"].get("postgresql", {}).get("enabled") is not True
+    assert values["postgresql-values.yaml"]["postgresql"]["enabled"] is True
+    assert values["autoscaling-ingress-values.yaml"]["autoscaling"]["enabled"] is True
+    assert values["autoscaling-ingress-values.yaml"]["ingress"]["enabled"] is True
+
+
+def test_cluster_job_skips_its_steps_on_a_pull_request_that_leaves_the_chart_alone():
+    steps = JOBS["helm-chart-cluster"]["steps"]
+    (concerned,) = [step for step in steps if step.get("id") == "concerned"]
+    assert '"$GITHUB_EVENT_NAME" != pull_request' in concerned["run"]
+    assert "misc/helm/" in concerned["run"]
+    later = steps[steps.index(concerned) + 1 :]
+    assert later
+    for step in later:
+        assert step["if"] == "steps.concerned.outputs.run == 'true'", step["name"]
+
+
+def test_chart_ci_tools_are_installed_pinned_by_checksum_like_helm():
+    script = (ROOT / "bin" / "install_chart_ci_tools").read_text()
+    assert script.count("sha256sum --check --strict") == 1
+    for tool in ("KUBECONFORM", "KIND", "CT"):
+        assert re.search(rf'^{tool}_VERSION="[^"]+"$', script, re.MULTILINE), tool
+        assert re.search(rf'^{tool}_SHA256="[0-9a-f]{{64}}"', script, re.MULTILINE), tool
+    requirements = (ROOT / "misc" / "helm" / "ct-requirements.txt").read_text()
+    assert requirements.count("--hash=sha256:") >= requirements.count("==")
+    (install,) = steps_running("helm-chart-cluster", "ct-requirements.txt")
+    assert "--require-hashes" in install["run"]
+
+
+def test_every_third_party_action_of_the_chart_jobs_is_pinned_by_commit():
+    for job in ("helm-chart", "helm-chart-cluster"):
+        for step in JOBS[job]["steps"]:
+            if "uses" in step:
+                assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+
+
 def test_chart_has_no_subchart():
     chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
     assert "dependencies" not in chart

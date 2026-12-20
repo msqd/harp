@@ -604,8 +604,8 @@ jobs:
           harp-proxy rules run -f rules.yml api=http://127.0.0.1:9 GET /
 
   # The Helm chart: linted, rendered with its default values and scanned (the bundled PostgreSQL enabled too, its image
-  # scanned as well), then packaged as the release does, without pushing. The pod it renders is started in the Docker
-  # image jobs.
+  # scanned as well), validated against the Kubernetes schemas, then packaged as the release does, without pushing. The
+  # pod it renders is started in the Docker image jobs; the chart is installed on a cluster in `helm-chart-cluster`.
   helm-chart:
     name: Helm Chart
     runs-on: ubuntu-24.04
@@ -627,6 +627,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rendered"
           helm template harp misc/helm/charts/harp-proxy > "$RUNNER_TEMP/rendered/default.yaml"
           helm template harp misc/helm/charts/harp-proxy --set postgresql.enabled=true > "$RUNNER_TEMP/rendered/postgresql.yaml"
+
+      # A manifest of an apiVersion a supported Kubernetes no longer serves (or with a field it does not know) fails the
+      # job, at the oldest version the chart supports (Chart.yaml kubeVersion) and at the one the cluster job runs.
+      - name: Install the chart CI tools
+        run: |
+          bin/install_chart_ci_tools "$RUNNER_TEMP/chart-tools"
+          echo "$RUNNER_TEMP/chart-tools" >> "$GITHUB_PATH"
+
+      - name: Validate the rendered chart against the Kubernetes schemas
+        run: |
+          mkdir -p "$RUNNER_TEMP/optional"
+          helm template harp misc/helm/charts/harp-proxy --set autoscaling.enabled=true --set ingress.enabled=true --set postgresql.enabled=true > "$RUNNER_TEMP/optional/all.yaml"
+          for version in 1.23.0 1.37.0; do
+            kubeconform -strict -summary -kubernetes-version "$version" "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/optional"
+          done
 
       # A high or critical misconfiguration of the rendered manifests fails the job.
       - name: Scan the rendered chart
@@ -673,6 +688,66 @@ jobs:
           RELEASE_VERSION: ${{ github.ref_name }}
         run: bin/package_helm_chart "$RELEASE_VERSION" "$RUNNER_TEMP/release-chart"
 
+  # The chart installed on a cluster (kind) in a namespace enforcing the `restricted` Pod Security Standard, once per
+  # `ci/*-values.yaml`, then `helm test`. The image is the published `unstable` one. Runs on a pull request only when it
+  # changes the chart or what installs it, always on main, version lines, tags, nightly and manual runs. The job always
+  # succeeds when nothing is to test, so the gate below can need it.
+  helm-chart-cluster:
+    name: Helm Chart (kind)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Is the chart concerned
+        id: concerned
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(misc/helm/|bin/(install_helm|install_chart_ci_tools|smoke_helm_chart\.py)$|\.github/workflows/cicd\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "The chart is not concerned by this pull request."
+          fi
+
+      - name: Install helm and the chart CI tools
+        if: steps.concerned.outputs.run == 'true'
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          bin/install_chart_ci_tools "$RUNNER_TEMP/chart-tools"
+          python3 -m venv "$RUNNER_TEMP/ct-venv"
+          "$RUNNER_TEMP/ct-venv/bin/pip" install --quiet --require-hashes -r misc/helm/ct-requirements.txt
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/chart-tools" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/ct-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Lint the chart
+        if: steps.concerned.outputs.run == 'true'
+        run: ct lint --config misc/helm/ct.yaml --lint-conf "$RUNNER_TEMP/chart-tools/etc/lintconf.yaml" --chart-yaml-schema "$RUNNER_TEMP/chart-tools/etc/chart_schema.yaml" --all
+
+      - name: Create a cluster
+        if: steps.concerned.outputs.run == 'true'
+        run: |
+          kind create cluster --name harp-chart --image "$KIND_NODE_IMAGE" --wait 120s
+          kubectl create namespace harp-chart
+          kubectl label namespace harp-chart pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest
+
+      - name: Install the chart with each ci values file and test it
+        if: steps.concerned.outputs.run == 'true'
+        run: ct install --config misc/helm/ct.yaml --all --namespace harp-chart --helm-extra-set-args "--set=image.tag=unstable"
+
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
     name: All Checks Passed
@@ -689,6 +764,7 @@ jobs:
       - test-frontend-browser
       - test-frontend-visual
       - helm-chart
+      - helm-chart-cluster
     # always() so a failed need fails the gate instead of skipping it (a skipped required check passes)
     if: always()
     runs-on: ubuntu-24.04
