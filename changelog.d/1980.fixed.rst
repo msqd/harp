@@ -1,0 +1,1 @@
+The Helm chart no longer injects Kubernetes service-link variables into the HARP pod, which logged "Configuration found for an application which is not loaded" warnings at every start.
