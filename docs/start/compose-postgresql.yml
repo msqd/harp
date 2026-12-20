@@ -1,0 +1,33 @@
+services:
+  harp:
+    image: makersquad/harp-proxy:${HARP_VERSION:-latest}
+    command: server
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HARP_STORAGE__URL: postgresql+asyncpg://harp:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/harp
+    volumes:
+      - "./harp.yaml:/etc/harp.yaml"
+      - "harp-data:/data"
+    ports:
+      - 4000-4100:4000-4100
+
+  postgres:
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    environment:
+      POSTGRES_USER: harp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: harp
+    volumes:
+      - "postgres-data:/var/lib/postgresql"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harp -d harp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  harp-data:
+  postgres-data:
