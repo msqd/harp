@@ -43,6 +43,13 @@ Helm chart
   ``postgresql.fullnameOverride`` or ``nameOverride`` that makes the Bitnami name equal the new one. Then set another
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
 
+- **The HARP pod has default resources**: requests of ``250m`` CPU and ``192Mi`` memory, and a memory limit of
+  ``384Mi``, instead of none (a ``BestEffort`` pod, evicted first under pressure). There is no CPU limit on purpose, as
+  it throttles a proxy under bursts. Override ``resources`` as you need: values merge with the defaults, so set
+  ``resources.requests.cpu`` and the like one by one, or ``resources: null`` to remove them all. Check that your nodes
+  can schedule the requests, and raise the memory limit if your payloads are large (a pod over its limit is
+  OOM-killed). The bundled PostgreSQL's ``postgresql.resources`` is unchanged.
+
 .. _upgrading-0-14:
 
 Upgrading to 0.14

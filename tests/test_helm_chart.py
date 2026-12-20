@@ -627,3 +627,28 @@ def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
     (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
     assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
     assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
+
+
+def harp_resources(*args):
+    (container,) = harp_pod(helm_template(*args))["containers"]
+    return container.get("resources")
+
+
+@requires_helm
+def test_harp_pod_requests_cpu_and_memory_and_limits_memory_only():
+    resources = harp_resources()
+    assert resources["requests"]["cpu"]
+    assert resources["requests"]["memory"]
+    assert resources["limits"]["memory"]
+    assert "cpu" not in resources["limits"]
+
+
+@requires_helm
+def test_harp_resources_can_be_overridden():
+    resources = harp_resources("--set", "resources.requests.cpu=2")
+    assert resources["requests"]["cpu"] == 2
+
+
+@requires_helm
+def test_harp_resources_can_be_removed_with_null():
+    assert not harp_resources("--set-json", "resources=null")
