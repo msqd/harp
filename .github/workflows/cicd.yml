@@ -725,6 +725,15 @@ jobs:
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
           echo "push=$PUSH" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -749,8 +758,14 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
@@ -882,6 +897,15 @@ jobs:
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -905,6 +929,12 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
