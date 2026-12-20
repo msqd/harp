@@ -183,3 +183,12 @@ def test_chart_is_pushed_on_release_tags_only_after_the_image():
 def test_no_other_job_pushes_a_chart():
     pushing = {name for name, job in JOBS.items() if "helm push" in str(job.get("steps"))}
     assert pushing == {"publish-helm-chart"}
+
+
+def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
+    (compute,) = steps_running("create-github-release", "bin/docker_tags.py")
+    assert "$(git tag)" in compute["run"]
+    assert '"$GITHUB_REF_NAME"' in compute["run"]
+    (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
+    assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
+    assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
