@@ -10,8 +10,8 @@ from whistle import AsyncEventDispatcher
 
 from harp.http import HttpRequest
 from harp.models import Transaction
+from harp_apps.http_client.tests.logs import debug_log
 from harp_apps.http_client.tests.raw_server import RawServer
-from harp_apps.http_client.tests.test_transports_debug_log import debug_log
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
 from harp_apps.http_client.transports import AsyncFilterableTransport
 from harp_apps.proxy.adapters import HttpClientProxyAdapter

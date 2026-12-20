@@ -1,16 +1,13 @@
 """The debug line logged for every outgoing request never shows a credential header in clear, in any log format."""
 
-import io
 import json
-import logging
-from contextlib import contextmanager
 
 import httpx
 import pytest
-import structlog
 from whistle import AsyncEventDispatcher
 
 from harp._logging import LOGGING_FORMATTERS
+from harp_apps.http_client.tests.logs import debug_log
 from harp_apps.http_client.tests.raw_server import RawServer
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
 from harp_apps.http_client.transports import AsyncFilterableTransport
@@ -19,24 +16,6 @@ COOKIE = "sid=cookie-secret-value"
 BEARER = "Bearer authorization-secret-value"
 PROXY_BEARER = "Bearer proxy-secret-value"
 VISIBLE = "visible-trace-value"
-
-
-@contextmanager
-def debug_log(log_format: str):
-    """What the ``harp_apps.http_client`` loggers write at debug level, rendered by HARP's own ``log_format``."""
-    options = {key: value for key, value in LOGGING_FORMATTERS[log_format].items() if key != "()"}
-    output = io.StringIO()
-    handler = logging.StreamHandler(output)
-    handler.setFormatter(structlog.stdlib.ProcessorFormatter(**options))
-    logger = logging.getLogger("harp_apps.http_client")
-    level = logger.level
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
-    try:
-        yield output
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(level)
 
 
 @pytest.mark.parametrize("log_format", sorted(LOGGING_FORMATTERS))
