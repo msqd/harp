@@ -27,6 +27,12 @@ DEFAULT_MIN_REQUEST_BODY_RATE = 1024
 #: Seconds during which a request body is not held to the minimum rate.
 DEFAULT_REQUEST_BODY_GRACE_PERIOD = 10.0
 
+#: Seconds a client may take to accept a part of a response, on top of the time it takes at the minimum rate.
+DEFAULT_CLIENT_WRITE_TIMEOUT = 30.0
+
+#: Bytes per second at which a client must accept a response.
+DEFAULT_MIN_RESPONSE_BODY_RATE = 1024
+
 #: Force environment override (dev or prod)
 HARP_ENV = environ.pop("HARP_ENV", None)
 if HARP_ENV is not None:

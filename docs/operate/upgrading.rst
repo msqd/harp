@@ -43,6 +43,17 @@ Helm chart
   ``postgresql.fullnameOverride`` or ``nameOverride`` that makes the Bitnami name equal the new one. Then set another
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
 
+Slow clients
+::::::::::::
+
+- **A client too slow to take a response is cut**: each part of a response must be taken within
+  ``proxy.client_write_timeout`` (30 s) plus its time at ``proxy.min_response_body_rate`` (1 KiB/s), else the
+  connection is closed (HTTP/1.1) or the stream reset (HTTP/2) and the transaction is marked ``client-disconnected``. This applies to the
+  dashboard too. Raise both if your clients read large responses slowly. See :ref:`proxy-client-write-timeout`.
+- **A fast start no longer pays for a slow request body**: a client sending faster than
+  ``proxy.min_request_body_rate`` gets ahead of it by ``proxy.client_read_timeout`` seconds at most, then is held to
+  the rate again.
+
 .. _upgrading-0-14:
 
 Upgrading to 0.14

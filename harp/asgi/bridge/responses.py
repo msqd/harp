@@ -5,18 +5,25 @@ from typing import TYPE_CHECKING, Optional
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
 from multidict import CIMultiDictProxy
 
+from harp import get_logger
 from harp.http.errors import UpstreamDisconnected
+from harp.settings import DEFAULT_CLIENT_WRITE_TIMEOUT, DEFAULT_MIN_RESPONSE_BODY_RATE
 from harp.utils.bytes import ensure_bytes, header_bytes
 
 if TYPE_CHECKING:
     from harp.http import HttpResponse
 
+logger = get_logger(__name__)
 
 _END = object()
 
 
 class _ClientGone(Exception):
     """The client disconnected before the end of the response body."""
+
+
+class _SendTimedOut(Exception):
+    """The client did not take a message of the response in time."""
 
 
 class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
@@ -26,14 +33,48 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
     next one is read, and its stream is closed once sent or once the client is gone.
 
     Given ``receive``, the bridge listens for the client's ``http.disconnect`` while it streams: the server may keep
-    accepting what is sent to a client that is gone, so without it the whole body would still be read."""
+    accepting what is sent to a client that is gone, so without it the whole body would still be read.
 
-    def __init__(self, response: "HttpResponse", send: ASGISendCallable, receive: Optional[ASGIReceiveCallable] = None):
+    The client must take each message within ``send_timeout`` seconds, plus the time its body takes at
+    ``min_send_rate`` bytes per second (``0`` adds nothing). A client that does not is cut: the response ends there,
+    without its final message, as when the upstream breaks the body, and its stream is closed."""
+
+    def __init__(
+        self,
+        response: "HttpResponse",
+        send: ASGISendCallable,
+        receive: Optional[ASGIReceiveCallable] = None,
+        *,
+        send_timeout: float = DEFAULT_CLIENT_WRITE_TIMEOUT,
+        min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
+    ):
         self.response = response
-        self.asgi_send = send
+        self._asgi_send = send
         self.asgi_receive = receive
+        self.send_timeout = send_timeout
+        self.min_send_rate = min_send_rate
+
+    async def asgi_send(self, message):
+        """Sends a message, within the time the client is given to take it."""
+        timeout = self.send_timeout
+        if self.min_send_rate:
+            timeout += len(message.get("body", b"")) / self.min_send_rate
+        try:
+            async with asyncio.timeout(timeout):
+                await self._asgi_send(message)
+        except TimeoutError:
+            raise _SendTimedOut() from None
 
     async def send(self):
+        try:
+            await self._send()
+        except _SendTimedOut:
+            logger.warning(
+                "Client too slow to take the response, cut after the send timeout.",
+                transaction=self.response.headers.get("x-request-id"),
+            )
+
+    async def _send(self):
         if hasattr(self.response, "_body"):
             await self._send_start()
             await self.asgi_send({"type": "http.response.body", "body": ensure_bytes(self.response.body)})
@@ -56,7 +97,7 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
             # What the client sees depends on the protocol:
             # - HTTP/1.1: the server closes the connection at once, the chunked body is truncated and the client
             #   notices it.
-            # - HTTP/2: the stream is not reset yet (https://github.com/msqd/harp/issues/1824).
+            # - HTTP/2: the stream is reset (see harp.config.adapters.hypercorn).
             # - HTTP/1.0: the body runs until the connection closes, so the client cannot tell it is short.
             pass
         finally:
