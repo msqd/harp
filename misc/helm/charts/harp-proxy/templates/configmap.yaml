@@ -9,6 +9,11 @@ data:
     proxy:
       {{- if .Values.maxRequestBodySize }}
       max_request_body_size: "{{ .Values.maxRequestBodySize }}"
+      {{- else }}
+      max_request_body_size: null
+      {{- end }}
+      {{- if .Values.requestBodyBudget }}
+      request_body_budget: "{{ .Values.requestBodyBudget }}"
       {{- end }}
       endpoints:
         {{- range .Values.endpoints }}

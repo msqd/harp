@@ -68,11 +68,12 @@ Helm chart
   unchanged.
 
 - **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
-  ``maxRequestBodySize``), and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
-  memory, about twice its size, so a body with no cap could OOM-kill the pod under the memory limit. To accept larger
-  bodies, raise the cap and the memory limit together, keeping the limit above twice the cap plus about ``200Mi``:
-  ``--set maxRequestBodySize=100MiB --set resources.limits.memory=1Gi``. ``--set maxRequestBodySize=null`` removes the
-  cap.
+  ``maxRequestBodySize``) and ``proxy.request_body_budget`` to ``128MiB`` (new value ``requestBodyBudget``), the
+  defaults of HARP itself, and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
+  memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
+  limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
+  ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
+  ``--set maxRequestBodySize=null`` removes the cap.
 
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with

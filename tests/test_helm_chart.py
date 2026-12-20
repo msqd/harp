@@ -693,6 +693,47 @@ def test_default_memory_limit_is_512mi():
 
 
 @requires_helm
+def test_rendered_configuration_gives_request_bodies_the_default_128mib_budget():
+    assert harp_proxy_settings().request_body_budget == 128 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_budget_is_overridable():
+    settings = harp_proxy_settings("--set", "requestBodyBudget=256MiB")
+    assert settings.request_body_budget == 256 * 1024 * 1024
+
+
+@requires_helm
+def test_default_memory_limit_holds_the_request_body_budget_with_200mib_headroom():
+    limit = int(harp_resources()["limits"]["memory"].removesuffix("Mi")) * 1024 * 1024
+    assert harp_proxy_settings().request_body_budget + 200 * 1024 * 1024 <= limit
+
+
+@requires_helm
+def test_raising_the_cap_without_the_budget_makes_harp_refuse_to_start():
+    with pytest.raises(ValueError, match="request_body_budget"):
+        harp_proxy_settings("--set", "maxRequestBodySize=100MiB")
+
+
+@requires_helm
+def test_upgrade_note_example_starts_and_holds_in_its_memory_limit():
+    settings = harp_proxy_settings(
+        "--set",
+        "maxRequestBodySize=100MiB",
+        "--set",
+        "requestBodyBudget=256MiB",
+        "--set",
+        "resources.limits.memory=1Gi",
+    )
+    assert settings.max_request_body_size * 2 <= settings.request_body_budget
+    assert settings.request_body_budget + 200 * 1024 * 1024 <= 1024**3
+    assert (
+        "--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi"
+        in (ROOT / "docs" / "operate" / "upgrading.rst").read_text()
+    )
+
+
+@requires_helm
 def test_harp_pod_gets_no_service_link_variables():
     assert harp_pod(helm_template())["enableServiceLinks"] is False
 

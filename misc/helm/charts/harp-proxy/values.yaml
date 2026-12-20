@@ -134,11 +134,16 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. The proxy
-# holds a whole body in memory, about twice its size, so keep it well under `resources.limits.memory`: a body over the
-# limit gets the pod OOM-killed. Raise both together, or set `maxRequestBodySize: null` for no cap (and no memory limit
-# either, or accept the kill).
+# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. It is
+# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: null`
+# removes the cap. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
+# start: raise `requestBodyBudget` with the cap, and `resources.limits.memory` with the budget.
 maxRequestBodySize: 32MiB
+
+# Bytes of request bodies held in memory at once by all requests together (`proxy.request_body_budget`), HARP's default.
+# A request that does not fit gets a 503. The 512Mi memory limit holds it with 384Mi to spare for the steady state
+# (about 110 MiB) and the rest of the process: keep the limit at least 200Mi above the budget.
+requestBodyBudget: 128MiB
 
 # Sized from a measured run of the image: about 100 MiB at idle, 110 MiB and one saturated core
 # under 30 s of 32 concurrent clients (about 175 requests per second).
