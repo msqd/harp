@@ -8,6 +8,7 @@ them backwards. Pre-releases only get their exact tag.
 
 Usage:
     python bin/docker_tags.py <version> <repository> [git tag ...]   # comma separated image names on stdout
+    python bin/docker_tags.py --latest <version> [git tag ...]       # "true" when the release is the latest one
 """
 
 import re
@@ -22,6 +23,13 @@ def parse(version: str) -> tuple[int, int, int] | None:
     return tuple(map(int, match.groups())) if match else None
 
 
+def is_latest(version: str, git_tags: list[str]) -> bool:
+    current = parse(version)
+    if current is None:
+        return False
+    return current == max(parsed for tag in {*git_tags, version} if (parsed := parse(tag)))
+
+
 def docker_tags(version: str, git_tags: list[str]) -> list[str]:
     current = parse(version)
     if current is None:
@@ -30,7 +38,7 @@ def docker_tags(version: str, git_tags: list[str]) -> list[str]:
     tags = [version, "{}.{}".format(*current[:2])]
     if current == max(parsed for parsed in stable if parsed[0] == current[0]):
         tags.append(str(current[0]))
-    if current == max(stable):
+    if is_latest(version, git_tags):
         tags.append("latest")
     return tags
 
@@ -42,5 +50,9 @@ def images(version: str, git_tags: list[str], repository: str) -> list[str]:
 
 
 if __name__ == "__main__":
-    version, repository, *git_tags = sys.argv[1:]
-    print(",".join(images(version, git_tags, repository)))
+    if sys.argv[1] == "--latest":
+        version, *git_tags = sys.argv[2:]
+        print(str(is_latest(version, git_tags)).lower())
+    else:
+        version, repository, *git_tags = sys.argv[1:]
+        print(",".join(images(version, git_tags, repository)))

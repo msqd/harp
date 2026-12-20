@@ -81,10 +81,13 @@ sentry = ["sentry-sdk>=2.18,<3"]
 
 [project.urls]
 Homepage = "https://harp-project.net"
-Documentation = "https://docs.harp-project.net/en/latest/"
+Documentation = "https://docs.harp-project.net/en/stable/"
 Repository = "https://github.com/msqd/harp"
 Issues = "https://github.com/msqd/harp/issues"
-Changelog = "https://docs.harp-project.net/en/latest/changelogs/index.html"
+Changelog = "https://docs.harp-project.net/en/stable/changelogs/index.html"
+"Docker image" = "https://hub.docker.com/r/makersquad/harp-proxy"
+"Helm chart" = "https://artifacthub.io/packages/helm/harp/harp-proxy"
+Security = "https://github.com/msqd/harp/blob/main/SECURITY.md"
 
 [project.scripts]
 harp-proxy = "harp.commandline:entrypoint"

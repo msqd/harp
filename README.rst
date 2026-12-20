@@ -26,10 +26,10 @@ of the APIs you use. It runs in your infrastructure, close to your applications.
 
 ----
 
-**Quick links:** `Documentation <https://docs.harp-project.net/en/latest/>`_
-| `Getting Started <https://docs.harp-project.net/en/latest/start/index.html>`_
-| `Install (Docker) <https://docs.harp-project.net/en/latest/start/docker.html>`_
-| `Install (PIP) <https://docs.harp-project.net/en/latest/start/python.html>`_
+**Quick links:** `Documentation <https://docs.harp-project.net/en/stable/>`_
+| `Getting Started <https://docs.harp-project.net/en/stable/start/index.html>`_
+| `Install (Docker) <https://docs.harp-project.net/en/stable/start/docker.html>`_
+| `Install (PIP) <https://docs.harp-project.net/en/stable/start/python.html>`_
 | `Repository (Git) <https://github.com/msqd/harp>`_
 | `CI/CD <https://github.com/msqd/harp/actions/workflows/cicd.yml>`_
 
@@ -67,12 +67,12 @@ at least the subset your application depends on.
 
 Out of the box, you'll get standard-compliant caching (based on `hishel <https://hishel.com/>`_), a world class http
 client (based on `httpx <https://www.python-httpx.org/>`_), a `circuit breaker
-<https://docs.harp-project.net/en/latest/features/circuit-breaker.html>`_, a `python-based rules engine
-<https://docs.harp-project.net/en/latest/features/rules.html>`_, an audit log and an `observation dashboard
-<https://docs.harp-project.net/en/latest/features/dashboard.html>`_. The `features guide
-<https://docs.harp-project.net/en/latest/features/index.html>`_ will tell you more.
+<https://docs.harp-project.net/en/stable/features/circuit-breaker.html>`_, a `python-based rules engine
+<https://docs.harp-project.net/en/stable/features/rules.html>`_, an audit log and an `observation dashboard
+<https://docs.harp-project.net/en/stable/features/dashboard.html>`_. The `features guide
+<https://docs.harp-project.net/en/stable/features/index.html>`_ will tell you more.
 
-.. figure:: https://docs.harp-project.net/en/latest/_images/overview.png
+.. figure:: https://docs.harp-project.net/en/stable/_images/overview.png
     :alt: HARP Overview
     :align: center
 
@@ -81,13 +81,13 @@ transaction record, with detailed information on each recorded request and respo
 load HARP sheds detail rather than slowing your traffic down, so treat it as an operational view rather than a
 complete one.
 
-.. figure:: https://docs.harp-project.net/en/latest/_images/transactions.png
+.. figure:: https://docs.harp-project.net/en/stable/_images/transactions.png
     :alt: HARP Transactions
     :align: center
 
 No more doubts about what happened. Now, you ***know***.
 
-`Discover all HARP features <https://docs.harp-project.net/en/latest/features/index.html>`_
+`Discover all HARP features <https://docs.harp-project.net/en/stable/features/index.html>`_
 
 
 Getting Started
@@ -107,10 +107,10 @@ For more installation options:
 
 * **Quick & Easy:** Use ``uvx`` (shown above) - runs without installing HARP globally
 * **Traditional Python:** ``pip install harp-proxy`` - for standard Python environments
-* **Containerized:** `Docker <https://docs.harp-project.net/en/latest/start/docker.html>`_ - for production deployments
-* **From Source:** `Development setup <https://docs.harp-project.net/en/latest/start/sources.html>`_ - for contributing
+* **Containerized:** `Docker <https://docs.harp-project.net/en/stable/start/docker.html>`_ - for production deployments
+* **From Source:** `Development setup <https://docs.harp-project.net/en/stable/start/sources.html>`_ - for contributing
 
-Refer to the `Getting Started Guide <https://docs.harp-project.net/en/latest/start/index.html>`_ for detailed instructions.
+Refer to the `Getting Started Guide <https://docs.harp-project.net/en/stable/start/index.html>`_ for detailed instructions.
 
 
 How it works?
@@ -137,7 +137,7 @@ Overview
   that the integration or removal cost is virtually zero, or even negative when considering the reduction in code you
   won't need to write.
 
-`Read the full documentation <https://docs.harp-project.net/en/latest/>`_
+`Read the full documentation <https://docs.harp-project.net/en/stable/>`_
 
 
 Hub to external services
@@ -201,16 +201,16 @@ Proxy features
 
 Here is a non-exhaustive list of HARP features:
 
-* `Configuration <https://docs.harp-project.net/en/latest/features/configuration.html>`_
-* `Dashboard <https://docs.harp-project.net/en/latest/features/dashboard.html>`_
-* `Proxy <https://docs.harp-project.net/en/latest/features/proxy.html>`_
-* `Audit Log <https://docs.harp-project.net/en/latest/features/auditlog.html>`_
-* `Caching <https://docs.harp-project.net/en/latest/features/caching.html>`_
-* `Circuit Breaker <https://docs.harp-project.net/en/latest/features/circuit-breaker.html>`_
-* `Rules Engine <https://docs.harp-project.net/en/latest/features/rules.html>`_
+* `Configuration <https://docs.harp-project.net/en/stable/features/configuration.html>`_
+* `Dashboard <https://docs.harp-project.net/en/stable/features/dashboard.html>`_
+* `Proxy <https://docs.harp-project.net/en/stable/features/proxy.html>`_
+* `Audit Log <https://docs.harp-project.net/en/stable/features/auditlog.html>`_
+* `Caching <https://docs.harp-project.net/en/stable/features/caching.html>`_
+* `Circuit Breaker <https://docs.harp-project.net/en/stable/features/circuit-breaker.html>`_
+* `Rules Engine <https://docs.harp-project.net/en/stable/features/rules.html>`_
 
-You can `read more about all HARP features <https://docs.harp-project.net/en/latest/features/index.html>`_ in the
-`Features Guide <https://docs.harp-project.net/en/latest/features/index.html>`_.
+You can `read more about all HARP features <https://docs.harp-project.net/en/stable/features/index.html>`_ in the
+`Features Guide <https://docs.harp-project.net/en/stable/features/index.html>`_.
 
 
 People & Credits
@@ -233,4 +233,4 @@ People & Credits
 
 * Sponsored by `Makersquad <https://www.makersquad.fr/>`_
 
-`There are many ways you can contribute to HARP! <https://docs.harp-project.net/en/latest/contribute/index.html>`_
+`There are many ways you can contribute to HARP! <https://docs.harp-project.net/en/stable/contribute/index.html>`_

@@ -29,6 +29,21 @@ spec:
       serviceAccountName: {{ include "harp-proxy.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.postgresql.enabled }}
+      initContainers:
+        # HARP starts once the bundled PostgreSQL accepts connections.
+        - name: wait-for-postgresql
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: {{ include "harp-proxy.postgresql.image" . | quote }}
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            - >-
+              until pg_isready --host {{ include "harp-proxy.postgresql.fullname" . }} --port 5432
+              --username {{ .Values.postgresql.auth.username | squote }} --timeout 2; do sleep 2; done
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
@@ -38,6 +53,15 @@ spec:
           command:
             {{- toYaml (concat .Values.harp.container.command .Values.harp.container.subcommand .Values.harp.container.arguments) | nindent 12 }}
           env:
+            {{- if .Values.postgresql.enabled }}
+            # The pod spec holds a reference: Kubernetes expands $(POSTGRESQL_PASSWORD) when it starts the container.
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  {{- include "harp-proxy.postgresql.passwordSecretKeyRef" . | nindent 18 }}
+            - name: HARP_STORAGE__URL
+              value: {{ printf "postgresql+asyncpg://%s:$(POSTGRESQL_PASSWORD)@%s:5432/%s" .Values.postgresql.auth.username (include "harp-proxy.postgresql.fullname" .) .Values.postgresql.auth.database | quote }}
+            {{- end }}
             {{- range $k, $v := .Values.harp.container.env }}
             - name: {{ $k | quote }}
               value: {{ $v | quote }}
