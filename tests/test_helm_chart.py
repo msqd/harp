@@ -627,3 +627,8 @@ def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
     (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
     assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
     assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
+
+
+@requires_helm
+def test_harp_pod_gets_no_service_link_variables():
+    assert harp_pod(helm_template())["enableServiceLinks"] is False
