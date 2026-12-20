@@ -752,6 +752,15 @@ jobs:
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
           echo "push=$PUSH" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -776,8 +785,14 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
@@ -909,6 +924,15 @@ jobs:
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -932,6 +956,12 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
@@ -1205,9 +1235,15 @@ jobs:
           EOF
           envsubst '$VERSION' < verify.md >> changes.md
 
+      # Same rule as the Docker `latest` tag, see bin/docker_tags.py
+      - name: Is this the latest release
+        id: latest
+        run: echo "latest=$(python3 bin/docker_tags.py --latest "$GITHUB_REF_NAME" $(git tag))" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          make_latest: ${{ steps.latest.outputs.latest }}
           body_path: changes.md
           files: dist/*
           draft: false
