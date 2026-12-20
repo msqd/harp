@@ -24,6 +24,10 @@
 2. Log in to the dashboard:
 {{- if dig "dashboard" "auth" "" .Values.harp.settings }}
   The login is the one set in harp.settings, under dashboard.auth.
+{{- else if .Values.harp.existingSecret }}
+  Unless the Secret {{ .Values.harp.existingSecret }} sets dashboard.auth, a password is generated for the user admin at
+  each pod start and logged once.
+  kubectl --namespace {{ $namespace }} logs deploy/{{ $fullName }} | grep "Dashboard login"
 {{- else }}
   No dashboard.auth is set: a password is generated for the user admin at each pod start and logged once.
   kubectl --namespace {{ $namespace }} logs deploy/{{ $fullName }} | grep "Dashboard login"

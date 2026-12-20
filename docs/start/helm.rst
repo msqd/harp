@@ -56,12 +56,13 @@ Ingress
 
 You can enable the dashboard ingress by setting ``ingress.enabled`` to ``true`` in your values.
 
-The dashboard requires a login. Without ``dashboard.auth`` in ``harp.settings``, HARP generates a password for the
-``admin`` user at each pod start and prints it once in the pod logs (``kubectl logs <pod> | grep "Dashboard login"``),
-so it changes whenever the pod restarts. To choose your own users, set ``dashboard.auth`` through ``harp.settings``
-(see :doc:`/apps/dashboard/index`). Settings are rendered into the chart's ConfigMap, which is readable by anyone who can read
-ConfigMaps in the namespace: use password hashes (``pbkdf2_sha256``), never plain passwords. ``dashboard.auth.type: none``
-serves the dashboard unauthenticated and logs a warning at every start: do not use it with a public ingress.
+The dashboard requires a login. Without ``dashboard.auth``, HARP generates a password for the ``admin`` user at each pod
+start and prints it once in the pod logs (``kubectl logs <pod> | grep "Dashboard login"``), so it changes whenever the
+pod restarts. To choose your own users, set ``dashboard.auth`` (see :doc:`/apps/dashboard/index`) in a :ref:`settings
+Secret <helm-settings-secret>`, with password hashes (``pbkdf2_sha256``), never plain passwords. ``harp.settings`` works
+too, but is rendered into the chart's ConfigMap, readable by anyone who can read ConfigMaps in the namespace.
+``dashboard.auth.type: none`` serves the dashboard unauthenticated and logs a warning at every start: do not use it with
+a public ingress.
 
 
 Database
@@ -94,18 +95,59 @@ is: keep it to letters, digits and ``-._~``. Use one too when a tool renders the
 (``helm template``, Argo CD): the chart cannot read the Secret it generated there, and would generate a new password at
 each render, which the existing database refuses.
 
-**Your own PostgreSQL, for production.** Leave ``postgresql.enabled`` off and set ``storage.url`` in ``harp.settings``
-(see :doc:`/apps/storage/index`):
+**Your own PostgreSQL, for production.** Leave ``postgresql.enabled`` off and set ``storage.url`` (see
+:doc:`/apps/storage/index`) in a settings Secret, below: in ``harp.settings``, its password would be rendered into the
+chart's ConfigMap, readable by anyone who can read ConfigMaps in the namespace.
+
+.. _helm-settings-secret:
+
+Settings from a Secret
+::::::::::::::::::::::
+
+Settings that hold a secret, such as ``storage.url`` with its password or the ``dashboard.auth`` hashes, go into a
+Secret of yours under a ``harp.yaml`` key, named in ``harp.existingSecret``. With a ``harp.yaml`` file such as:
+
+.. code:: yaml
+
+    storage:
+      url: postgresql+asyncpg://harp:<password>@db.example.com:5432/harp
+
+create the Secret from it, then name it in your values:
+
+.. code:: shell
+
+    kubectl create secret generic harp-settings --from-file=harp.yaml
 
 .. code:: yaml
 
     harp:
-      settings:
-        storage:
-          url: postgresql+asyncpg://harp:<password>@db.example.com:5432/harp
+      existingSecret: harp-settings
 
-``harp.settings`` is rendered into the chart's ConfigMap, so this password is readable by anyone who can read
-ConfigMaps in the namespace.
+The chart mounts that key read-only at ``/etc/harp-secret/harp.yaml`` and starts ``harp-proxy server --file
+/etc/harp-secret/harp.yaml``. HARP reads ``/etc/harp.yaml`` (the ConfigMap, from ``harp.settings`` and the chart
+values), then each ``--file``, then the ``HARP_*`` environment variables, each merged over the previous ones: a key of
+the Secret overrides the same key of ``harp.settings``, and the other keys of both apply. The chart only names the
+Secret, never reads it: its content is in no ConfigMap, no pod spec and no Helm release. The pod does not start until
+the Secret exists.
+
+Pods roll when the ConfigMap changes, not when this Secret does, since the chart does not own it: after changing it,
+restart them with ``kubectl rollout restart deployment/<release>-harp-proxy``.
+
+A single value can also come from a Secret through an environment variable: an entry of ``harp.container.env`` takes a
+``valueFrom`` as Kubernetes defines it, and ``HARP_*`` variables override every file (``__`` separates the levels):
+
+.. code:: yaml
+
+    harp:
+      container:
+        env:
+          HARP_STORAGE__URL:
+            valueFrom:
+              secretKeyRef:
+                name: harp-db
+                key: url
+
+With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself: leave ``storage.url`` out of the Secret.
 
 
 Values
