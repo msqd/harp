@@ -340,6 +340,23 @@ Once the workflow completes successfully:
     # View releases
     open https://github.com/msqd/harp/releases
 
+    # The latest release is the highest stable version, whatever the publication order
+    gh api repos/msqd/harp/releases/latest --jq .tag_name
+
+**Check the Docker image labels:**
+
+The release job already fails if the built image lacks an OCI label (``bin/docker_labels.py``); check what
+was published: ``version`` is the tag and ``revision`` the commit the tag points at.
+
+.. code-block:: bash
+
+    docker pull makersquad/harp-proxy:$VERSION
+    docker image inspect makersquad/harp-proxy:$VERSION \
+      --format '{{ index .Config.Labels "org.opencontainers.image.version" }} {{ index .Config.Labels "org.opencontainers.image.revision" }}'
+    git rev-parse $VERSION^{commit}
+
+The first line must read ``$VERSION`` followed by the commit the last command prints.
+
 **Test Installation:**
 
 .. code-block:: bash

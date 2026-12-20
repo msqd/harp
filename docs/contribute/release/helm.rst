@@ -8,8 +8,7 @@ On a release tag, once the Docker image of the release is pushed, the *publish-h
 
 1. installs ``helm``, pinned by version and checksum (``bin/install_helm``);
 2. packages ``misc/helm/charts/harp-proxy`` with the tag as chart ``version`` and ``appVersion``
-   (``bin/package_helm_chart``), so the chart pulls the image of its release; the ``postgresql`` subchart is the
-   vendored archive of ``charts/``;
+   (``bin/package_helm_chart``), so the chart pulls the image of its release;
 3. pushes it to ``oci://ghcr.io/msqd/charts`` (``ghcr.io/msqd/charts/harp-proxy:<version>``).
 
 Before that, every pull request lints, renders, scans and packages the chart without pushing it, and starts the pod it

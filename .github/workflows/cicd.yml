@@ -390,6 +390,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # tests/test_helm_chart.py renders the chart of an earlier commit.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -601,8 +603,9 @@ jobs:
           harp-proxy rules run --help
           harp-proxy rules run -f rules.yml api=http://127.0.0.1:9 GET /
 
-  # The Helm chart: linted, rendered with its default values and scanned (the postgresql subchart enabled too), then
-  # packaged as the release does, without pushing. The pod it renders is started in the Docker image jobs.
+  # The Helm chart: linted, rendered with its default values and scanned (the bundled PostgreSQL enabled too, its image
+  # scanned as well), then packaged as the release does, without pushing. The pod it renders is started in the Docker
+  # image jobs.
   helm-chart:
     name: Helm Chart
     runs-on: ubuntu-24.04
@@ -619,7 +622,7 @@ jobs:
           bin/install_helm "$RUNNER_TEMP/helm"
           echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
-      - name: Render the chart with its default values, with and without the postgresql subchart
+      - name: Render the chart with its default values, with and without the bundled PostgreSQL
         run: |
           mkdir -p "$RUNNER_TEMP/rendered"
           helm template harp misc/helm/charts/harp-proxy > "$RUNNER_TEMP/rendered/default.yaml"
@@ -633,6 +636,24 @@ jobs:
           scan-ref: ${{ runner.temp }}/rendered
           severity: HIGH,CRITICAL
           exit-code: '1'
+
+      - name: Read the PostgreSQL image the chart deploys
+        id: postgresql-image
+        run: |
+          IMAGE=$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].image' "$RUNNER_TEMP/rendered/postgresql.yaml")
+          test -n "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      # Same gate as the HARP image. Skipped files are never run: gosu (the chart starts PostgreSQL as its own user, so
+      # the entrypoint never switches user) and the snakeoil TLS key (the chart serves no TLS).
+      - name: Scan the PostgreSQL image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.postgresql-image.outputs.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-files: /usr/local/bin/gosu,/etc/ssl/private/ssl-cert-snakeoil.key
 
       # Dry run of the release: same script, a version no release uses, never pushed.
       - name: Package the chart as a release does (dry run)
@@ -731,6 +752,15 @@ jobs:
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
           echo "push=$PUSH" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -755,8 +785,14 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
@@ -888,6 +924,15 @@ jobs:
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -911,6 +956,12 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
       - name: Smoke test Docker image
         env:
@@ -1184,9 +1235,15 @@ jobs:
           EOF
           envsubst '$VERSION' < verify.md >> changes.md
 
+      # Same rule as the Docker `latest` tag, see bin/docker_tags.py
+      - name: Is this the latest release
+        id: latest
+        run: echo "latest=$(python3 bin/docker_tags.py --latest "$GITHUB_REF_NAME" $(git tag))" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          make_latest: ${{ steps.latest.outputs.latest }}
           body_path: changes.md
           files: dist/*
           draft: false
