@@ -11,12 +11,9 @@ from harp_apps.http_client.events import (
     EVENT_FILTER_HTTP_CLIENT_RESPONSE,
     HttpClientFilterEvent,
 )
+from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
 
 logger = get_logger(__name__)
-
-#: Request extension holding an async callable told about the request at the moment it leaves. The cache carries it
-#: in the request metadata, under the same key.
-ON_FORWARD_EXTENSION = "harp_on_forward"
 
 
 class _LoggableHeaders:
@@ -32,7 +29,7 @@ class _LoggableHeaders:
 
     def __structlog__(self) -> dict[str, str]:
         redacted = HeaderNames(DEFAULT_REDACTED_HEADERS)
-        if (redaction := self._request.extensions.get("harp", {}).get("redaction")) is not None:
+        if (redaction := self._request.extensions.get(HARP_EXTENSION, {}).get("redaction")) is not None:
             redacted.update(redaction.headers)
         return {name: REDACTED if name in redacted else value for name, value in self._request.headers.items()}
 
