@@ -1190,3 +1190,200 @@ def test_service_account_token_mount_is_overridable():
     harp, test = [spec for spec in pod_specs(manifests)]
     assert harp["automountServiceAccountToken"] is True
     assert test["automountServiceAccountToken"] is True
+
+
+NETWORK_POLICY = ["--set", "networkPolicy.enabled=true"]
+DNS_PORTS = [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]
+EGRESS_RESTRICTED = ["--set", "networkPolicy.egress.restrict=true"]
+
+
+def network_policies(*args):
+    """The rendered NetworkPolicies, by their `component` label (`harp` or `database`)."""
+    policies = of_kind(helm_template(*args), "NetworkPolicy")
+    return {policy["metadata"]["labels"].get("app.kubernetes.io/component", "harp"): policy for policy in policies}
+
+
+@requires_helm
+def test_no_network_policy_by_default():
+    assert of_kind(helm_template(*POSTGRESQL), "NetworkPolicy") == []
+
+
+@requires_helm
+def test_network_policy_selects_the_harp_pod_and_isolates_its_ingress():
+    policy = network_policies(*NETWORK_POLICY)["harp"]["spec"]
+    assert policy["podSelector"] == {
+        "matchLabels": {"app.kubernetes.io/name": "harp-proxy", "app.kubernetes.io/instance": "my-harp"}
+    }
+    assert policy["policyTypes"] == ["Ingress"]
+
+
+@requires_helm
+def test_network_policy_ingress_is_limited_to_the_dashboard_and_proxy_ports():
+    (rule,) = network_policies(*NETWORK_POLICY)["harp"]["spec"]["ingress"]
+    assert rule["ports"] == [{"protocol": "TCP", "port": "http"}, {"protocol": "TCP", "port": "httpbin"}]
+    assert "from" not in rule  # no peers configured: any source
+
+
+@requires_helm
+def test_network_policy_ingress_ports_follow_the_endpoints():
+    endpoints = '[{"name":"a","port":"9000"},{"name":"b","port":"9001"}]'
+    (rule,) = network_policies(*NETWORK_POLICY, "--set-json", f"endpoints={endpoints}")["harp"]["spec"]["ingress"]
+    assert [port["port"] for port in rule["ports"]] == ["http", "a", "b"]
+
+
+@requires_helm
+def test_network_policy_ingress_peers_are_configurable():
+    peers = [{"namespaceSelector": {"matchLabels": {"team": "apps"}}}, {"ipBlock": {"cidr": "10.0.0.0/8"}}]
+    values = [*NETWORK_POLICY, "--set-json", f"networkPolicy.ingress.from={json.dumps(peers)}"]
+    (rule,) = network_policies(*values)["harp"]["spec"]["ingress"]
+    assert rule["from"][: len(peers)] == peers  # then the helm test pod
+
+
+@requires_helm
+def test_network_policy_leaves_egress_open_by_default():
+    spec = network_policies(*NETWORK_POLICY, *POSTGRESQL)["harp"]["spec"]
+    assert "egress" not in spec
+    assert spec["policyTypes"] == ["Ingress"]
+
+
+@requires_helm
+def test_restricted_egress_always_allows_dns():
+    spec = network_policies(*NETWORK_POLICY, *EGRESS_RESTRICTED)["harp"]["spec"]
+    assert spec["policyTypes"] == ["Ingress", "Egress"]
+    (dns,) = spec["egress"]
+    assert dns == {"to": [{"namespaceSelector": {}}], "ports": DNS_PORTS}
+
+
+@requires_helm
+def test_restricted_egress_allows_the_configured_peers():
+    peers = [{"ipBlock": {"cidr": "203.0.113.0/24"}}]
+    values = [*NETWORK_POLICY, *EGRESS_RESTRICTED, "--set-json", f"networkPolicy.egress.to={json.dumps(peers)}"]
+    dns, upstreams = network_policies(*values)["harp"]["spec"]["egress"]
+    assert dns["ports"] == DNS_PORTS
+    assert upstreams == {"to": peers}
+
+
+@requires_helm
+def test_restricted_egress_keeps_the_bundled_postgresql_reachable():
+    policies = network_policies(*NETWORK_POLICY, *POSTGRESQL, *EGRESS_RESTRICTED)
+    _, database = policies["harp"]["spec"]["egress"]
+    assert database == {
+        "to": [{"podSelector": policies["database"]["spec"]["podSelector"]}],
+        "ports": [{"protocol": "TCP", "port": 5432}],
+    }
+
+
+@requires_helm
+def test_bundled_postgresql_accepts_only_harp_on_5432():
+    policies = network_policies(*NETWORK_POLICY, *POSTGRESQL)
+    database = policies["database"]["spec"]
+    assert database["policyTypes"] == ["Ingress"]
+    assert database["podSelector"]["matchLabels"]["app.kubernetes.io/component"] == "database"
+    (rule,) = database["ingress"]
+    assert rule["from"] == [{"podSelector": policies["harp"]["spec"]["podSelector"]}]
+    assert rule["ports"] == [{"protocol": "TCP", "port": 5432}]
+
+
+@requires_helm
+def test_no_database_policy_without_the_bundled_postgresql():
+    assert list(network_policies(*NETWORK_POLICY)) == ["harp"]
+
+
+def without_network_policy_values(tmp_path):
+    """A copy of the chart whose values.yaml lacks the `networkPolicy` block, as in a `--reuse-values` upgrade."""
+    chart = tmp_path / "chart"
+    shutil.copytree(CHART, chart)
+    kept, skipping = [], False
+    for line in (chart / "values.yaml").read_text().splitlines():
+        if line.startswith("networkPolicy:"):
+            skipping = True
+        elif line and not line.startswith((" ", "#")):
+            skipping = False
+        if not skipping:
+            kept.append(line)
+    (chart / "values.yaml").write_text("\n".join(kept) + "\n")
+    return chart
+
+
+def helm_template_chart(chart, *args):
+    result = subprocess.run(["helm", "template", "my-harp", str(chart), *args], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return [manifest for manifest in yaml.safe_load_all(result.stdout) if manifest]
+
+
+@requires_helm
+def test_network_policy_missing_from_the_values_renders_no_policy(tmp_path):
+    chart = without_network_policy_values(tmp_path)
+    assert of_kind(helm_template_chart(chart), "NetworkPolicy") == []
+
+
+@requires_helm
+@pytest.mark.parametrize("restrict", [False, True])
+def test_network_policy_missing_from_the_values_renders_when_enabled(tmp_path, restrict):
+    chart = without_network_policy_values(tmp_path)
+    args = [*NETWORK_POLICY, *(EGRESS_RESTRICTED if restrict else [])]
+    (policy,) = of_kind(helm_template_chart(chart, *args), "NetworkPolicy")
+    assert policy["spec"]["policyTypes"] == (["Ingress", "Egress"] if restrict else ["Ingress"])
+    if restrict:
+        assert policy["spec"]["egress"][0] == {"to": [{"namespaceSelector": {}}], "ports": DNS_PORTS}
+
+
+def helm_test_pod(*args):
+    (pod,) = [m for m in helm_template(*args, "--show-only", "templates/tests/test-connection.yaml")]
+    return pod
+
+
+def selects(selector, labels):
+    return all(labels.get(key) == value for key, value in selector["matchLabels"].items())
+
+
+@requires_helm
+def test_helm_test_pod_is_not_selected_by_the_harp_policy():
+    policy = network_policies(*NETWORK_POLICY, *EGRESS_RESTRICTED)["harp"]["spec"]
+    labels = helm_test_pod(*NETWORK_POLICY, *EGRESS_RESTRICTED)["metadata"]["labels"]
+    assert not selects(policy["podSelector"], labels)
+    assert labels["app.kubernetes.io/component"] == "test"
+
+
+@requires_helm
+def test_helm_test_pod_is_let_in_by_the_ingress_peers():
+    peers = [{"ipBlock": {"cidr": "10.0.0.0/8"}}]
+    values = [*NETWORK_POLICY, "--set-json", f"networkPolicy.ingress.from={json.dumps(peers)}"]
+    (rule,) = network_policies(*values)["harp"]["spec"]["ingress"]
+    labels = helm_test_pod(*values)["metadata"]["labels"]
+    assert rule["from"][: len(peers)] == peers
+    (test_peer,) = [peer for peer in rule["from"] if "podSelector" in peer]
+    assert selects(test_peer["podSelector"], labels)
+    assert test_peer["podSelector"]["matchLabels"].get("app.kubernetes.io/component") == "test"
+
+
+@requires_helm
+def test_helm_test_peer_is_not_added_when_any_source_is_allowed():
+    (rule,) = network_policies(*NETWORK_POLICY)["harp"]["spec"]["ingress"]
+    assert "from" not in rule
+
+
+@requires_helm
+def test_restricted_egress_dns_peers_default_to_the_in_cluster_rule():
+    assert yaml.safe_load(helm_show("values"))["networkPolicy"]["egress"]["dns"]["to"] == [{"namespaceSelector": {}}]
+
+
+@requires_helm
+def test_restricted_egress_dns_peers_are_configurable():
+    peers = [{"ipBlock": {"cidr": "169.254.20.10/32"}}, {"ipBlock": {"cidr": "8.8.8.8/32"}}]
+    values = [*NETWORK_POLICY, *EGRESS_RESTRICTED, "--set-json", f"networkPolicy.egress.dns.to={json.dumps(peers)}"]
+    dns = network_policies(*values)["harp"]["spec"]["egress"][0]
+    assert dns == {"to": peers, "ports": DNS_PORTS}
+
+
+@requires_helm
+def test_restricted_egress_dns_peers_missing_from_the_values_keep_the_in_cluster_rule(tmp_path):
+    chart = without_network_policy_values(tmp_path)
+    (policy,) = of_kind(helm_template_chart(chart, *NETWORK_POLICY, *EGRESS_RESTRICTED), "NetworkPolicy")
+    assert policy["spec"]["egress"][0]["to"] == [{"namespaceSelector": {}}]
+
+
+def test_docs_say_what_the_dns_egress_rule_renders():
+    docs = (ROOT / "docs/start/helm.rst").read_text()
+    assert "networkPolicy.egress.dns.to" in docs
+    assert "always allowed" not in docs

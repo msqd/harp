@@ -65,6 +65,34 @@ too, but is rendered into the chart's ConfigMap, readable by anyone who can read
 a public ingress.
 
 
+Network policy
+::::::::::::::
+
+By default every pod of the cluster reaches HARP's ports. Set ``networkPolicy.enabled`` to ``true`` and the chart renders
+a ``NetworkPolicy`` selecting the HARP pod: only the dashboard port and the ports of your ``endpoints`` accept traffic,
+from the peers listed in ``networkPolicy.ingress.from`` (``podSelector``, ``namespaceSelector`` or ``ipBlock`` entries;
+empty means any source). Your ingress controller and client applications must match one of them. When the list is not
+empty, the chart appends a peer for the ``helm test`` pod, which carries its own labels (``app.kubernetes.io/name:
+<chart>-test``, ``app.kubernetes.io/instance: <release>``, ``app.kubernetes.io/component: test``) so the policy neither
+restricts its egress nor blocks it from the dashboard: ``helm test`` passes with the policy on. The peer is a permanent
+label match, in HARP's namespace only, rendered whether or not ``helm test`` runs: any pod of that namespace carrying
+those labels reaches HARP's ports.
+
+Egress is open by default, as upstreams are arbitrary. Set ``networkPolicy.egress.restrict`` to ``true`` to restrict it
+to DNS, the bundled PostgreSQL if enabled, and the peers in ``networkPolicy.egress.to``: list your upstreams and your
+own database there. The DNS rule allows UDP and TCP port 53 to the peers in ``networkPolicy.egress.dns.to``, by default
+``namespaceSelector: {}``, that is any pod of the cluster. It does not cover a resolver outside the pod network:
+NodeLocal DNSCache, a ``hostNetwork`` resolver or an external one. Set ``networkPolicy.egress.dns.to`` to its pods or to
+an ``ipBlock``; an empty list allows port 53 to any destination. On the command line, ``--set
+'networkPolicy.egress.dns.to=[]'`` sets the string ``'[]'``, which renders an invalid policy: use a values file or
+``--set-json 'networkPolicy.egress.dns.to=[]'``.
+
+With ``postgresql.enabled``, a second policy lets only the HARP pod reach the bundled PostgreSQL, on port 5432.
+
+A policy only takes effect on a cluster whose network plugin enforces ``NetworkPolicy``; the chart is tested by its
+render only.
+
+
 Database
 ::::::::
 
