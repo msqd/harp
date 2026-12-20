@@ -378,3 +378,17 @@ async def test_failure_log_names_the_error_type_and_message(pypi_mock, caplog):
 
     messages = [r.getMessage() for r in caplog.records if r.name == LOGGER]
     assert any("JSONDecodeError" in m and "Expecting value" in m for m in messages)
+
+
+async def test_failure_log_escapes_control_characters_and_stays_short(pypi_mock, caplog):
+    pypi_mock.mock(side_effect=httpx.ConnectError("boom\x1b[31m\nforged line " + "x" * 5000))
+
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        await make().check()
+
+    (record,) = [r for r in caplog.records if r.name == LOGGER and r.levelno == logging.DEBUG]
+    # structlog hands the event over in a dict whose repr would hide raw characters: read the event itself.
+    message = record.msg["event"] if isinstance(record.msg, dict) else record.getMessage()
+    assert "ConnectError" in message
+    assert "\x1b" not in message and "\n" not in message
+    assert len(message.encode()) < 1024
