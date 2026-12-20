@@ -38,6 +38,9 @@ DEFAULT_MAX_REQUEST_BODY_SIZE = 32 * 1024 * 1024
 #: Bytes of request bodies held in memory at once by default, all requests together (#2006).
 DEFAULT_REQUEST_BODY_BUDGET = 128 * 1024 * 1024
 
+#: Percentage of the request body budget one client may hold by default (#2007).
+DEFAULT_REQUEST_BODY_BUDGET_CLIENT_SHARE = 25
+
 
 class BaseProxySettings(Configurable):
     pass
@@ -90,6 +93,14 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: is never forwarded upstream.
     request_body_budget: ByteSize = Field(ByteSize(DEFAULT_REQUEST_BODY_BUDGET), gt=0)
 
+    #: Percentage of ``request_body_budget`` the request bodies of one client may hold together, ``25`` by default, up
+    #: to ``100``. A client over it is answered ``503`` with ``Retry-After`` and ``Connection: close`` while other
+    #: clients are still admitted. A client's only body in flight is never held to it, only to the per-request cap and
+    #: the budget. The client is the peer address, or the ``X-Forwarded-For`` address when the peer is in
+    #: ``trusted_proxies``: behind a load balancer that is not trusted, every client is the balancer and shares one
+    #: share. All HTTP/2 streams of a connection count for the same client.
+    request_body_budget_client_share: float = Field(DEFAULT_REQUEST_BODY_BUDGET_CLIENT_SHARE, gt=0, le=100)
+
     #: Seconds a client may stay silent in the middle of a request body before it is answered ``408``, disconnected,
     #: and its request is never forwarded upstream. Each silence is timed on its own: a client sending a byte at shorter
     #: intervals is not cut (see ``min_request_body_rate``). Does not apply to a response being sent.
@@ -117,6 +128,7 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
     #: ``X-Forwarded-For``, ``Forwarded`` and ``X-Real-IP`` headers of a peer outside these ranges are stripped, a
     #: trusted peer's are kept. The peer address is appended to ``X-Forwarded-For`` and ``Forwarded`` in both cases.
+    #: Behind a trusted peer, the client holding a ``request_body_budget_client_share`` is the forwarded address.
     trusted_proxies: list[IPvAnyNetwork] = []
 
     #: Bounds on the tags clients set with ``x-harp-*`` request headers.
@@ -143,4 +155,5 @@ class Proxy(Stateful[ProxySettings]):
     @cached_property
     def request_body_budget(self) -> RequestBodyBudget:
         """The budget every endpoint's request bodies draw on."""
-        return RequestBodyBudget(self.settings.request_body_budget)
+        limit = self.settings.request_body_budget
+        return RequestBodyBudget(limit, client_share=int(limit * self.settings.request_body_budget_client_share / 100))

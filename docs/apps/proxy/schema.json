@@ -277,6 +277,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "request_body_budget_client_share": {
+          "default": 25,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number"
+        },
         "client_read_timeout": {
           "default": 30.0,
           "exclusiveMinimum": 0,

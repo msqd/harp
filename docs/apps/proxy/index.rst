@@ -138,7 +138,8 @@ is appended after it, so the upstream sees the whole chain.
         - fd00::/8
 
 ``trusted_proxies`` is a list of CIDR ranges (a single address works too) and is empty by default. Only list proxies you
-operate: anything in these ranges can set the client address your upstream sees.
+operate: anything in these ranges can set the client address your upstream sees, and the client each request body is
+counted for (see :ref:`proxy-request-body-budget`).
 
 An IPv4-mapped peer (``::ffff:127.0.0.1``, as a dual-stack listener sees IPv4 clients) is read as plain IPv4:
 ``127.0.0.0/8`` trusts it, and the upstream sees ``127.0.0.1``. The reverse no longer holds: a range written in mapped
@@ -261,6 +262,30 @@ the uploads you expect at once, and keep it, plus the rest of HARP's memory, und
 
 Twice the largest cap, global or per endpoint, must fit in the budget, or HARP refuses to start: a body at the cap
 would otherwise never be accepted. Raise both together, as in the example above.
+
+**One client holds a share of the budget.** The request bodies of one client may hold together at most
+``request_body_budget_client_share`` percent of the budget (``25`` by default, up to ``100``), so one client sending
+many bodies at once, or many HTTP/2 streams on one connection, cannot leave nothing for the others. A request that would
+take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
+as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
+its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one.
+
+The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
+``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2
+connection count for the same client.
+
+.. warning::
+
+    Behind a load balancer or gateway that is not listed in ``trusted_proxies``, every request comes from the balancer's
+    address: all clients count as one, and their share is that single client's. List the balancer's ranges in
+    ``trusted_proxies`` for each client to get its own share, or set the share to ``100`` to rely on the budget alone.
+
+.. code-block:: yaml
+
+    proxy:
+      request_body_budget_client_share: 10
+      trusted_proxies:
+        - 10.0.0.0/8
 
 The transaction ends once the body has been sent, so its duration, and the :doc:`TPDEX </user/performances>`
 computed from it, cover the whole exchange including the transfer to the client. When the client goes away before the
