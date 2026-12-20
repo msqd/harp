@@ -1,6 +1,7 @@
 """The OCI labels of the Docker image: ``bin/docker_labels.py``."""
 
 import importlib.util
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -51,8 +52,23 @@ def test_source_points_at_the_repository():
     assert labels()[PREFIX + "source"] == "https://github.com/msqd/harp"
 
 
-def test_licence_label_matches_pyproject():
-    assert f'license = "{labels()[PREFIX + "licenses"]}"' in (ROOT / "pyproject.toml").read_text()
+def test_labels_equal_the_pyproject_values():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    result = labels()
+    assert result[PREFIX + "description"] == project["description"]
+    assert result[PREFIX + "url"] == project["urls"]["Homepage"]
+    assert result[PREFIX + "documentation"] == project["urls"]["Documentation"]
+    assert result[PREFIX + "licenses"] == project["license"]
+
+
+def test_title_is_harp():
+    assert labels()[PREFIX + "title"] == "HARP"
+
+
+def test_unknown_command_prints_usage(capsys):
+    with pytest.raises(SystemExit) as exit:
+        docker_labels.main(["frobnicate"])
+    assert "Usage" in str(exit.value)
 
 
 def test_missing_is_empty_when_image_carries_the_labels():

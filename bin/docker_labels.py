@@ -12,22 +12,25 @@ Usage:
 import json
 import subprocess
 import sys
+import tomllib
 from datetime import datetime, timezone
+from pathlib import Path
 
 PREFIX = "org.opencontainers.image."
-LICENSE = "LGPL-3.0-or-later"
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
 
 def labels(version: str, revision: str, created: str, repository: str) -> dict[str, str]:
-    datetime.fromisoformat(created)
+    datetime.fromisoformat(created)  # ValueError on a bad timestamp: ``check`` relies on it
+    project = tomllib.loads(PYPROJECT.read_text())["project"]
     source = f"https://github.com/{repository}"
     values = {
-        "title": "HARP Proxy",
-        "description": "API runtime proxy: reliability, performance, security and observability for your APIs",
+        "title": "HARP",
+        "description": project["description"],
         "source": source,
-        "url": "https://harp-project.net",
-        "documentation": "https://docs.harp-project.net/en/latest/",
-        "licenses": LICENSE,
+        "url": project["urls"]["Homepage"],
+        "documentation": project["urls"]["Documentation"],
+        "licenses": project["license"],
         "version": version,
         "revision": revision,
         "created": created,
@@ -63,15 +66,21 @@ def check(actual: dict[str, str] | None, version: str, revision: str, repository
     return missing(actual, expected)
 
 
-if __name__ == "__main__":
-    command, *args = sys.argv[1:]
+def main(argv: list[str]) -> None:
+    command, *args = argv
     if command == "labels":
         created = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         for key, value in labels(*args[:2], created, args[2]).items():
             print(f"{key}={value}")
-    else:
+    elif command == "check":
         image, *rest = args
         wrong = check(inspect_labels(image), *rest)
         if wrong:
             sys.exit(f"failed: {image} lacks or mislabels {', '.join(wrong)}")
         print(f"ok: {image} carries the OCI labels")
+    else:
+        sys.exit(f"unknown command {command!r}\n{__doc__}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:] or [""])
