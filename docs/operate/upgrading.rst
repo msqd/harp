@@ -14,7 +14,7 @@ Proxy
   bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
   is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
   carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
-  if your memory allows. See :ref:`proxy-request-body-budget`.
+  if your memory allows. See :ref:`request body budget <proxy-request-body-budget>`.
 - A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
   already did.
 

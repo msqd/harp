@@ -159,7 +159,7 @@ Budget Markers
 Set by the proxy when a request body crossed ``proxy.request_body_budget`` while it was read: the request bodies held
 in memory by the requests in flight left no room for it. The client got ``503`` with ``Retry-After``, nothing was sent
 upstream, and the transaction is recorded as an error. A request refused on its declared ``Content-Length`` alone is
-not recorded. See :ref:`proxy-request-body-budget`.
+not recorded. See :ref:`request body budget <proxy-request-body-budget>`.
 
 Abandoned Marker
 ----------------

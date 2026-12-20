@@ -150,9 +150,12 @@ async def test_concurrent_requests_share_the_budget_and_the_one_over_it_is_refus
     budget = RequestBodyBudget(100)
     controller = create_controller(budget)
     gate = asyncio.Event()
-    first = asyncio.create_task(controller(post(SpyStream(b"x" * 30, b"y" * 10, gate=gate))))
-    while budget.used < 60:
+    held = SpyStream(b"x" * 30, b"y" * 10, gate=gate)
+    first = asyncio.create_task(controller(post(held)))
+    for _ in range(100):  # until the first chunk is in
         await asyncio.sleep(0)
+    assert held.read == [b"x" * 30]
+    assert budget.used == 60
 
     chunked = await controller(post(SpyStream(b"z" * 30)))
     declared = SpyStream(b"z" * 30)
@@ -326,7 +329,7 @@ async def test_released_on_cancellation():
     respx.post(BASE_URL).mock(side_effect=hang)
     budget = RequestBodyBudget(100)
     task = asyncio.create_task(create_controller(budget)(post(SpyStream(b"x" * 10))))
-    await called.wait()
+    await asyncio.wait_for(called.wait(), timeout=5)
     assert budget.used == 20
 
     task.cancel()
