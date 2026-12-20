@@ -78,7 +78,8 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
 
     #: Bytes per second (or a size with its unit: ``"1KiB"``) a request body must average once
     #: ``request_body_grace_period`` is over. A slower client is answered ``408`` and disconnected, and its request is
-    #: never forwarded upstream. ``0`` disables the check.
+    #: never forwarded upstream. A faster client gets ahead of the rate by ``client_read_timeout`` seconds at most.
+    #: ``0`` disables the check.
     min_request_body_rate: ByteSize = Field(ByteSize(DEFAULT_MIN_REQUEST_BODY_RATE), ge=0)
 
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
