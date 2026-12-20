@@ -177,6 +177,9 @@ networkPolicy:
   enabled: false
   ingress:
     # Who may reach the HARP ports: NetworkPolicy peers (podSelector, namespaceSelector, ipBlock). Empty: any source.
+    # When not empty, the chart appends a permanent peer for the `helm test` pod: its labels (name `<chart>-test`,
+    # instance, component `test`) in HARP's namespace only, rendered whether or not `helm test` runs. Any pod of the
+    # namespace carrying those labels reaches the HARP ports.
     from: []
   egress:
     # Upstreams are arbitrary, so egress is open. `true` restricts it to DNS (port 53, to the peers in `dns.to`), the
@@ -185,6 +188,7 @@ networkPolicy:
     dns:
       # NetworkPolicy peers of the DNS rule (UDP and TCP 53). The default is any pod of the cluster: set the pods of
       # NodeLocal DNSCache, or an `ipBlock` for a hostNetwork or external resolver. Empty: any destination on port 53.
+      # Set an empty list in a values file or with `--set-json`: `--set 'dns.to=[]'` sets the string '[]'.
       to:
         - namespaceSelector: {}
     # NetworkPolicy peers HARP may reach when egress is restricted, on any port.
