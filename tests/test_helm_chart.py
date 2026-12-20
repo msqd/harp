@@ -1010,3 +1010,100 @@ def test_service_account_token_mount_is_overridable():
     harp, test = [spec for spec in pod_specs(manifests)]
     assert harp["automountServiceAccountToken"] is True
     assert test["automountServiceAccountToken"] is True
+
+
+NETWORK_POLICY = ["--set", "networkPolicy.enabled=true"]
+DNS_PORTS = [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]
+EGRESS_RESTRICTED = ["--set", "networkPolicy.egress.restrict=true"]
+
+
+def network_policies(*args):
+    """The rendered NetworkPolicies, by their `component` label (`harp` or `database`)."""
+    policies = of_kind(helm_template(*args), "NetworkPolicy")
+    return {policy["metadata"]["labels"].get("app.kubernetes.io/component", "harp"): policy for policy in policies}
+
+
+@requires_helm
+def test_no_network_policy_by_default():
+    assert of_kind(helm_template(*POSTGRESQL), "NetworkPolicy") == []
+
+
+@requires_helm
+def test_network_policy_selects_the_harp_pod_and_isolates_its_ingress():
+    policy = network_policies(*NETWORK_POLICY)["harp"]["spec"]
+    assert policy["podSelector"] == {
+        "matchLabels": {"app.kubernetes.io/name": "harp-proxy", "app.kubernetes.io/instance": "my-harp"}
+    }
+    assert policy["policyTypes"] == ["Ingress"]
+
+
+@requires_helm
+def test_network_policy_ingress_is_limited_to_the_dashboard_and_proxy_ports():
+    (rule,) = network_policies(*NETWORK_POLICY)["harp"]["spec"]["ingress"]
+    assert rule["ports"] == [{"protocol": "TCP", "port": "http"}, {"protocol": "TCP", "port": "httpbin"}]
+    assert "from" not in rule  # no peers configured: any source
+
+
+@requires_helm
+def test_network_policy_ingress_ports_follow_the_endpoints():
+    endpoints = '[{"name":"a","port":"9000"},{"name":"b","port":"9001"}]'
+    (rule,) = network_policies(*NETWORK_POLICY, "--set-json", f"endpoints={endpoints}")["harp"]["spec"]["ingress"]
+    assert [port["port"] for port in rule["ports"]] == ["http", "a", "b"]
+
+
+@requires_helm
+def test_network_policy_ingress_peers_are_configurable():
+    peers = [{"namespaceSelector": {"matchLabels": {"team": "apps"}}}, {"ipBlock": {"cidr": "10.0.0.0/8"}}]
+    values = [*NETWORK_POLICY, "--set-json", f"networkPolicy.ingress.from={json.dumps(peers)}"]
+    (rule,) = network_policies(*values)["harp"]["spec"]["ingress"]
+    assert rule["from"] == peers
+
+
+@requires_helm
+def test_network_policy_leaves_egress_open_by_default():
+    spec = network_policies(*NETWORK_POLICY, *POSTGRESQL)["harp"]["spec"]
+    assert "egress" not in spec
+    assert spec["policyTypes"] == ["Ingress"]
+
+
+@requires_helm
+def test_restricted_egress_always_allows_dns():
+    spec = network_policies(*NETWORK_POLICY, *EGRESS_RESTRICTED)["harp"]["spec"]
+    assert spec["policyTypes"] == ["Ingress", "Egress"]
+    (dns,) = spec["egress"]
+    assert dns == {"to": [{"namespaceSelector": {}}], "ports": DNS_PORTS}
+
+
+@requires_helm
+def test_restricted_egress_allows_the_configured_peers():
+    peers = [{"ipBlock": {"cidr": "203.0.113.0/24"}}]
+    values = [*NETWORK_POLICY, *EGRESS_RESTRICTED, "--set-json", f"networkPolicy.egress.to={json.dumps(peers)}"]
+    dns, upstreams = network_policies(*values)["harp"]["spec"]["egress"]
+    assert dns["ports"] == DNS_PORTS
+    assert upstreams == {"to": peers}
+
+
+@requires_helm
+def test_restricted_egress_keeps_the_bundled_postgresql_reachable():
+    policies = network_policies(*NETWORK_POLICY, *POSTGRESQL, *EGRESS_RESTRICTED)
+    _, database = policies["harp"]["spec"]["egress"]
+    assert database == {
+        "to": [{"podSelector": policies["database"]["spec"]["podSelector"]}],
+        "ports": [{"protocol": "TCP", "port": 5432}],
+    }
+
+
+@requires_helm
+def test_bundled_postgresql_accepts_only_harp_on_5432():
+    policies = network_policies(*NETWORK_POLICY, *POSTGRESQL)
+    database = policies["database"]["spec"]
+    assert database["policyTypes"] == ["Ingress"]
+    assert database["podSelector"]["matchLabels"]["app.kubernetes.io/component"] == "database"
+    (rule,) = database["ingress"]
+    assert rule["from"] == [{"podSelector": policies["harp"]["spec"]["podSelector"]}]
+    assert rule["ports"] == [{"protocol": "TCP", "port": 5432}]
+
+
+@requires_helm
+def test_no_database_policy_without_the_bundled_postgresql():
+    assert list(network_policies(*NETWORK_POLICY)) == ["harp"]

@@ -1,0 +1,1 @@
+Helm chart: optional `NetworkPolicy` (`networkPolicy.enabled`) limiting ingress to the dashboard and proxy ports, optionally restricting egress, and isolating the bundled PostgreSQL to HARP.

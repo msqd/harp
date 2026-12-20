@@ -170,3 +170,17 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
+
+# Network isolation (off by default; it needs a CNI that enforces NetworkPolicy). When enabled, only the dashboard and
+# proxy endpoint ports of the HARP pod accept traffic, and with the bundled PostgreSQL, only HARP reaches it on 5432.
+networkPolicy:
+  enabled: false
+  ingress:
+    # Who may reach the HARP ports: NetworkPolicy peers (podSelector, namespaceSelector, ipBlock). Empty: any source.
+    from: []
+  egress:
+    # Upstreams are arbitrary, so egress is open. `true` restricts it to DNS (always allowed), the bundled PostgreSQL
+    # and the peers in `to`.
+    restrict: false
+    # NetworkPolicy peers HARP may reach when egress is restricted, on any port.
+    to: []

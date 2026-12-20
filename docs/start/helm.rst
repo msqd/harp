@@ -64,6 +64,25 @@ ConfigMaps in the namespace: use password hashes (``pbkdf2_sha256``), never plai
 serves the dashboard unauthenticated and logs a warning at every start: do not use it with a public ingress.
 
 
+Network policy
+::::::::::::::
+
+By default every pod of the cluster reaches HARP's ports. Set ``networkPolicy.enabled`` to ``true`` and the chart renders
+a ``NetworkPolicy`` selecting the HARP pod: only the dashboard port and the ports of your ``endpoints`` accept traffic,
+from the peers listed in ``networkPolicy.ingress.from`` (``podSelector``, ``namespaceSelector`` or ``ipBlock`` entries;
+empty means any source). Your ingress controller and client applications must match one of them.
+
+Egress is open by default, as upstreams are arbitrary. Set ``networkPolicy.egress.restrict`` to ``true`` to restrict it
+to DNS (always allowed), the bundled PostgreSQL if enabled, and the peers in ``networkPolicy.egress.to``: list your
+upstreams and your own database there. The ``helm test`` pod carries HARP's labels, so restricted egress blocks its
+check too.
+
+With ``postgresql.enabled``, a second policy lets only the HARP pod reach the bundled PostgreSQL, on port 5432.
+
+A policy only takes effect on a cluster whose network plugin enforces ``NetworkPolicy``; the chart is tested by its
+render only.
+
+
 Database
 ::::::::
 

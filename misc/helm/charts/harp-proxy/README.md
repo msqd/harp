@@ -24,6 +24,7 @@ Requires Kubernetes 1.23 or later.
   to the container port named in `endpoints[].port`, `8080` for the default `httpbin` endpoint).
 - Optionally an `Ingress` (`ingress.enabled`) and a `HorizontalPodAutoscaler` (`autoscaling.enabled`).
 - Optionally a PostgreSQL (`postgresql.enabled`).
+- Optionally a `NetworkPolicy` (`networkPolicy.enabled`), and a second one isolating the bundled PostgreSQL.
 
 ## Main values
 
@@ -35,6 +36,7 @@ Requires Kubernetes 1.23 or later.
 | `harp.settings`             | `{}`                     | Extra HARP settings, for example `dashboard.auth` or `storage.url`       |
 | `postgresql.enabled`        | `false`                  | Deploy a PostgreSQL next to HARP, for evaluation                         |
 | `postgresql.image`          | `postgres`, pinned       | The official image, by tag and digest                                    |
+| `networkPolicy.enabled`     | `false`                  | Limit ingress to the HARP ports; `networkPolicy.egress.restrict` for egress |
 | `podSecurityContext`        | uid/gid 1000, seccomp    | Runs as the image's unprivileged user `harp`                             |
 | `securityContext`           | read-only root, no caps  | No privilege escalation, every capability dropped, read-only filesystem  |
 
