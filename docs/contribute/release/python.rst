@@ -357,6 +357,14 @@ was published: ``version`` is the tag and ``revision`` the commit the tag points
 
 The first line must read ``$VERSION`` followed by the commit the last command prints.
 
+**Update the Docker Hub page:**
+
+The Docker Hub page of ``makersquad/harp-proxy`` is not synced: paste it by hand when it changed since the
+previous release (``git diff <previous tag> -- misc/docker``). In the repository settings of the page on
+Docker Hub, paste ``misc/docker/dockerhub-short-description.txt`` as the short description (at most 100
+characters) and ``misc/docker/README.dockerhub.md`` as the README. Check that the page renders, and that
+every tag and fact in the README still matches the image just published.
+
 **Test Installation:**
 
 .. code-block:: bash
