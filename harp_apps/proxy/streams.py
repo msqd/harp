@@ -1,6 +1,6 @@
 import asyncio
 from time import monotonic, time
-from typing import AsyncIterator, Awaitable, Callable, Optional
+from typing import AsyncIterator, Awaitable, Callable, Hashable, Optional
 
 from httpx import AsyncByteStream, Response
 
@@ -73,12 +73,20 @@ class RequestBodyOverBudget(RejectedRequest):
 class BudgetStream(AsyncByteStream):
     """Passes a request body through, charging each chunk to ``budget`` (``copies`` times its size, the copies held in
     memory) before handing it on. Raises :class:`RequestBodyTooLarge` when the body would cost more than the whole
-    budget, so could never fit, and :class:`RequestBodyOverBudget` when only what is left cannot pay for a chunk.
-    :meth:`release` gives back all that was charged."""
+    budget, so could never fit, and :class:`RequestBodyOverBudget` when only what is left, or what is left of
+    ``client``'s share, cannot pay for a chunk. :meth:`release` gives back all that was charged."""
 
-    def __init__(self, stream: AsyncByteStream, *, budget: RequestBodyBudget, copies: int = REQUEST_BODY_COPIES):
+    def __init__(
+        self,
+        stream: AsyncByteStream,
+        *,
+        budget: RequestBodyBudget,
+        client: Hashable | None = None,
+        copies: int = REQUEST_BODY_COPIES,
+    ):
         self._stream = stream
         self._budget = budget
+        self._client = client
         self._copies = copies
         self._charged = 0
 
@@ -87,7 +95,7 @@ class BudgetStream(AsyncByteStream):
             cost = len(chunk) * self._copies
             if self._charged + cost > self._budget.limit:
                 raise RequestBodyTooLarge()
-            if not self._budget.charge(cost):
+            if not self._budget.charge(cost, client=self._client, held=self._charged):
                 raise RequestBodyOverBudget()
             self._charged += cost
             yield chunk
@@ -97,7 +105,7 @@ class BudgetStream(AsyncByteStream):
 
     def release(self) -> None:
         """Give back to the budget all that this body was charged. Safe to call more than once."""
-        self._budget.release(self._charged)
+        self._budget.release(self._charged, client=self._client)
         self._charged = 0
 
 
