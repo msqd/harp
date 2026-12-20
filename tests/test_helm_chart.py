@@ -652,3 +652,33 @@ def test_harp_resources_can_be_overridden():
 @requires_helm
 def test_harp_resources_can_be_removed_with_null():
     assert not harp_resources("--set-json", "resources=null")
+
+
+def pod_specs(manifests):
+    """Every pod spec the chart renders: workloads' templates and bare pods (`helm test`)."""
+    specs = [m["spec"]["template"]["spec"] for m in manifests if m["kind"] in ("Deployment", "StatefulSet")]
+    return specs + [m["spec"] for m in manifests if m["kind"] == "Pod"]
+
+
+@requires_helm
+def test_no_rendered_pod_mounts_a_service_account_token():
+    manifests, _ = helm_install_dry_run(*POSTGRESQL)
+    specs = pod_specs(manifests)
+    assert len(specs) == 3  # HARP, bundled PostgreSQL, helm test
+    assert [spec["automountServiceAccountToken"] for spec in specs] == [False] * 3
+    assert "kube-api-access" not in yaml.dump(manifests)
+
+
+@requires_helm
+def test_service_account_does_not_mount_a_token_by_default():
+    assert rendered_kind("ServiceAccount")["automountServiceAccountToken"] is False
+
+
+@requires_helm
+def test_service_account_token_mount_is_overridable():
+    values = ("--set", "serviceAccount.automountServiceAccountToken=true")
+    assert rendered_kind("ServiceAccount", *values)["automountServiceAccountToken"] is True
+    manifests, _ = helm_install_dry_run(*values)
+    harp, test = [spec for spec in pod_specs(manifests)]
+    assert harp["automountServiceAccountToken"] is True
+    assert test["automountServiceAccountToken"] is True
