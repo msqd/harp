@@ -134,17 +134,29 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-resources: {}
-# We usually recommend not to specify default resources and to leave this as a conscious
-# choice for the user. This also increases chances charts run on environments with little
-# resources, such as Minikube. If you do want to specify resources, uncomment the following
-# lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-# limits:
-#   cpu: 100m
-#   memory: 128Mi
-# requests:
-#   cpu: 100m
-#   memory: 128Mi
+# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. It is
+# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: unlimited`
+# removes the cap (Helm drops a null value, so null cannot say it). A size is a string: `32MiB`, never a bare number
+# (rendering fails). Empty or absent (`--reuse-values` from an older release), HARP's own 32MiB default applies. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
+# start: raise `requestBodyBudget` with the cap, and `resources.limits.memory` with the budget.
+maxRequestBodySize: 32MiB
+
+# Bytes of request bodies held in memory at once by all requests together (`proxy.request_body_budget`), HARP's default.
+# A request that does not fit gets a 503. The 512Mi memory limit holds it with 384Mi to spare for the steady state
+# (about 110 MiB) and the rest of the process: keep the limit at least 200Mi above the budget.
+requestBodyBudget: 128MiB
+
+# Sized from a measured run of the image: about 100 MiB at idle, 110 MiB and one saturated core
+# under 30 s of 32 concurrent clients (about 175 requests per second).
+# There is deliberately no CPU limit: it throttles a proxy under bursts. The memory request is
+# about twice the steady state, and the memory limit leaves headroom for bodies up to `maxRequestBodySize`.
+# To run with no resources at all, set `resources: null`; to drop only the memory limit, `--set resources.limits.memory=null`.
+resources:
+  requests:
+    cpu: 250m
+    memory: 192Mi
+  limits:
+    memory: 512Mi
 
 autoscaling:
   enabled: false
