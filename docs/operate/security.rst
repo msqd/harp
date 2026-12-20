@@ -165,7 +165,8 @@ Callers and request handling
 - **Request framing.** A request carrying both ``Content-Length`` and ``Transfer-Encoding`` is refused with ``400`` and
   the connection is closed, before anything goes upstream.
 - **Slow clients.** A client silent for longer than ``proxy.client_read_timeout``, or uploading under
-  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. See
+  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. A client taking a response slower
+  than ``proxy.client_write_timeout`` and ``proxy.min_response_body_rate`` allow is cut. See
   :doc:`/apps/proxy/index`.
 - **Paths.** A path that could leave the subtree of the endpoint URL (dot segments in any encoding, control bytes)
   gets ``400`` and nothing is sent upstream. See the path guard in :doc:`/apps/proxy/index`.

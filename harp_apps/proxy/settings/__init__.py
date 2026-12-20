@@ -5,7 +5,9 @@ from pydantic import ByteSize, Field, IPvAnyNetwork
 
 from harp.settings import (
     DEFAULT_CLIENT_READ_TIMEOUT,
+    DEFAULT_CLIENT_WRITE_TIMEOUT,
     DEFAULT_MIN_REQUEST_BODY_RATE,
+    DEFAULT_MIN_RESPONSE_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
 from harp.config import ApplicationSettingsMixin, Configurable, Stateful
@@ -84,6 +86,16 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
 
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
     request_body_grace_period: float = Field(DEFAULT_REQUEST_BODY_GRACE_PERIOD, ge=0)
+
+    #: Seconds a client may take to accept each part of a response, on top of the time the part takes at
+    #: ``min_response_body_rate``. A slower client is cut: the response ends there, the connection is closed (HTTP/1.1)
+    #: or the stream reset (HTTP/2), and the transaction is recorded with the ``client-disconnected`` marker. Applies to
+    #: every port.
+    client_write_timeout: float = Field(DEFAULT_CLIENT_WRITE_TIMEOUT, gt=0)
+
+    #: Bytes per second (or a size with its unit: ``"1KiB"``) at which a client must accept a response, see
+    #: ``client_write_timeout``. ``0`` gives each part ``client_write_timeout`` alone, whatever its size.
+    min_response_body_rate: ByteSize = Field(ByteSize(DEFAULT_MIN_RESPONSE_BODY_RATE), ge=0)
 
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
     #: ``X-Forwarded-For``, ``Forwarded`` and ``X-Real-IP`` headers of a peer outside these ranges are stripped, a

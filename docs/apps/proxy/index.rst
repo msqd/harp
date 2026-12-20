@@ -203,6 +203,21 @@ it keeps sending.
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
+.. _proxy-client-write-timeout:
+
+**A client that does not read is cut.** A client must take each part of a response within ``client_write_timeout``
+seconds (30 by default), plus the time the part takes at ``min_response_body_rate`` bytes per second (1 KiB/s by
+default). A slower one, such as a client that stops reading, or an HTTP/2 client that opens no flow control window, is
+cut: the response ends there, the connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is
+recorded with the ``client-disconnected`` marker. These settings apply to every response HARP sends, the dashboard's
+included. Set ``min_response_body_rate`` to ``0`` to give each part ``client_write_timeout`` alone, whatever its size.
+
+.. code-block:: yaml
+
+    proxy:
+      client_write_timeout: 30.0
+      min_response_body_rate: 1KiB
+
 .. _proxy-max-request-body-size:
 
 **An oversized request can be refused.** There is no limit on the request body size by default. Set
@@ -227,8 +242,8 @@ with the body read until then and the ``client-disconnected`` marker. When
 the upstream's connection breaks halfway through a body (a network error, a read timeout included: the upstream stalled and HARP gave up), the client's response has already started, so
 it is cut short, and the transaction is recorded as the client saw it (status, headers and the body received) with the
 ``upstream-disconnected`` marker, as one warning line. The cut shows differently per protocol: on HTTP/1.1 the
-connection is closed at once, leaving a truncated chunked body the client notices; on HTTP/2 the stream is not reset
-yet (see `#1824 <https://github.com/msqd/harp/issues/1824>`_); on HTTP/1.0 the body runs until the connection closes,
+connection is closed at once, leaving a truncated chunked body the client notices; on HTTP/2 the stream is reset; on
+HTTP/1.0 the body runs until the connection closes,
 so the client cannot tell it is short. Any other failure while reading the body (a decoding error, for example) is
 recorded as an error, and logged with its traceback.
 
