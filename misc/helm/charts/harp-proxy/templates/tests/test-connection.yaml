@@ -7,6 +7,7 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
   containers:

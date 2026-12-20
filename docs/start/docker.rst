@@ -1,8 +1,11 @@
 Docker & Docker Compose
 =======================
 
-A ready-to-use image is published on Docker Hub as
-`makersquad/harp-proxy <https://hub.docker.com/r/makersquad/harp-proxy>`_.
+A ready-to-use image is published on two registries, with the same tags:
+
+- Docker Hub: `makersquad/harp-proxy <https://hub.docker.com/r/makersquad/harp-proxy>`_.
+- GitHub Container Registry (GHCR): `ghcr.io/msqd/harp <https://github.com/msqd/harp/pkgs/container/harp>`_. Use it if
+  you hit Docker Hub rate limits, or need to verify the image (see :ref:`docker-verify`).
 
 
 Download the image
@@ -14,7 +17,13 @@ To download the latest stable version, use:
 
     docker image pull makersquad/harp-proxy
 
-Published tags:
+or, from GHCR:
+
+.. code-block:: shell
+
+    docker image pull ghcr.io/msqd/harp
+
+Published tags, on both registries:
 
 - ``X.Y.Z`` and ``X.Y`` for stable releases.
 - ``X`` for the highest stable release of that major, and ``latest`` for the highest stable release overall: a patch
@@ -139,7 +148,7 @@ Then add the following to your `docker-compose.yml` file:
         ports:
           - 4000-4100:4000-4100
 
-SQLite suits this development setup. For production, point ``storage.url`` at PostgreSQL.
+SQLite suits this development setup. For production, use PostgreSQL: see :ref:`docker-compose-postgresql`.
 
 This example setup will bind two volumes: one for the local configuration file and one holding the SQLite database
 (``storage.url`` in ``harp.yaml``). Without ``storage.url``, storage is in memory and nothing is written to the volume.
@@ -180,6 +189,45 @@ Once you're ready, just start your service set:
 You'll be able to find the same setup as we previously described using docker by itself, but with the added benefit of
 having a configuration file instead of passing all settings on the command line.
 
+.. _docker-compose-postgresql:
+
+Use docker compose with PostgreSQL
+::::::::::::::::::::::::::::::::::
+
+This setup runs HARP next to the official ``postgres`` image (pinned by tag and digest), both with a named volume. It
+mounts the ``harp.yaml`` of the previous section: ``storage.url`` comes from the ``HARP_STORAGE__URL`` environment
+variable (see :doc:`/operate/configure/index`), built from the database password, and overrides the one in the file.
+
+.. literalinclude:: compose-postgresql.yml
+    :language: yaml
+
+Put the password in a ``.env`` file next to ``docker-compose.yml``, which compose reads by itself. Keep it out of version
+control and use letters, digits and ``-._~`` only, as the password goes into the storage url as is:
+
+.. code-block:: shell
+
+    umask 077 && echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+
+Then start the set:
+
+.. code-block:: shell
+
+    docker compose up -d
+
+HARP starts once PostgreSQL accepts connections (``pg_isready``), applies its migrations (``storage.migrate`` is on by
+default) and reports ``healthy``. Without ``HARP_VERSION`` in ``.env``, the image is ``latest``: set it (for example
+``HARP_VERSION=0.15.0``) to pin a release. The database lives in the ``postgres-data`` volume, so the transactions stay
+listed after ``docker compose restart harp``. ``docker compose down -v`` deletes the volumes and the data.
+
+Before using it in production:
+
+- Pin ``HARP_VERSION`` to a release, and update the ``postgres`` image deliberately: a new major version needs a dump and
+  restore.
+- Use a strong, unique password, kept in a secret store rather than a file next to the compose file.
+- Back up the ``postgres-data`` volume (for example with ``pg_dump``): the file has no backup.
+- Set resource limits (``deploy.resources.limits``) on both services.
+- Configure ``dashboard.auth`` (see :ref:`docker-dashboard-login`) and publish only the ports you need.
+
 Health check
 ::::::::::::
 
@@ -198,6 +246,65 @@ example in ``docker-compose.yml``:
 
 With ``docker run``, pass the same command through ``--health-cmd``.
 
+.. _docker-verify:
+
+Verify what you run
+:::::::::::::::::::
+
+The release workflow signs a build provenance attestation and an SBOM attestation for each release image on GHCR (not
+Docker Hub) and for each wheel published on PyPI. Verify them with the `GitHub CLI <https://cli.github.com/>`_
+(``gh attestation verify`` needs a ``gh auth login``). Replace ``0.14.1`` with the version you run.
+
+The image on GHCR, by tag:
+
+.. code-block:: shell
+
+    gh attestation verify oci://ghcr.io/msqd/harp:0.14.1 --repo msqd/harp
+
+On success, the command exits with status 0 and, in a terminal, prints:
+
+.. code-block:: text
+
+    Loaded digest sha256:c0cf66e220b1a5d7f0cbf66e537c71f69064bd7e9676bab1d789d207bdb239ed for oci://ghcr.io/msqd/harp:0.14.1
+    Loaded 1 attestation from GitHub API
+
+    The following policy criteria will be enforced:
+    - Predicate type must match:................ https://slsa.dev/provenance/v1
+    - Source Repository Owner URI must match:... https://github.com/msqd
+    - Source Repository URI must match:......... https://github.com/msqd/harp
+    - Subject Alternative Name must match regex: (?i)^https://github\.com/msqd/harp/
+    - OIDC Issuer must match:................... https://token.actions.githubusercontent.com
+
+    ✓ Verification succeeded!
+
+    The following 1 attestation matched the policy criteria
+
+    - Attestation #1
+      - Build repo:..... msqd/harp
+      - Build workflow:. .github/workflows/cicd.yml@refs/tags/0.14.1
+      - Signer repo:.... msqd/harp
+      - Signer workflow: .github/workflows/cicd.yml@refs/tags/0.14.1
+
+The wheel, downloaded from PyPI:
+
+.. code-block:: shell
+
+    pip download harp-proxy==0.14.1 --no-deps
+    gh attestation verify harp_proxy-0.14.1-py3-none-any.whl --repo msqd/harp
+
+It prints the same report, with the digest of the wheel (``sha256:5a43dd94…`` for ``0.14.1``) and
+``file://harp_proxy-0.14.1-py3-none-any.whl`` on the first line.
+
+To check the SBOM attestation instead of the provenance, add ``--predicate-type https://cyclonedx.org/bom`` to either
+command: the report is the same, with that predicate type.
+
+.. note::
+
+    Without a terminal (a script, a CI job), ``gh attestation verify`` prints nothing on success: rely on its exit
+    status, which is not 0 when the verification fails.
+
+PyPI also serves the wheel's provenance itself, at
+``https://pypi.org/integrity/harp-proxy/<version>/<filename>/provenance``.
 
 .. _docker-debug:
 
