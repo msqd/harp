@@ -9,7 +9,8 @@ probe or a port does not answer.
 
 With --kind, installs the chart with its bundled PostgreSQL on a Kubernetes cluster (kind) instead, in a namespace of
 its own, deleted at the end. The cluster pulls the image, or has it loaded already (`kind load docker-image <image>`).
-Fails unless HARP starts once the database accepts connections, without a restart, records a proxied request, and
+Fails unless HARP starts once the database accepts connections, without a restart nor a warning about configuration
+found for an application which is not loaded, records a proxied request, and
 still finds it after `helm upgrade` and a restart of its pod, with the same generated password.
 
 Usage:
@@ -260,6 +261,8 @@ def smoke_kind(image: str, chart: Path, context: str) -> None:
     try:
         cluster.helm("install", RELEASE, str(chart), "--create-namespace", "--wait", "--timeout", KIND_TIMEOUT, *values)
         print("ok: installed, HARP ready")
+        if "not loaded" in cluster.kubectl("logs", f"deploy/{FULLNAME}"):
+            raise RuntimeError("HARP warns about configuration found for an application which is not loaded")
         if cluster.harp_restarts():
             raise RuntimeError("HARP restarted before the database accepted connections")
         cluster.send_request()
