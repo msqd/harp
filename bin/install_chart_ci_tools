@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the pinned chart CI tools (linux amd64), each checked against a sha256: kubeconform, kind and chart-testing
 # (ct, with its etc/ schema and lint configuration). Usage: bin/install_chart_ci_tools <directory>
-# Not updated by Dependabot: bump the version and checksum together, from the releases pages of yannh/kubeconform (no
-# published checksum: compute it from the archive you inspected), kubernetes-sigs/kind (kind-linux-amd64.sha256sum) and
+# Not updated by Dependabot: bump the version and checksum together, from the releases pages of yannh/kubeconform (its
+# CHECKSUMS asset), kubernetes-sigs/kind (kind-linux-amd64.sha256sum) and
 # helm/chart-testing (checksums.txt).
 set -euo pipefail
 

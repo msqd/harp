@@ -689,7 +689,7 @@ jobs:
         run: bin/package_helm_chart "$RELEASE_VERSION" "$RUNNER_TEMP/release-chart"
 
   # The chart installed on a cluster (kind) in a namespace enforcing the `restricted` Pod Security Standard, once per
-  # `ci/*-values.yaml`, then `helm test`. The image is the published `unstable` one. Runs on a pull request only when it
+  # `ci/*-values.yaml`, then `helm test`. The image is the published `unstable` one, not the commit under test (#2019). Runs on a pull request only when it
   # changes the chart or what installs it, always on main, version lines, tags, nightly and manual runs. The job always
   # succeeds when nothing is to test, so the gate below can need it.
   helm-chart-cluster:
@@ -715,7 +715,8 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(misc/helm/|bin/(install_helm|install_chart_ci_tools|smoke_helm_chart\.py)$|\.github/workflows/cicd\.yml$)'; then
+          changed="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)" || { echo "Cannot list the changed files." >&2; exit 1; }
+          if grep -E '^(misc/helm/|bin/(install_helm|install_chart_ci_tools|smoke_helm_chart\.py)$|\.github/workflows/cicd\.yml$)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

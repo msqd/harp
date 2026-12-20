@@ -269,6 +269,20 @@ def test_cluster_job_skips_its_steps_on_a_pull_request_that_leaves_the_chart_alo
         assert step["if"] == "steps.concerned.outputs.run == 'true'", step["name"]
 
 
+def test_cluster_job_sees_a_file_moved_out_of_the_chart_as_changed():
+    (concerned,) = [step for step in JOBS["helm-chart-cluster"]["steps"] if step.get("id") == "concerned"]
+    assert "git diff --no-renames --name-only" in concerned["run"]
+
+
+def test_cluster_job_fails_when_it_cannot_tell_what_the_pull_request_changed():
+    (concerned,) = [step for step in JOBS["helm-chart-cluster"]["steps"] if step.get("id") == "concerned"]
+    diff = [line for line in concerned["run"].splitlines() if "git diff" in line]
+    assert len(diff) == 1
+    # not on the left of a pipe, where its failure would be hidden behind grep's
+    assert "|" not in diff[0].split("git diff")[1].split("||")[0]
+    assert "exit 1" in diff[0]
+
+
 def test_chart_ci_tools_are_installed_pinned_by_checksum_like_helm():
     script = (ROOT / "bin" / "install_chart_ci_tools").read_text()
     assert script.count("sha256sum --check --strict") == 1
