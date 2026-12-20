@@ -297,3 +297,12 @@ def test_docs_name_the_endpoint_services_the_chart_renders():
     docs = (ROOT / "docs" / "start" / "helm.rst").read_text()
     assert "foobar-proxy" not in docs
     assert "<release>-harp-proxy-foobar" in docs
+
+
+def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
+    (compute,) = steps_running("create-github-release", "bin/docker_tags.py")
+    assert "$(git tag)" in compute["run"]
+    assert '"$GITHUB_REF_NAME"' in compute["run"]
+    (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
+    assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
+    assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]

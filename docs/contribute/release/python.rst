@@ -340,6 +340,9 @@ Once the workflow completes successfully:
     # View releases
     open https://github.com/msqd/harp/releases
 
+    # The latest release is the highest stable version, whatever the publication order
+    gh api repos/msqd/harp/releases/latest --jq .tag_name
+
 **Check the Docker image labels:**
 
 The release job already fails if the built image lacks an OCI label (``bin/docker_labels.py``); check what
