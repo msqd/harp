@@ -188,8 +188,9 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """Adds drops to the hour of ``at``. The hour keeps the latest ``at``: the metric value is stamped inside it."""
         hour = at.replace(minute=0, second=0, microsecond=0)
         kept_at, kept = self._unpersisted.get(hour, (at, {}))
-        merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
-        self._unpersisted[hour] = (max(kept_at, at), merged)
+        for kind, count in counts.items():
+            kept[kind] = kept.get(kind, 0) + count
+        self._unpersisted[hour] = (max(kept_at, at), kept)
 
     def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int], bool]]:
         """The batches to write, the failed ones (flagged) first."""

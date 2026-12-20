@@ -3,6 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-12-06
 - **Decided in**: [#1131](https://github.com/msqd/harp/issues/1131)
+- **Note**: orjson is no longer a dependency ([#1849](https://github.com/msqd/harp/issues/1849), [#1895](https://github.com/msqd/harp/issues/1895)); the orjson findings below are historical.
 
 HARP does not support the free-threaded build (`python3.14t`) in 0.14. Three runtime dependencies
 block it, none of which HARP controls. We revisit when they are resolved; the table below is the

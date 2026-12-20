@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
-import orjson
+import json
 import pytest
 from freezegun import freeze_time
 from multidict import MultiDict
@@ -118,7 +118,7 @@ class TestTransactionsControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "endpoint": {"current": None, "values": []},
             "flag": {
                 "current": None,
@@ -152,7 +152,7 @@ class TestTransactionsFilterCountsThroughASGI(
     async def filters(self, client: ASGICommunicator, query: str = ""):
         response = await client.http_get(f"/api/transactions/filters?{query}")
         assert response["status"] == 200
-        return orjson.loads(response["body"])
+        return json.loads(response["body"])
 
     @staticmethod
     def counts(payload, facet):
@@ -236,7 +236,7 @@ class TestTransactionsListFiltersThroughASGI(
     async def endpoints_of(self, client: ASGICommunicator, query: str):
         response = await client.http_get("/api/transactions/" + query)
         assert response["status"] == 200
-        body = orjson.loads(response["body"])
+        body = json.loads(response["body"])
         assert body["total"] == len(body["items"])
         return sorted(item["endpoint"] for item in body["items"])
 
@@ -289,7 +289,7 @@ class TestTransactionsListFiltersThroughASGI(
         response = await client.http_get(f"{path}?endpoint={query}")
 
         assert response["status"] == 400
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "error": f"Too many values for the endpoint filter (at most {MAX_FACET_VALUES})"
         }
 
@@ -333,8 +333,8 @@ class TestTransactionsListFiltersThroughASGI(
             controller.storage, endpoint="a", extras={"remote": "http://a.example/"}
         )
 
-        listed = orjson.loads((await client.http_get("/api/transactions/"))["body"])
-        detail = orjson.loads((await client.http_get(f"/api/transactions/{created.id}"))["body"])
+        listed = json.loads((await client.http_get("/api/transactions/"))["body"])
+        detail = json.loads((await client.http_get(f"/api/transactions/{created.id}"))["body"])
 
         assert listed["items"][0]["extras"]["remote"] == "http://a.example/"
         assert detail["extras"]["remote"] == "http://a.example/"
@@ -397,7 +397,7 @@ class TestTransactionsTagsThroughASGI(
     async def get(self, client: ASGICommunicator, path: str):
         response = await client.http_get(path)
         assert response["status"] == 200
-        return orjson.loads(response["body"])
+        return json.loads(response["body"])
 
     async def endpoints_of(self, client: ASGICommunicator, query: str):
         body = await self.get(client, "/api/transactions/?" + query)
@@ -544,7 +544,7 @@ class TestTransactionsNulBytesThroughASGI(
         flagged = await client.http_get("/api/transactions/?flag=favorite")
 
         assert response["status"] == 404
-        assert orjson.loads(flagged["body"])["items"] == []
+        assert json.loads(flagged["body"])["items"] == []
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_page_not_a_number_answers_400(self, controller, client):
@@ -599,14 +599,14 @@ class TestTransactionsJsonThroughASGI(
         response = await client.http_get(f"/api/transactions/{transaction.id}")
 
         assert response["status"] == 200
-        assert orjson.loads(response["body"]) == snapshot
+        assert json.loads(response["body"]) == snapshot
 
     async def test_detail_json_unfinished(self, client: ASGICommunicator, sql_storage, snapshot):
         transaction = await self._create_unfinished(sql_storage)
         response = await client.http_get(f"/api/transactions/{transaction.id}")
 
         assert response["status"] == 200
-        assert orjson.loads(response["body"]) == snapshot
+        assert json.loads(response["body"]) == snapshot
 
     async def test_list_json(self, client: ASGICommunicator, sql_storage, snapshot):
         await self._create(sql_storage)
@@ -614,7 +614,7 @@ class TestTransactionsJsonThroughASGI(
         response = await client.http_get("/api/transactions")
 
         assert response["status"] == 200
-        assert orjson.loads(response["body"]) == snapshot
+        assert json.loads(response["body"]) == snapshot
 
 
 class TestTransactionsListTimeRangeThroughASGI(
@@ -626,7 +626,7 @@ class TestTransactionsListTimeRangeThroughASGI(
 
     async def _list(self, client: ASGICommunicator, query: str):
         response = await client.http_get(f"/api/transactions?{query}")
-        return response["status"], orjson.loads(response["body"])
+        return response["status"], json.loads(response["body"])
 
     async def _at(self, sql_storage, minutes: int, id: str):
         return await self.create_transaction(sql_storage, id=id, started_at=self.T0 + timedelta(minutes=minutes))
@@ -696,7 +696,7 @@ class TestTransactionsInProgressThroughASGI(
     async def _get(self, client: ASGICommunicator, path: str):
         response = await client.http_get(path)
         assert response["status"] == 200
-        return orjson.loads(response["body"])
+        return json.loads(response["body"])
 
     async def _started(self, sql_storage, age: timedelta, id: str, *, finished: bool = False, **kwargs):
         started_at = datetime.now(UTC) - age

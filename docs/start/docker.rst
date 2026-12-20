@@ -23,8 +23,9 @@ Published tags:
 - ``unstable`` for the latest commit of the ``main`` branch.
 - ``X.Y-git`` for the latest commit of a version branch (e.g. ``0.11-git``).
 
-The image runs as a non-root user (uid 1000) and expects ``docker run --init`` (a minimal init process, for proper
-signal handling), which all the examples below use.
+The image runs as a non-root user (uid 1000). It has no init process: its entrypoint, ``harp-proxy``, runs as PID 1 and
+stops cleanly on ``SIGTERM``, which is how the :doc:`Helm chart <helm>` runs it. The examples below add
+``docker run --init``, a minimal init process that also reaps any orphaned child process.
 
 The image installs the ``argon2``, ``postgresql`` and ``sentry`` extras, so ``dashboard.auth.algorithm: argon2`` and
 PostgreSQL storage work out of the box. It has no pip: anything else needs a derived image.
@@ -147,6 +148,27 @@ otherwise the database cannot be created:
 
     mkdir harp-data && sudo chown 1000:1000 harp-data
 
+Or use a named volume instead of the bind mount: the image ships ``/data`` owned by uid 1000, and Docker copies that
+ownership into a new named volume, so there is nothing to create or ``chown``:
+
+.. code-block:: yaml
+
+    services:
+      harp:
+        image: makersquad/harp-proxy
+        command: server
+        init: true
+        volumes:
+          - "./harp.yaml:/etc/harp.yaml"
+          - "harp-data:/data"
+        ports:
+          - 4000-4100:4000-4100
+
+    volumes:
+      harp-data:
+
+The same works with ``docker run --volume harp-data:/data``.
+
 Once you're ready, just start your service set:
 
 .. code-block:: shell
@@ -155,5 +177,23 @@ Once you're ready, just start your service set:
 
 You'll be able to find the same setup as we previously described using docker by itself, but with the added benefit of
 having a configuration file instead of passing all settings on the command line.
+
+Health check
+::::::::::::
+
+The image reports its health by fetching ``/healthz`` on the dashboard port, ``4080``, which is bound even when no
+endpoint is configured. If you disable the dashboard (``--disable dashboard``), nothing listens on 4080 and the
+container would be reported ``unhealthy``: override the check to probe an endpoint port instead (here ``4000``), for
+example in ``docker-compose.yml``:
+
+.. code-block:: yaml
+
+    services:
+      harp:
+        command: server --disable dashboard
+        healthcheck:
+          test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/healthz', timeout=3)"]
+
+With ``docker run``, pass the same command through ``--health-cmd``.
 
 .. include:: _next_steps.rst

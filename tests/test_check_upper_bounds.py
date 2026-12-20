@@ -104,10 +104,10 @@ def test_upper_bounds_job_skips_pull_requests():
     assert "if: github.event_name != 'pull_request'" in job
 
 
-def test_lower_bounds_job_installs_the_floors_and_runs_the_backend_suite_on_python_3_13():
+def test_lower_bounds_job_installs_the_floors_and_runs_the_backend_suite_on_every_tested_python():
     job = WORKFLOW.split("\n  lower-bounds:\n")[1]
 
-    assert "UV_PYTHON: '3.13'" in job
+    assert "UV_PYTHON: ${{ matrix.python-version }}" in job
     assert "uv sync --resolution lowest-direct --all-extras" in job
     assert "pytest" in job and "not subprocess" in job
 

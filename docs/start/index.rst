@@ -14,7 +14,7 @@ System Requirements
 
 HARP has minimal system requirements:
 
-- **Python**: 3.13 or 3.14 (automatically managed by UV). Free-threaded builds (3.14t) are not supported, see `ADR-0015 <https://github.com/msqd/harp/blob/main/docs/adr/0015-free-threaded-python-not-supported-yet.md>`_
+- **Python**: 3.13, 3.14 or 3.15 (automatically managed by UV). Free-threaded builds (3.14t) are not supported, see `ADR-0015 <https://github.com/msqd/harp/blob/main/docs/adr/0015-free-threaded-python-not-supported-yet.md>`_
 - **Ports**: 4080 for the dashboard by default; proxy endpoints listen on the ports you configure (no endpoint exists by default)
 - **Memory**: ~50MB base, scales with traffic and cache size. If recording falls behind the database, queued request and response bodies add up to about 909 × (request body + response body), 1.8 GiB at the 1 MiB body cap (see :ref:`storage-memory-sizing`)
 - **Storage**: Depends on database backend (SQLite in-memory by default)
@@ -30,8 +30,8 @@ Several options exist to install HARP on your development machine.
 The **recommended** method is :doc:`using UV <uv>`, a fast Python package manager that makes installation and execution simple.
 
 For containerized environments, you can use :doc:`Docker containers <docker>`, ensuring you have the exact set of
-dependencies, including the system, that we have battle-tested. There is also an unsupported, experimental :doc:`helm chart <helm>`,
-not tested against current images.
+dependencies, including the system, that we have battle-tested. On Kubernetes, the :doc:`Helm chart <helm>` runs
+the same image; each release publishes it.
 
 For traditional Python environments, you can choose to :doc:`install from PyPI, using pip <python>`. This method
 is more flexible but requires a working Python environment and some knowledge of Python.

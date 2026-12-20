@@ -5,7 +5,13 @@ from pydantic import Field, HttpUrl, field_serializer, field_validator, model_va
 from harp.config import Configurable, Stateful
 from harp.models.transactions import REMOTE_MAX_LENGTH
 from harp_apps.proxy.constants import AVAILABLE_POOLS, CHECKING
-from harp_apps.proxy.settings.liveness import InheritLiveness, InheritLivenessSettings, Liveness, LivenessSettings
+from harp_apps.proxy.settings.liveness import (
+    InheritLiveness,
+    InheritLivenessSettings,
+    Liveness,
+    LivenessSettings,
+    build_liveness,
+)
 
 
 class RemoteEndpointSettings(Configurable):
@@ -61,13 +67,8 @@ class RemoteEndpoint(Stateful[RemoteEndpointSettings]):
         if self.liveness is None and self.settings.liveness is not None:
             if self.settings.liveness.type == "inherit":
                 self.liveness = InheritLiveness(settings=self.settings.liveness)
-            elif hasattr(self.settings.liveness, "build_impl"):
-                self.liveness = self.settings.liveness.build_impl()
             else:
-                raise NotImplementedError(
-                    f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
-                    f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                )
+                self.liveness = build_liveness(self.settings.liveness)
         return self
 
     def success(self) -> bool:

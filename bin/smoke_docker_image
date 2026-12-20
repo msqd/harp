@@ -4,12 +4,15 @@ set -euo pipefail
 
 image="${1:?usage: smoke_docker_image <image>}"
 name="harp-smoke-$$"
+volume_name="$name-volume"
+volume="$name-data"
 proxy_port="${SMOKE_PROXY_PORT:-4000}"
 dashboard_port="${SMOKE_DASHBOARD_PORT:-4080}"
 
 cleanup() {
     docker logs "$name" 2>&1 | tail -n 50 || true
-    docker rm -f "$name" > /dev/null 2>&1 || true
+    docker rm -f "$name" "$volume_name" > /dev/null 2>&1 || true
+    docker volume rm "$volume" > /dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -18,8 +21,22 @@ docker run --rm --entrypoint python "$image" -c "import importlib.util, sys; sys
 docker run --rm --entrypoint python "$image" -c "import sentry_sdk"
 
 # A stable tag would look for a newer release on pypi.org: no network access wanted from a smoke test.
-docker run -d --init -e HARP_NO_UPDATE_CHECK=1 --name "$name" -p "$proxy_port:4000" -p "$dashboard_port:4080" "$image" \
+docker run -d --init -e HARP_NO_UPDATE_CHECK=1 --health-interval 2s --health-start-period 0s --name "$name" -p "$proxy_port:4000" -p "$dashboard_port:4080" "$image" \
     server --example sqlite --example proxy:httpbin > /dev/null
+
+# wait_healthy <container>: the image's own HEALTHCHECK, run every 2s instead of the default 30s.
+wait_healthy() {
+    for _ in $(seq 1 60); do
+        status="$(docker inspect --format '{{.State.Health.Status}}' "$1")"
+        if [ "$status" = "healthy" ]; then
+            echo "ok: $1 is healthy"
+            return 0
+        fi
+        sleep 1
+    done
+    echo "failed: $1 is $status, not healthy" >&2
+    return 1
+}
 
 # fetch <url> <accepted status codes...>: the dashboard answers 401 until credentials are configured.
 fetch() {
@@ -41,3 +58,13 @@ fetch() {
 
 fetch "http://127.0.0.1:$proxy_port/healthz" 200
 fetch "http://127.0.0.1:$dashboard_port/" 200 401
+
+# No endpoint configured: nothing listens on 4000, the image must still report healthy through the dashboard.
+wait_healthy "$name"
+
+# A named volume on /data (the usual compose pattern) must be writable by the image user.
+docker run -d --init -e HARP_NO_UPDATE_CHECK=1 --health-interval 2s --health-start-period 0s -v "$volume:/data" --name "$volume_name" "$image" \
+    server --set storage.url=sqlite+aiosqlite:////data/harp.db > /dev/null
+wait_healthy "$volume_name"
+docker exec "$volume_name" test -s /data/harp.db
+echo "ok: /data/harp.db written through a named volume"

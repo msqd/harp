@@ -19,6 +19,7 @@ class RawServer:
         *replies: bytes | tuple[bytes, ...],
         delay: float = 0,
         part_pause: float = 0.2,
+        gate: asyncio.Event | None = None,
         close: bool = False,
         reset: bool = False,
         ssl_context=None,
@@ -26,6 +27,7 @@ class RawServer:
         self.replies = list(replies) or [OK]
         self.delay = delay
         self.part_pause = part_pause
+        self.gate = gate
         self.close = close
         self.reset = reset
         self.ssl_context = ssl_context
@@ -72,7 +74,8 @@ class RawServer:
                     parts = (reply,) if isinstance(reply, bytes) else reply  # a tuple is sent in pieces, paused
                     for index, part in enumerate(parts):
                         if index:
-                            await asyncio.sleep(self.part_pause)
+                            # the gate, when given, replaces the clock: the test releases the next part itself
+                            await (self.gate.wait() if self.gate else asyncio.sleep(self.part_pause))
                         writer.write(part)
                         await writer.drain()
                 finally:

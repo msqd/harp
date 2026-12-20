@@ -36,7 +36,7 @@ that maintain a working state throughout development.
 
 ## Technology Stack
 
-- **Backend**: Python 3.13 and 3.14, both tested in CI (required `>=3.13,<3.15`; `.python-version` pins 3.13 for local use and CI jobs without a matrix; matrix jobs set `UV_PYTHON`)
+- **Backend**: Python 3.13, 3.14 and 3.15, all tested in CI (required `>=3.13,<3.16`; `.python-version` pins 3.13 for local use and CI jobs without a matrix; matrix jobs set `UV_PYTHON`)
 - **Frontend**: React 18 with TypeScript, built with Vite
 - **Package Management**:
     - Backend: UV (migrating from Poetry)

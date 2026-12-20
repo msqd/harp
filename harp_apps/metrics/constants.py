@@ -67,7 +67,7 @@ PROXY_ENDPOINT_STATE_CHANGES = Counter(
 )
 HTTP_CACHE_LOOKUPS = Counter(
     "harp_http_cache_lookups",
-    "Count of http cache lookups by result: hit, miss, or stale (a stale entry, revalidated with the upstream).",
+    "Count of http cache lookups by result: hit, miss, or stale (a stale entry the upstream confirmed with a 304; one refreshed with a 200 counts as miss).",
     ["result"],
 )
 HTTP_CACHE_STORE_ERRORS = Counter(

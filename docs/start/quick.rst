@@ -17,7 +17,7 @@ The **fastest** way to run HARP is using UV:
     uvx harp-proxy server --example sqlite --example proxy:httpbin
 
 .. note::
-   HARP 0.9+ requires Python 3.13 or 3.14. If your system's default Python version is neither, use:
+   HARP 0.9 to 0.13 require Python 3.13; HARP 0.14 supports Python 3.13, 3.14 and 3.15. If your system's default Python version is outside that range, use:
 
    .. code-block:: shell
 
@@ -55,7 +55,7 @@ Once the container runs, it will serve two different ports from your local host:
   activated by default and requires a login: the ``admin`` password is generated at each start and printed in the logs
   (see :doc:`docker`), or you can :doc:`set your own </apps/dashboard/index>`.
 
-Open the dashboard and go to the «Transactions» tab. It should be empty.
+Open the dashboard and go to the «Transactions» navigation item. It should be empty.
 
 Now make a few requests through the proxy:
 
