@@ -179,8 +179,13 @@ networkPolicy:
     # Who may reach the HARP ports: NetworkPolicy peers (podSelector, namespaceSelector, ipBlock). Empty: any source.
     from: []
   egress:
-    # Upstreams are arbitrary, so egress is open. `true` restricts it to DNS (always allowed), the bundled PostgreSQL
-    # and the peers in `to`.
+    # Upstreams are arbitrary, so egress is open. `true` restricts it to DNS (port 53, to the peers in `dns.to`), the
+    # bundled PostgreSQL and the peers in `to`.
     restrict: false
+    dns:
+      # NetworkPolicy peers of the DNS rule (UDP and TCP 53). The default is any pod of the cluster: set the pods of
+      # NodeLocal DNSCache, or an `ipBlock` for a hostNetwork or external resolver. Empty: any destination on port 53.
+      to:
+        - namespaceSelector: {}
     # NetworkPolicy peers HARP may reach when egress is restricted, on any port.
     to: []

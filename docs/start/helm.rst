@@ -70,12 +70,17 @@ Network policy
 By default every pod of the cluster reaches HARP's ports. Set ``networkPolicy.enabled`` to ``true`` and the chart renders
 a ``NetworkPolicy`` selecting the HARP pod: only the dashboard port and the ports of your ``endpoints`` accept traffic,
 from the peers listed in ``networkPolicy.ingress.from`` (``podSelector``, ``namespaceSelector`` or ``ipBlock`` entries;
-empty means any source). Your ingress controller and client applications must match one of them.
+empty means any source). Your ingress controller and client applications must match one of them. When the list is not
+empty, the chart appends a peer for the ``helm test`` pod, which carries its own labels (``app.kubernetes.io/component:
+test``) so the policy neither restricts its egress nor blocks it from the dashboard: ``helm test`` passes with the policy
+on.
 
 Egress is open by default, as upstreams are arbitrary. Set ``networkPolicy.egress.restrict`` to ``true`` to restrict it
-to DNS (always allowed), the bundled PostgreSQL if enabled, and the peers in ``networkPolicy.egress.to``: list your
-upstreams and your own database there. The ``helm test`` pod carries HARP's labels, so restricted egress blocks its
-check too.
+to DNS, the bundled PostgreSQL if enabled, and the peers in ``networkPolicy.egress.to``: list your upstreams and your
+own database there. The DNS rule allows UDP and TCP port 53 to the peers in ``networkPolicy.egress.dns.to``, by default
+``namespaceSelector: {}``, that is any pod of the cluster. It does not cover a resolver outside the pod network:
+NodeLocal DNSCache, a ``hostNetwork`` resolver or an external one. Set ``networkPolicy.egress.dns.to`` to its pods or to
+an ``ipBlock``; an empty list allows port 53 to any destination.
 
 With ``postgresql.enabled``, a second policy lets only the HARP pod reach the bundled PostgreSQL, on port 5432.
 
