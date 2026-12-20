@@ -205,11 +205,15 @@ def test_every_candidate_image_starts_from_the_rendered_chart_before_it_is_pushe
         assert names.index(smoke["name"]) < names.index("Push the tested Docker image"), job
 
 
+# Writes the chart registry, and signs the provenance attestation of the chart (workflow-wide: none).
+PUBLISH_HELM_CHART_PERMISSIONS = {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"}
+
+
 def test_chart_is_pushed_on_release_tags_only_after_the_image():
     job = JOBS["publish-helm-chart"]
     assert job["if"] == "github.ref_type == 'tag'"
     assert job["needs"] == "build-docker-image-release"
-    assert job["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["permissions"] == PUBLISH_HELM_CHART_PERMISSIONS
     (package,) = steps_running("publish-helm-chart", "bin/package_helm_chart")
     assert '"$GITHUB_REF_NAME"' in package["run"]
     (push,) = steps_running("publish-helm-chart", "helm push")
@@ -686,6 +690,198 @@ def test_request_body_cap_can_be_removed_with_null():
 @requires_helm
 def test_default_memory_limit_is_512mi():
     assert harp_resources()["limits"]["memory"] == "512Mi"
+
+
+@requires_helm
+def test_harp_pod_gets_no_service_link_variables():
+    assert harp_pod(helm_template())["enableServiceLinks"] is False
+
+
+def test_artifact_hub_repository_metadata_is_pushed_on_release_tags_with_oras():
+    steps = JOBS["publish-helm-chart"]["steps"]
+    (install,) = steps_running("publish-helm-chart", "bin/install_oras")
+    (push,) = steps_running("publish-helm-chart", "oras push")
+    assert steps.index(install) < steps.index(push)
+    assert "ghcr.io/msqd/charts/harp-proxy:artifacthub.io" in push["run"]
+    assert "--config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml" in push["run"]
+    assert "artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml" in push["run"]
+    assert (ROOT / push["working-directory"] / "artifacthub-repo.yml").is_file()
+    assert JOBS["publish-helm-chart"]["permissions"] == PUBLISH_HELM_CHART_PERMISSIONS
+
+
+def test_oras_is_installed_pinned_by_checksum_like_helm():
+    script = (ROOT / "bin" / "install_oras").read_text()
+    assert re.search(r'^ORAS_VERSION="\d+\.\d+\.\d+"$', script, re.MULTILINE)
+    assert re.search(r'^ORAS_SHA256="[0-9a-f]{64}"', script, re.MULTILINE)
+    assert "sha256sum --check --strict" in script
+
+
+def steps_using(job, action):
+    return [step for step in JOBS[job]["steps"] if step.get("uses", "").startswith(f"{action}@")]
+
+
+def test_the_pushed_chart_digest_gets_a_provenance_attestation_in_the_registry():
+    steps = JOBS["publish-helm-chart"]["steps"]
+    (push,) = steps_running("publish-helm-chart", "helm push")
+    assert "Digest: " in push["run"]
+    assert 'echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"' in push["run"]
+    (attest,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    assert attest["with"] == {
+        "subject-name": "ghcr.io/msqd/charts/harp-proxy",
+        "subject-digest": f"${{{{ steps.{push['id']}.outputs.digest }}}}",
+        "push-to-registry": True,
+    }
+    assert steps.index(push) < steps.index(attest)
+    assert all("${{" not in step.get("run", "") for step in steps)
+    assert WORKFLOW["permissions"] == {}
+
+
+def test_the_chart_attestation_runs_the_pinned_action_of_the_image_attestation():
+    (chart,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    (image,) = steps_using("build-docker-image-release", "actions/attest-build-provenance")
+    assert chart["uses"] == image["uses"]
+    assert re.fullmatch(r"actions/attest-build-provenance@[0-9a-f]{40}", chart["uses"])
+    source = (ROOT / ".github" / "workflows" / "cicd.yml").read_text()
+    assert re.search(rf"uses: {re.escape(chart['uses'])} # v\d+\.\d+\.\d+$", source, re.MULTILINE)
+
+
+def test_the_chart_attestation_is_pushed_while_logged_in_to_the_registry():
+    # The attestation reads the Docker credentials; helm and oras log out of the registry at the end of their step.
+    steps = JOBS["publish-helm-chart"]["steps"]
+    (login,) = steps_using("publish-helm-chart", "docker/login-action")
+    (image_login,) = [
+        step
+        for step in steps_using("build-docker-image-release", "docker/login-action")
+        if step["with"].get("registry") == "ghcr.io"
+    ]
+    assert login["uses"] == image_login["uses"]
+    assert login["with"] == image_login["with"]
+    (attest,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    assert steps.index(login) < steps.index(attest)
+    assert all("logout" not in step.get("run", "") for step in steps[steps.index(login) : steps.index(attest)])
+
+
+def test_docs_say_how_to_verify_the_chart_attestation():
+    command = "gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:"
+    for doc in ("docs/start/helm.rst", "docs/contribute/release/helm.rst"):
+        text = (ROOT / doc).read_text()
+        assert command in text, doc
+        assert "-R msqd/harp" in text.split(command, 1)[1].splitlines()[0], doc
+
+
+def needed_by(job):
+    """Every job `job` waits for, directly or not."""
+    needs = JOBS[job].get("needs", [])
+    needs = [needs] if isinstance(needs, str) else needs
+    return set(needs).union(*(needed_by(need) for need in needs))
+
+
+def test_a_release_tag_is_packaged_with_its_version_before_anything_is_published():
+    (check,) = [
+        step
+        for step in steps_running("helm-chart", "bin/package_helm_chart")
+        if step.get("if") == "github.ref_type == 'tag'"
+    ]
+    assert 'bin/package_helm_chart "$RELEASE_VERSION"' in check["run"]
+    assert check["env"] == {"RELEASE_VERSION": "${{ github.ref_name }}"}
+    assert "${{" not in check["run"]
+    assert "helm-chart" in needed_by("publish-to-pypi")
+
+
+def test_the_chart_ci_job_checks_the_packaged_listing():
+    (check,) = steps_running("helm-chart", "helm show readme")
+    assert "helm show chart" in check["run"]
+    assert "bin/package_helm_chart" in check["run"]
+
+
+CHART_METADATA = yaml.safe_load((CHART / "Chart.yaml").read_text())
+
+
+def test_chart_has_an_icon_served_from_the_repository():
+    prefix = "https://raw.githubusercontent.com/msqd/harp/main/"
+    icon = CHART_METADATA["icon"]
+    assert icon.startswith(prefix)
+    assert (ROOT / icon.removeprefix(prefix)).is_file()
+
+
+def test_chart_has_keywords_and_maintainers_without_email():
+    assert "harp" in CHART_METADATA["keywords"]
+    assert CHART_METADATA["maintainers"]
+    for maintainer in CHART_METADATA["maintainers"]:
+        assert set(maintainer) == {"name", "url"}
+
+
+def test_chart_requires_the_kubernetes_versions_of_its_apis():
+    # autoscaling/v2 needs 1.23, networking.k8s.io/v1 1.19.
+    assert CHART_METADATA["kubeVersion"] == ">=1.23.0-0"
+    templates = "".join(path.read_text() for path in (CHART / "templates").glob("*.yaml"))
+    assert "autoscaling/v2" in templates
+    assert "networking.k8s.io/v1\n" in templates
+
+
+def test_chart_declares_its_license_and_links_for_artifact_hub():
+    annotations = CHART_METADATA["annotations"]
+    assert annotations["artifacthub.io/license"] == "LGPL-3.0-or-later"
+    assert 'license = "LGPL-3.0-or-later"' in (ROOT / "pyproject.toml").read_text()
+    links = {link["name"]: link["url"] for link in yaml.safe_load(annotations["artifacthub.io/links"])}
+    assert set(links) == {"Documentation", "Source"}
+    assert links["Documentation"].endswith("/start/helm.html")
+
+
+def test_chart_annotations_are_the_last_block_the_packaging_appends_to():
+    assert list(CHART_METADATA)[-1] == "annotations"
+
+
+README = (CHART / "README.md").read_text()
+
+
+def test_readme_links_the_artifact_hub_package_and_the_docs():
+    badge = "https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/harp"
+    assert f"[![Artifact Hub]({badge})](https://artifacthub.io/packages/helm/harp/harp-proxy)" in README
+    assert "https://docs.harp-project.net/en/stable/start/helm.html" in README
+    assert "helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy" in README
+
+
+def test_published_chart_links_the_stable_docs():
+    assert "/en/latest/" not in README
+    assert "/en/stable/" in README
+    links = {
+        link["name"]: link["url"] for link in yaml.safe_load(CHART_METADATA["annotations"]["artifacthub.io/links"])
+    }
+    assert links["Documentation"] == "https://docs.harp-project.net/en/stable/start/helm.html"
+
+
+def test_readme_values_exist_in_the_chart():
+    named = set(re.findall(r"^\| `([\w.]+)`", README, re.MULTILINE))
+    assert {"image.repository", "service.port", "postgresql.enabled", "podSecurityContext", "securityContext"} <= named
+    for path in named:
+        node = VALUES
+        for key in path.split("."):
+            assert key in node, path
+            node = node[key]
+
+
+def test_readme_states_the_defaults_of_the_chart():
+    assert VALUES["podSecurityContext"]["runAsUser"] == VALUES["podSecurityContext"]["runAsGroup"] == 1000
+    assert "uid and gid 1000" in README
+    assert VALUES["securityContext"]["readOnlyRootFilesystem"] is True
+    assert f"| `service.port`              | `{VALUES['service']['port']}`" in README
+    assert [endpoint["port"] for endpoint in VALUES["endpoints"]] == ["8080"]
+
+
+def helm_show(what):
+    result = subprocess.run(["helm", "show", what, str(CHART)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+@requires_helm
+def test_helm_shows_the_listing_of_the_chart():
+    chart = yaml.safe_load(helm_show("chart"))
+    assert chart["icon"] == CHART_METADATA["icon"]
+    assert chart["kubeVersion"] == CHART_METADATA["kubeVersion"]
+    assert "artifacthub.io/license" in chart["annotations"]
+    assert helm_show("readme").strip() == README.strip()
 
 
 def pod_specs(manifests):

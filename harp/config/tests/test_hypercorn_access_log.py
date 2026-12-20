@@ -2,6 +2,7 @@
 the client called its own request, as fields (#1799)."""
 
 import logging
+from types import SimpleNamespace
 
 import pytest
 from hypercorn.logging import Logger
@@ -10,7 +11,7 @@ from harp.config.adapters.hypercorn import HypercornAdapter
 
 
 async def access_log(caplog, *, request_headers=(), response_headers=(), request_time=0.25, status=200):
-    config = HypercornAdapter(system=None)._create_hypercorn_config([])
+    config = HypercornAdapter(system=SimpleNamespace(config={}))._create_hypercorn_config([])
     request = {
         "type": "http",
         "method": "GET",

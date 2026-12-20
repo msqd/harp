@@ -269,7 +269,13 @@
             { "gt": 0, "minimum": 0, "type": "integer" },
             { "type": "null" }
           ],
-          "default": null
+          "default": 33554432
+        },
+        "request_body_budget": {
+          "default": 134217728,
+          "gt": 0,
+          "minimum": 0,
+          "type": "integer"
         },
         "client_read_timeout": {
           "default": 30.0,
@@ -287,6 +293,12 @@
           "minimum": 0,
           "type": "number"
         },
+        "http2_max_concurrent_streams": {
+          "default": 32,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "backlog": { "default": 100, "exclusiveMinimum": 0, "type": "integer" },
         "trusted_proxies": {
           "default": [],
           "items": { "format": "ipvanynetwork", "type": "string" },

@@ -6,9 +6,14 @@ from httpx import AsyncByteStream, Response
 
 from harp.http import RejectedRequest, UpstreamDisconnected
 from harp.http.decompression import BoundedDecoder
+from .budget import REQUEST_BODY_COPIES, RequestBodyBudget
 
 REQUEST_TIMEOUT_STATUS_CODE = 408
 PAYLOAD_TOO_LARGE_STATUS_CODE = 413
+SERVICE_UNAVAILABLE_STATUS_CODE = 503
+
+#: What a request refused for the memory budget is told to wait before retrying, in seconds.
+RETRY_AFTER_SECONDS = "1"
 
 
 class RequestBodyTooSlow(RejectedRequest):
@@ -51,6 +56,49 @@ class MaxSizeStream(AsyncByteStream):
 
     async def aclose(self) -> None:
         await self._stream.aclose()
+
+
+class RequestBodyOverBudget(RejectedRequest):
+    """Raised while reading a request body, or before reading it, when the bytes of request bodies held in memory would
+    exceed the process-wide budget. The client may retry later."""
+
+    def __init__(self):
+        super().__init__(
+            "Request body over memory budget",
+            status=SERVICE_UNAVAILABLE_STATUS_CODE,
+            headers={"Retry-After": RETRY_AFTER_SECONDS, "Connection": "close"},
+        )
+
+
+class BudgetStream(AsyncByteStream):
+    """Passes a request body through, charging each chunk to ``budget`` (``copies`` times its size, the copies held in
+    memory) before handing it on. Raises :class:`RequestBodyTooLarge` when the body would cost more than the whole
+    budget, so could never fit, and :class:`RequestBodyOverBudget` when only what is left cannot pay for a chunk.
+    :meth:`release` gives back all that was charged."""
+
+    def __init__(self, stream: AsyncByteStream, *, budget: RequestBodyBudget, copies: int = REQUEST_BODY_COPIES):
+        self._stream = stream
+        self._budget = budget
+        self._copies = copies
+        self._charged = 0
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._stream:
+            cost = len(chunk) * self._copies
+            if self._charged + cost > self._budget.limit:
+                raise RequestBodyTooLarge()
+            if not self._budget.charge(cost):
+                raise RequestBodyOverBudget()
+            self._charged += cost
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self._stream.aclose()
+
+    def release(self) -> None:
+        """Give back to the budget all that this body was charged. Safe to call more than once."""
+        self._budget.release(self._charged)
+        self._charged = 0
 
 
 class MinRateStream(AsyncByteStream):

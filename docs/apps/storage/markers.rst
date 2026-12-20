@@ -12,21 +12,22 @@ Vocabulary
 
 One prefix per cause:
 
-==============  ==============================================  ==========================================================
-Prefix          Cause                                           Markers
-==============  ==============================================  ==========================================================
-``skip-``       A rule asked for it                             ``skip-storage``, ``skip-request-storage``,
-                                                                ``skip-response-storage``, ``skip-request-body-storage``,
-                                                                ``skip-response-body-storage``,
-                                                                ``skip-request-headers-storage``,
-                                                                ``skip-response-headers-storage``
-``shed-``       Storage dropped data under pressure             ``shed-messages``, ``shed-bodies``
-``truncated-``  A recording cap cut the data                    ``truncated-request-body``, ``truncated-response-body``
-``client-``     The client went away                            ``client-disconnected``
-``upstream-``   The upstream went away                          ``upstream-disconnected``
-``no-store-``   A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
-(none)          The transaction never finished                  ``abandoned``
-==============  ==============================================  ==========================================================
+================  ==============================================  ==========================================================
+Prefix            Cause                                           Markers
+================  ==============================================  ==========================================================
+``skip-``         A rule asked for it                             ``skip-storage``, ``skip-request-storage``,
+                                                                  ``skip-response-storage``, ``skip-request-body-storage``,
+                                                                  ``skip-response-body-storage``,
+                                                                  ``skip-request-headers-storage``,
+                                                                  ``skip-response-headers-storage``
+``shed-``         Storage dropped data under pressure             ``shed-messages``, ``shed-bodies``
+``truncated-``    A recording cap cut the data                    ``truncated-request-body``, ``truncated-response-body``
+``client-``       The client went away                            ``client-disconnected``
+``upstream-``     The upstream went away                          ``upstream-disconnected``
+``over-budget-``  The request body memory budget was full         ``over-budget-request-body``
+``no-store-``     A ``Cache-Control: no-store`` suppressed it     ``no-store-request``, ``no-store-response``
+(none)            The transaction never finished                  ``abandoned``
+================  ==============================================  ==========================================================
 
 The storage worker sets the ``shed-`` markers when it drops the messages or bodies of a transaction because
 of its :attr:`pressure <harp_apps.storage.worker.StorageAsyncWorkerQueue.pressure>`. They tell an empty payload caused
@@ -146,6 +147,19 @@ client got the status and the headers, then a body cut short, so the transaction
 response headers and the body received (up to the recording cap), not an error response. It is graded by TPDEX like a
 completed transaction. The failure counts for the endpoint's liveness as a ``network_error`` under ``break_on``, and
 is logged as one warning line.  The marker is returned by the transaction API.
+
+Budget Markers
+--------------
+
+``over-budget-request-body``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. versionadded:: 0.15
+
+Set by the proxy when a request body crossed ``proxy.request_body_budget`` while it was read: the request bodies held
+in memory by the requests in flight left no room for it. The client got ``503`` with ``Retry-After``, nothing was sent
+upstream, and the transaction is recorded as an error. A request refused on its declared ``Content-Length`` alone is
+not recorded. See :ref:`request body budget <proxy-request-body-budget>`.
 
 Abandoned Marker
 ----------------

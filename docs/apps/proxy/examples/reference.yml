@@ -1,4 +1,5 @@
 proxy:
+  backlog: 100
   client_read_timeout: 30.0
   enabled: true
   endpoints:
@@ -31,9 +32,11 @@ proxy:
         path: /
         timeout: 10.0
         verify: true
+  http2_max_concurrent_streams: 32
   max_recorded_body_size: 1048576
-  max_request_body_size: null
+  max_request_body_size: 33554432
   min_request_body_rate: 1024
+  request_body_budget: 134217728
   request_body_grace_period: 10.0
   tags:
     max_count: 20

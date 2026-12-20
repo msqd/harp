@@ -2,7 +2,9 @@ Helm & Kubernetes
 =================
 
 Each release publishes the ``harp-proxy`` chart to the ``oci://ghcr.io/msqd/charts`` registry. The chart version is
-the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that version by default.
+the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that version by default. It is listed on
+`Artifact Hub <https://artifacthub.io/packages/helm/harp/harp-proxy>`_, with its README, the changes of each version and
+the security report of the HARP and PostgreSQL images. It needs Kubernetes 1.23 or later.
 
 Install or upgrade
 ::::::::::::::::::
@@ -13,6 +15,16 @@ Install or upgrade
 
 This installs (or upgrades) HARP |chart_version|. Without ``--version``, helm takes the latest published chart. The «my-proxy»
 string is the name of the release: choose any name you want.
+
+Verify the chart
+::::::::::::::::
+
+Each published chart carries a build provenance attestation, signed by the release workflow of this repository. Check it
+with the `GitHub CLI <https://cli.github.com/>`_:
+
+.. parsed-literal::
+
+    gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:|chart_version| -R msqd/harp
 
 Container
 :::::::::

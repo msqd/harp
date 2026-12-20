@@ -661,6 +661,17 @@ jobs:
           bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart"
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'appVersion: 0.0.0-ci'
           helm template harp "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'image: "makersquad/harp-proxy:0.0.0-ci"'
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/images:' | grep -F 'makersquad/harp-proxy:0.0.0-ci'
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'icon: https://.*'
+          helm show readme "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/packages/helm/harp/harp-proxy'
+
+      # On a release tag, the same packaging with the tag version: a stable tag without its changelog stops the release
+      # here, before PyPI and the image are published.
+      - name: Package the chart with the release version
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: bin/package_helm_chart "$RELEASE_VERSION" "$RUNNER_TEMP/release-chart"
 
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
@@ -1057,6 +1068,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1072,13 +1085,51 @@ jobs:
         run: bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart"
 
       - name: Push the chart to oci://ghcr.io/msqd/charts
+        id: push
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts
+          PUSHED=$(helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts)
           helm registry logout ghcr.io
+          printf '%s\n' "$PUSHED"
+          DIGEST=$(printf '%s\n' "$PUSHED" | sed -n 's/^Digest: //p')
+          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Install oras
+        run: |
+          bin/install_oras "$RUNNER_TEMP/oras"
+          echo "$RUNNER_TEMP/oras" >> "$GITHUB_PATH"
+
+      # The Artifact Hub verified-publisher metadata, under the tag and the media types Artifact Hub reads.
+      - name: Push the Artifact Hub repository metadata
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: misc/helm/charts
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | oras login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          oras push ghcr.io/msqd/charts/harp-proxy:artifacthub.io \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+          oras logout ghcr.io
+
+      # The attestation is pushed with the Docker credentials, which helm and oras do not leave behind.
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest chart build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/msqd/charts/harp-proxy
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
   # Signed provenance and SBOM attestations for the wheel and the sdist, the ones PyPI serves.
   attest-python-package:
