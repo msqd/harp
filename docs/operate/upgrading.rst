@@ -1,3 +1,25 @@
+.. _upgrading-0-15:
+
+Upgrading to 0.15
+=================
+
+Helm chart
+::::::::::
+
+- **The bundled PostgreSQL is the chart's own**: the Bitnami ``postgresql`` subchart is gone (its images are no longer
+  published), and ``postgresql.enabled: true`` now deploys the official ``postgres`` image, which HARP uses for its
+  storage with no other setting. The Bitnami values (``postgresql.auth.password``, ``postgresql.primary.*``,
+  ``postgresql.service.ports.postgresql`` and the rest) are ignored: the values are now ``postgresql.image``,
+  ``postgresql.auth`` (``username``, ``database``, ``existingSecret``, ``existingSecretPasswordKey``),
+  ``postgresql.persistence``, ``postgresql.resources``, ``postgresql.podSecurityContext`` and
+  ``postgresql.securityContext``. See :doc:`/start/helm`.
+
+  HARP never used the Bitnami database unless you pointed ``storage.url`` at it yourself. If you did, dump it with
+  ``pg_dump`` before upgrading, upgrade, then restore the dump into the new database with ``pg_restore``, HARP stopped
+  (``kubectl scale deploy/<release>-harp-proxy --replicas 0``). Either way, the upgrade leaves the Bitnami volume
+  behind (``data-<release>-postgresql-0``): delete it once you no longer need it, with its Secret
+  (``<release>-postgresql``).
+
 .. _upgrading-0-14:
 
 Upgrading to 0.14

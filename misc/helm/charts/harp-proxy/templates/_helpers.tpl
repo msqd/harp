@@ -60,3 +60,48 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Name of the bundled PostgreSQL's StatefulSet, Service and Secret. At most 52 characters: the StatefulSet controller
+appends an 11-character hash to it in a 63-character label.
+*/}}
+{{- define "harp-proxy.postgresql.fullname" -}}
+{{- printf "%s-postgresql" (include "harp-proxy.fullname" .) | trunc 52 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
+Selector labels of the bundled PostgreSQL. Its name differs from HARP's, so no HARP Service selects its pod.
+*/}}
+{{- define "harp-proxy.postgresql.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "harp-proxy.name" . }}-postgresql
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: database
+{{- end }}
+
+{{/*
+Labels of the bundled PostgreSQL.
+*/}}
+{{- define "harp-proxy.postgresql.labels" -}}
+helm.sh/chart: {{ include "harp-proxy.chart" . }}
+{{ include "harp-proxy.postgresql.selectorLabels" . }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
+Reference to the bundled PostgreSQL's password: the existing Secret given in values, else the chart's own.
+*/}}
+{{- define "harp-proxy.postgresql.passwordSecretKeyRef" -}}
+{{- with .Values.postgresql.auth }}
+name: {{ .existingSecret | default (include "harp-proxy.postgresql.fullname" $) }}
+key: {{ ternary .existingSecretPasswordKey "password" (ne .existingSecret "") }}
+{{- end }}
+{{- end }}
+
+{{/*
+The image of the bundled PostgreSQL, pinned by tag and digest.
+*/}}
+{{- define "harp-proxy.postgresql.image" -}}
+{{- with .Values.postgresql.image }}
+{{- printf "%s:%s@%s" .repository .tag .digest }}
+{{- end }}
+{{- end }}

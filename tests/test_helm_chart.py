@@ -1,10 +1,14 @@
 """The Helm chart starts the image this repository builds."""
 
+import base64
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,10 +153,35 @@ def test_chart_is_linted_scanned_and_packaged_before_any_merge():
     assert "helm-chart" in JOBS["all-checks-passed"]["needs"]
     assert JOBS["helm-chart"]["permissions"] == {"contents": "read"}
     assert steps_running("helm-chart", "bin/package_helm_chart")
-    (scan,) = [step for step in JOBS["helm-chart"]["steps"] if step.get("uses", "").startswith("aquasecurity/")]
-    assert scan["with"]["scan-type"] == "config"
+    (scan,) = [step for step in trivy_scans("helm-chart") if step["with"].get("scan-type") == "config"]
     assert scan["with"]["severity"] == "HIGH,CRITICAL"
     assert scan["with"]["exit-code"] == "1"
+
+
+def trivy_scans(job):
+    return [step for step in JOBS[job]["steps"] if step.get("uses", "").startswith("aquasecurity/trivy-action@")]
+
+
+def test_the_postgresql_image_the_chart_renders_is_scanned_before_any_merge():
+    steps = JOBS["helm-chart"]["steps"]
+    (read,) = [step for step in steps if step.get("id") == "postgresql-image"]
+    assert '"$RUNNER_TEMP/rendered/postgresql.yaml"' in read["run"]
+    assert 'select(.kind == "StatefulSet")' in read["run"]
+    (scan,) = [step for step in trivy_scans("helm-chart") if "image-ref" in step["with"]]
+    assert scan["with"]["image-ref"] == "${{ steps.postgresql-image.outputs.image }}"
+    assert steps.index(read) < steps.index(scan)
+    (harp_scan,) = trivy_scans("build-docker-image-development")
+    for option in ("severity", "ignore-unfixed", "exit-code"):
+        assert scan["with"][option] == harp_scan["with"][option], option
+    # Never run: the chart starts PostgreSQL as its own user, and serves no TLS.
+    assert scan["with"]["skip-files"].split(",") == ["/usr/local/bin/gosu", "/etc/ssl/private/ssl-cert-snakeoil.key"]
+
+
+def test_chart_renders_are_tested_with_the_pinned_helm():
+    (install,) = steps_running("test-backend-e2e", "bin/install_helm")
+    steps = JOBS["test-backend-e2e"]["steps"]
+    (tests,) = steps_running("test-backend-e2e", "pytest tests")
+    assert steps.index(install) < steps.index(tests)
 
 
 def test_every_candidate_image_starts_from_the_rendered_chart_before_it_is_pushed():
@@ -176,3 +205,182 @@ def test_chart_is_pushed_on_release_tags_only_after_the_image():
 def test_no_other_job_pushes_a_chart():
     pushing = {name for name, job in JOBS.items() if "helm push" in str(job.get("steps"))}
     assert pushing == {"publish-helm-chart"}
+
+
+def test_chart_has_no_subchart():
+    chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
+    assert "dependencies" not in chart
+    assert not (CHART / "Chart.lock").exists()
+    assert not (CHART / "charts").exists()
+    for path in (ROOT / "bin" / "package_helm_chart", ROOT / ".github" / "workflows" / "cicd.yml"):
+        assert "subchart" not in path.read_text(), path
+
+
+requires_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+POSTGRESQL = ["--set", "postgresql.enabled=true"]
+
+
+def helm_template(*args):
+    """`helm template` of release `my-harp` as a list of manifests."""
+    command = ["helm", "template", "my-harp", str(CHART), "--namespace", "prod", *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return [manifest for manifest in yaml.safe_load_all(result.stdout) if manifest]
+
+
+def of_kind(manifests, kind):
+    return [manifest for manifest in manifests if manifest["kind"] == kind]
+
+
+def postgresql_pod(manifests):
+    (statefulset,) = of_kind(manifests, "StatefulSet")
+    return statefulset["spec"]["template"]
+
+
+@requires_helm
+def test_bundled_postgresql_runs_the_official_image_pinned_by_tag_and_digest():
+    (container,) = postgresql_pod(helm_template(*POSTGRESQL))["spec"]["containers"]
+    image = VALUES["postgresql"]["image"]
+    assert image["repository"] == "postgres"
+    assert container["image"] == f"postgres:{image['tag']}@{image['digest']}"
+    assert re.fullmatch(r"\d+\.\d+-[a-z]+", image["tag"])
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", image["digest"])
+
+
+@requires_helm
+def test_bundled_postgresql_is_hardened_like_the_proxy_pod():
+    pod = postgresql_pod(helm_template(*POSTGRESQL))["spec"]
+    (container,) = pod["containers"]
+    assert pod["automountServiceAccountToken"] is False
+    assert pod["securityContext"]["runAsNonRoot"] is True
+    assert pod["securityContext"]["seccompProfile"] == {"type": "RuntimeDefault"}
+    assert container["securityContext"] == VALUES["securityContext"]
+    empty_dirs = {volume["name"] for volume in pod["volumes"] if "emptyDir" in volume}
+    mounted = {mount["mountPath"]: mount["name"] for mount in container["volumeMounts"]}
+    assert mounted["/var/run/postgresql"] in empty_dirs
+    assert mounted["/tmp"] in empty_dirs
+
+
+@requires_helm
+def test_bundled_postgresql_keeps_its_data_on_a_persistent_volume_claim():
+    manifests = helm_template(*POSTGRESQL)
+    (statefulset,) = of_kind(manifests, "StatefulSet")
+    (claim,) = statefulset["spec"]["volumeClaimTemplates"]
+    assert claim["spec"]["resources"]["requests"]["storage"] == VALUES["postgresql"]["persistence"]["size"]
+    (container,) = postgresql_pod(manifests)["spec"]["containers"]
+    assert {"name": claim["metadata"]["name"], "mountPath": "/var/lib/postgresql"} in container["volumeMounts"]
+
+
+@requires_helm
+def test_bundled_postgresql_has_a_headless_service_only_it_is_behind():
+    manifests = helm_template(*POSTGRESQL)
+    (statefulset,) = of_kind(manifests, "StatefulSet")
+    pod_labels = postgresql_pod(manifests)["metadata"]["labels"]
+    (headless,) = [service for service in of_kind(manifests, "Service") if service["spec"].get("clusterIP") == "None"]
+    assert statefulset["spec"]["serviceName"] == headless["metadata"]["name"]
+    assert headless["spec"]["ports"] == [{"name": "postgresql", "port": 5432, "targetPort": "postgresql"}]
+    assert headless["spec"]["selector"].items() <= pod_labels.items()
+    for service in of_kind(manifests, "Service"):
+        if service is not headless:
+            assert not service["spec"]["selector"].items() <= pod_labels.items(), service["metadata"]["name"]
+
+
+@requires_helm
+def test_no_postgresql_by_default():
+    manifests = helm_template()
+    assert not of_kind(manifests, "StatefulSet")
+    assert not of_kind(manifests, "Secret")
+
+
+def harp_pod(manifests):
+    (deployment,) = of_kind(manifests, "Deployment")
+    return deployment["spec"]["template"]["spec"]
+
+
+def environment(container):
+    return {variable["name"]: variable for variable in container.get("env") or []}
+
+
+@requires_helm
+def test_bundled_postgresql_password_is_generated_in_a_secret_kept_by_helm():
+    (secret,) = of_kind(helm_template(*POSTGRESQL), "Secret")
+    assert secret["metadata"]["name"] == "my-harp-harp-proxy-postgresql"
+    assert secret["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
+    assert re.fullmatch(r"[A-Za-z0-9]{32}", base64.b64decode(secret["data"]["password"]).decode())
+
+
+EXISTING_SECRET = [
+    "--set",
+    "postgresql.auth.existingSecret=db",
+    "--set",
+    "postgresql.auth.existingSecretPasswordKey=pw",
+]
+
+
+@requires_helm
+@pytest.mark.parametrize(
+    "args, secret",
+    [
+        ([], {"name": "my-harp-harp-proxy-postgresql", "key": "password"}),
+        (EXISTING_SECRET, {"name": "db", "key": "pw"}),
+    ],
+)
+def test_harp_and_postgresql_read_the_password_from_the_secret(args, secret):
+    manifests = helm_template(*POSTGRESQL, *args)
+    (postgresql,) = postgresql_pod(manifests)["spec"]["containers"]
+    database = environment(postgresql)
+    assert database["POSTGRES_PASSWORD"] == {"name": "POSTGRES_PASSWORD", "valueFrom": {"secretKeyRef": secret}}
+    assert database["POSTGRES_USER"]["value"] == "harp"
+    assert database["POSTGRES_DB"]["value"] == "harp"
+    (harp,) = harp_pod(manifests)["containers"]
+    # Kubernetes expands $(POSTGRESQL_PASSWORD) when it starts the container: the pod spec holds the reference only.
+    assert harp["env"][:2] == [
+        {"name": "POSTGRESQL_PASSWORD", "valueFrom": {"secretKeyRef": secret}},
+        {
+            "name": "HARP_STORAGE__URL",
+            "value": "postgresql+asyncpg://harp:$(POSTGRESQL_PASSWORD)@my-harp-harp-proxy-postgresql:5432/harp",
+        },
+    ]
+
+
+@requires_helm
+def test_an_existing_secret_is_used_as_is():
+    assert not of_kind(helm_template(*POSTGRESQL, *EXISTING_SECRET), "Secret")
+
+
+@requires_helm
+def test_the_password_is_in_no_manifest_nor_value_but_its_secret():
+    command = ["helm", "install", "my-harp", str(CHART), "--dry-run=client", "--debug", *POSTGRESQL]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "COMPUTED VALUES:" in result.stdout
+    manifests = [manifest for manifest in yaml.safe_load_all(result.stdout.split("MANIFEST:\n")[1]) if manifest]
+    (secret,) = of_kind(manifests, "Secret")
+    encoded = secret["data"]["password"]
+    assert base64.b64decode(encoded).decode() not in result.stdout
+    assert result.stdout.count(encoded) == 1
+
+
+@requires_helm
+def test_harp_waits_for_the_bundled_postgresql_to_accept_connections():
+    pod = harp_pod(helm_template(*POSTGRESQL))
+    (wait,) = pod["initContainers"]
+    assert wait["image"] == f"postgres:{VALUES['postgresql']['image']['tag']}@{VALUES['postgresql']['image']['digest']}"
+    assert "pg_isready --host my-harp-harp-proxy-postgresql --port 5432" in " ".join(wait["command"])
+    assert wait["securityContext"] == VALUES["securityContext"]
+
+
+@requires_helm
+def test_bundled_postgresql_is_probed_on_its_tcp_port():
+    (container,) = postgresql_pod(helm_template(*POSTGRESQL))["spec"]["containers"]
+    for probe in ("readinessProbe", "livenessProbe"):
+        command = " ".join(container[probe]["exec"]["command"])
+        assert "pg_isready --host 127.0.0.1 --port 5432" in command, probe
+
+
+@requires_helm
+def test_no_storage_url_nor_wait_from_the_chart_by_default():
+    pod = harp_pod(helm_template())
+    (harp,) = pod["containers"]
+    assert "HARP_STORAGE__URL" not in environment(harp)
+    assert "initContainers" not in pod
