@@ -1,0 +1,1 @@
+Helm chart: a ``values.schema.json`` checks the values: an unknown key, a wrong type, a value outside its choices, a security context weaker than the Pod Security Standards' restricted profile, or a ``proxy`` key in ``harp.settings`` fails ``helm install``, ``upgrade``, ``template`` and ``lint``.

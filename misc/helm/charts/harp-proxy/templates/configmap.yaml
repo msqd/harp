@@ -34,10 +34,6 @@ data:
           {{- end }}
         {{- end }}
 
-    {{- if .Values.settings }}
-    {{ toYaml .Values.settings | nindent 4 }}
-    {{- end }}
-
     {{- if .Values.harp.settings }}
     {{ toYaml .Values.harp.settings | nindent 4 }}
     {{- end }}

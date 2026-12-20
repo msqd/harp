@@ -29,7 +29,7 @@ spec:
       # HARP reads HARP_* variables as configuration: service links would inject HARP_<SERVICE>_* ones.
       enableServiceLinks: false
       serviceAccountName: {{ include "harp-proxy.serviceAccountName" . }}
-      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken | default false }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.postgresql.enabled }}

@@ -1,0 +1,1 @@
+Helm chart: values are checked against a schema, so an unknown key or a weakened security context now fails the upgrade; the undeclared ``settings`` alias is removed (move it under ``harp.settings``), ``harp.settings.proxy`` is refused, and a null ``serviceAccount.automountServiceAccountToken`` mounts no token. See the upgrade notes.
