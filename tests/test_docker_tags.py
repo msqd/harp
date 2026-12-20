@@ -47,3 +47,14 @@ def test_images_are_named_for_both_registries():
         "ghcr.io/msqd/harp:0.11",
         "makersquad/harp-proxy:0.11",
     ]
+
+
+def test_only_the_highest_stable_release_is_the_latest_release():
+    assert docker_tags.is_latest("0.12.0", GIT_TAGS) is True
+    assert docker_tags.is_latest("0.11.1", GIT_TAGS) is False
+    assert docker_tags.is_latest("0.13.0-rc1", [*GIT_TAGS, "0.13.0-rc1"]) is False
+
+
+def test_latest_release_follows_the_docker_latest_tag():
+    for version in ("0.12.0", "0.11.1", "0.10.1"):
+        assert docker_tags.is_latest(version, GIT_TAGS) == ("latest" in names(version))

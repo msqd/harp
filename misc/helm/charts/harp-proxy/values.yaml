@@ -37,11 +37,47 @@ endpoints:
         path: /
         timeout: 10.0
 
+# A PostgreSQL deployed by the chart for HARP's storage, for evaluation: one pod, no backup, no replication. HARP uses
+# it with no other setting. In production, leave it disabled and set `storage.url` in `harp.settings` to your own
+# database.
 postgresql:
   enabled: false
-  service:
-    ports:
-      postgresql: 5432
+  # The official image, pinned by tag and digest.
+  image:
+    repository: postgres
+    tag: "18.7-trixie"
+    digest: "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
+    pullPolicy: IfNotPresent
+  # HARP connects as `username` to `database`, which PostgreSQL creates at its first start. Both go into HARP's storage
+  # url: keep them to letters, digits and `-._~`.
+  auth:
+    username: harp
+    database: harp
+    # The name of a Secret of yours holding the password, under `existingSecretPasswordKey`. The password goes into
+    # HARP's storage url too: keep it to letters, digits and `-._~`. Empty: the chart generates a random password in a
+    # Secret of its own, kept across `helm upgrade` and `helm uninstall`.
+    existingSecret: ""
+    existingSecretPasswordKey: password
+  persistence:
+    size: 8Gi
+    # Empty: the cluster's default storage class.
+    storageClass: ""
+  resources: {}
+  # The image runs as the unprivileged user `postgres` (uid and gid 999).
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  # The root filesystem is read-only: the chart mounts an emptyDir at /var/run/postgresql (the socket) and at /tmp.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
 
 imagePullSecrets: []
 nameOverride: ""

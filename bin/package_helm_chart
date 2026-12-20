@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages the Helm chart for a version: the chart version and its appVersion are both that version, so the default
-# image tag is the one the release pushes. The postgresql subchart is the vendored archive in charts/.
+# image tag is the one the release pushes.
 # Usage: bin/package_helm_chart <version> <destination>   # needs helm on PATH
 set -euo pipefail
 

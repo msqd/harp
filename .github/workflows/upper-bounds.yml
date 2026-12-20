@@ -53,6 +53,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # tests/test_helm_chart.py renders the chart of an earlier commit.
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
@@ -68,6 +70,12 @@ jobs:
         run: >-
           uv sync --resolution lowest-direct --all-extras
           --no-build --no-binary-package svix-ksuid --no-binary-package python-baseconv
+
+      # The runner's helm is older: tests/test_helm_chart.py renders the chart with the pinned one.
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
       - name: Run backend tests
         run: uv run --no-sync pytest -n auto -m 'not subprocess'
