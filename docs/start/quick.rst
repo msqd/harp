@@ -29,7 +29,7 @@ Alternatively, use our Docker image:
 
 .. code-block:: shell
 
-    docker run -it --rm \
+    docker run --init -it --rm \
                -p 4000-4100:4000-4100 \
                makersquad/harp-proxy:latest \
                server --endpoint httpbin=4000:http://httpbin.org/

@@ -21,9 +21,10 @@ For Docker installs, the harp CLI being the default command of the container you
 command directly.
 
 .. code-block:: shell
-    :emphasize-lines: 3
+    :emphasize-lines: 4
 
-    docker run -it --rm \
+    docker run --init -it --rm \
+           -p 4000:4000 \
            makersquad/harp-proxy \
            server --endpoint httpbin=4000:https://httpbin.org
 
