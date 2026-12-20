@@ -28,8 +28,11 @@ privilege escalation and every capability dropped; an ``emptyDir`` is mounted at
 Services
 ::::::::
 
-Services are defined for each of the endpoints configured in your values. If you define a ``foobar`` endpoint, you will
-get an internal ``foobar-proxy`` service in your cluster, that your applications can use as the proxied endpoint.
+The dashboard gets a ``<release>-harp-proxy-dashboard`` service (port 4080, ``service.port``). Services are also defined
+for each of the endpoints configured in your values. If you define a ``foobar`` endpoint, you will get an internal
+``<release>-harp-proxy-foobar`` service in your cluster (or the name you set in the endpoint's ``serviceName``), on port
+80, that your applications can use as the proxied endpoint. After an install, the chart notes give the ``kubectl
+port-forward`` commands for each of them, and ``helm test <release>`` checks the dashboard service answers.
 
 
 Ingress
