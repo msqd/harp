@@ -773,6 +773,12 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
 
+      # The Dockerfile strips the package manager, util-linux, login and perl: none may come back, nothing left may lose a library.
+      - name: Image is stripped
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: bin/check_docker_stripped "${TAGS%%,*}"
+
       - name: Smoke test Docker image
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
@@ -941,6 +947,12 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+
+      # The Dockerfile strips the package manager, util-linux, login and perl: none may come back, nothing left may lose a library.
+      - name: Image is stripped
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: bin/check_docker_stripped "${TAGS%%,*}"
 
       - name: Smoke test Docker image
         env:

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Fails if the image ships what its Dockerfile strips, or if what stays no longer links.
+# dpkg is gone from the image, so the check looks at the files the removed packages own. Usage: bin/check_docker_stripped <image>
+set -euo pipefail
+
+image="${1:?usage: check_docker_stripped <image>}"
+
+docker run --rm -u 0 --entrypoint sh "$image" -c '
+status=0
+
+# One path per removed package family: dpkg, apt, perl-base, util-linux and login, ncurses, systemd, udev.
+for path in \
+    /usr/bin/dpkg /usr/bin/dpkg-query /usr/bin/apt /usr/bin/apt-get /usr/bin/perl /usr/bin/mount /usr/bin/lsblk /usr/bin/uuidgen \
+    /usr/bin/login /usr/bin/su /usr/bin/tput /usr/bin/logger \
+    /usr/lib/*-linux-gnu/libblkid.so.1 /usr/lib/*-linux-gnu/libmount.so.1 /usr/lib/*-linux-gnu/libsmartcols.so.1 \
+    /usr/lib/*-linux-gnu/libuuid.so.1 /usr/lib/*-linux-gnu/libsystemd.so.0 /usr/lib/*-linux-gnu/libudev.so.1 \
+    /usr/lib/*-linux-gnu/libncursesw.so.6 /usr/lib/*-linux-gnu/libapt-pkg.so.7.0; do
+    if [ -e "$path" ]; then
+        echo "failed: $path is in the image, it must be stripped" >&2
+        status=1
+    fi
+done
+
+# Nothing left may need a library that was stripped.
+for file in /bin/* /usr/bin/* /usr/local/bin/python3* /usr/local/lib/python3*/lib-dynload/*.so /usr/local/lib/libpython*.so*; do
+    if ldd "$file" 2>/dev/null | grep -q "not found"; then
+        echo "failed: $file links a library missing from the image" >&2
+        status=1
+    fi
+done
+
+exit "$status"
+'
+echo "ok: $image is stripped, every remaining binary links"
