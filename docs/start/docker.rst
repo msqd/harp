@@ -216,6 +216,6 @@ On Kubernetes, an ephemeral debug container does the same:
 
 .. code-block:: shell
 
-    kubectl debug -it <pod> --image=nicolaka/netshoot --target=harp
+    kubectl debug -it <pod> --image=nicolaka/netshoot --target=harp-proxy
 
 .. include:: _next_steps.rst
