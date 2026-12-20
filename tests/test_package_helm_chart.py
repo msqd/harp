@@ -135,6 +135,14 @@ def test_packaged_chart_without_a_changelog_has_images_only(tmp_path):
 
 
 @requires_helm
+@pytest.mark.parametrize("version", ["0.15.0-rc1", "0.15.0-beta1", "0.15.0-alpha1"])
+def test_a_pre_release_packages_without_changes(version, tmp_path):
+    annotations = package(version, tmp_path)["annotations"]
+    assert "artifacthub.io/images" in annotations
+    assert "artifacthub.io/changes" not in annotations
+
+
+@requires_helm
 def test_a_release_version_without_its_changelog_fails_packaging(tmp_path):
     result = subprocess.run([PACKAGE, "99.0.0", tmp_path], capture_output=True, text=True)
     assert result.returncode != 0

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packages the Helm chart for a version: the chart version and its appVersion are both that version, so the default
 # image tag is the one the release pushes. The Artifact Hub annotations that depend on the release (the images, the
-# changes of docs/changelogs/<version>.rst, required but for the CI dry run 0.0.0-ci) go into a temporary copy of the chart, as `helm package` has no flag for them.
+# changes of docs/changelogs/<version>.rst, required of a stable X.Y.Z only) go into a temporary copy of the chart, as `helm package` has no flag for them.
 # Usage: bin/package_helm_chart <version> <destination>   # needs helm on PATH
 set -euo pipefail
 
@@ -16,9 +16,10 @@ helm lint --strict "$chart"
 postgresql_image="$(helm template harp "$chart" --set postgresql.enabled=true | sed -n 's/^ *image: "\{0,1\}\(postgres:[^"@ ]*\).*/\1/p' | sort -u)"
 test -n "$postgresql_image"
 
-# A release (a tag version, X.Y.Z) needs its changelog. The CI dry run (0.0.0-ci) has none: the chart carries no changes.
+# A stable release (X.Y.Z) needs its changelog. A version with a pre-release part (0.15.0-rc1, the CI dry run 0.0.0-ci) has
+# none: the chart carries no changes.
 changelog="$root/docs/changelogs/$version.rst"
-if [ "$version" = "0.0.0-ci" ]; then
+if [[ "$version" == *-* ]]; then
     changelog="-"
 elif [ ! -f "$changelog" ]; then
     echo "package_helm_chart: no changelog for release $version: docs/changelogs/$version.rst is missing" >&2

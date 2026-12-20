@@ -648,6 +648,25 @@ def test_oras_is_installed_pinned_by_checksum_like_helm():
     assert "sha256sum --check --strict" in script
 
 
+def needed_by(job):
+    """Every job `job` waits for, directly or not."""
+    needs = JOBS[job].get("needs", [])
+    needs = [needs] if isinstance(needs, str) else needs
+    return set(needs).union(*(needed_by(need) for need in needs))
+
+
+def test_a_release_tag_is_packaged_with_its_version_before_anything_is_published():
+    (check,) = [
+        step
+        for step in steps_running("helm-chart", "bin/package_helm_chart")
+        if step.get("if") == "github.ref_type == 'tag'"
+    ]
+    assert 'bin/package_helm_chart "$RELEASE_VERSION"' in check["run"]
+    assert check["env"] == {"RELEASE_VERSION": "${{ github.ref_name }}"}
+    assert "${{" not in check["run"]
+    assert "helm-chart" in needed_by("publish-to-pypi")
+
+
 def test_the_chart_ci_job_checks_the_packaged_listing():
     (check,) = steps_running("helm-chart", "helm show readme")
     assert "helm show chart" in check["run"]

@@ -665,6 +665,14 @@ jobs:
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'icon: https://.*'
           helm show readme "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/packages/helm/harp/harp-proxy'
 
+      # On a release tag, the same packaging with the tag version: a stable tag without its changelog stops the release
+      # here, before PyPI and the image are published.
+      - name: Package the chart with the release version
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: bin/package_helm_chart "$RELEASE_VERSION" "$RUNNER_TEMP/release-chart"
+
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
     name: All Checks Passed
