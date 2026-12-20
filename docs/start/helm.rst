@@ -2,7 +2,9 @@ Helm & Kubernetes
 =================
 
 Each release publishes the ``harp-proxy`` chart to the ``oci://ghcr.io/msqd/charts`` registry. The chart version is
-the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that version by default.
+the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that version by default. It is listed on
+`Artifact Hub <https://artifacthub.io/packages/helm/harp/harp-proxy>`_, with its README, the changes of each version and
+the security report of the HARP and PostgreSQL images. It needs Kubernetes 1.23 or later.
 
 Install or upgrade
 ::::::::::::::::::
@@ -23,6 +25,10 @@ has no init process: ``harp-proxy`` runs as PID 1 and stops cleanly on ``SIGTERM
 By default the pod runs as the image's unprivileged user (uid and gid 1000), with a read-only root filesystem, no
 privilege escalation and every capability dropped; an ``emptyDir`` is mounted at ``/tmp``. Override
 ``podSecurityContext`` and ``securityContext`` in your values to change it.
+
+HARP never calls the Kubernetes API, so no pod mounts a service account token: ``serviceAccount.automountServiceAccountToken``
+is ``false`` and applies to the service account, the HARP pod and the ``helm test`` pod (the bundled PostgreSQL pod never
+mounts one). Set it to ``true`` only if you need the token.
 
 
 Services
