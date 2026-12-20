@@ -99,8 +99,7 @@ def _resetting_cut_streams(stream_send):
             # buffer itself once it finds the stream closed.
             await buffer.close()
             with suppress(protocol.priority.MissingStreamError):
-                self.priority.unblock(event.stream_id)
-            await self.has_data.set()
+                self.priority.unblock(event.stream_id)  # woken by the closing of the stream below
             await self._flush()
         await stream_send(self, event)
 
