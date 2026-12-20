@@ -139,7 +139,8 @@ class UpdateCheck:
                 async with httpx.AsyncClient(timeout=TIMEOUT, trust_env=True, headers=headers) as client:
                     versions = _stable_versions(await _fetch(client, self.settings.url))
         except Exception as exc:
-            logger.debug("Update check failed, ignored: %r", exc)
+            # Never %r: some exceptions (UnicodeDecodeError) repr the response body.
+            logger.debug("Update check failed, ignored: %s: %.200s", type(exc).__name__, exc)
             return
         self._record(versions)
 

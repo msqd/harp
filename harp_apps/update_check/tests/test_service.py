@@ -354,3 +354,27 @@ def test_whole_fetch_is_bounded_to_three_seconds():
     from harp_apps.update_check.service import OVERALL_TIMEOUT
 
     assert OVERALL_TIMEOUT == 3.0
+
+
+async def test_failure_log_names_the_error_never_the_body(pypi_mock, caplog):
+    secret = b'{"x": "\xff' + b"SECRET-BODY" * 500
+    pypi_mock.respond(content=secret)
+
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        await make().check()
+
+    (record,) = [r for r in caplog.records if r.name == LOGGER and r.levelno == logging.DEBUG]
+    message = record.getMessage()
+    assert "UnicodeDecodeError" in message
+    assert "SECRET-BODY" not in message
+    assert len(message.encode()) < 1024
+
+
+async def test_failure_log_names_the_error_type_and_message(pypi_mock, caplog):
+    pypi_mock.respond(text="not json")
+
+    with caplog.at_level(logging.DEBUG, logger=LOGGER):
+        await make().check()
+
+    messages = [r.getMessage() for r in caplog.records if r.name == LOGGER]
+    assert any("JSONDecodeError" in m and "Expecting value" in m for m in messages)
