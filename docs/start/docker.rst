@@ -107,6 +107,56 @@ Then run the container again, binding it to ``/etc/harp.yaml``:
     docker run --init -it --rm -p 4000-4100:4000-4100 --volume $(pwd)/harp.yaml:/etc/harp.yaml makersquad/harp-proxy server
 
 
+.. _docker-host-service:
+
+Reach a service running on the Docker host
+::::::::::::::::::::::::::::::::::::::::::
+
+Inside the container, ``localhost`` is the container itself, not your machine. An endpoint such as
+``url: http://localhost:8000`` therefore fails with ``Service Unavailable (remote server unavailable)``, even though the
+service runs fine on the host. Use one of the following, depending on your platform.
+
+**Linux, with the host network.** The container shares the network of the host, so ``localhost`` is the host. Ports are
+published by the host network: do not pass ``-p``.
+
+.. code-block:: yaml
+
+    proxy:
+      endpoints:
+        - name: local-api
+          url: http://localhost:8000
+          port: 4000
+
+.. code-block:: shell
+
+    docker run --init -it --rm --network host --volume $(pwd)/harp.yaml:/etc/harp.yaml makersquad/harp-proxy server
+
+**Linux, with a bridge network.** Keep ``-p`` and map the name ``host.docker.internal`` to the host gateway with
+``--add-host``:
+
+.. code-block:: yaml
+
+    proxy:
+      endpoints:
+        - name: local-api
+          url: http://host.docker.internal:8000
+          port: 4000
+
+.. code-block:: shell
+
+    docker run --init -it --rm -p 4000-4100:4000-4100 --add-host=host.docker.internal:host-gateway --volume $(pwd)/harp.yaml:/etc/harp.yaml makersquad/harp-proxy server
+
+The service must listen on an address the bridge can reach (``0.0.0.0``, not only ``127.0.0.1``).
+
+**Docker Desktop (macOS, Windows).** Containers run in a virtual machine, so ``--network host`` does not reach your
+machine. Docker Desktop resolves ``host.docker.internal`` to the host out of the box, so the endpoint above works with the
+usual ``-p`` and no ``--add-host``:
+
+.. code-block:: shell
+
+    docker run --init -it --rm -p 4000-4100:4000-4100 --volume $(pwd)/harp.yaml:/etc/harp.yaml makersquad/harp-proxy server
+
+
 Use docker compose
 ::::::::::::::::::
 
