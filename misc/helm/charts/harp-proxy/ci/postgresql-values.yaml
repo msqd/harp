@@ -1,0 +1,11 @@
+# `ct install` values: the bundled PostgreSQL.
+harp:
+  container:
+    env:
+      HARP_NO_UPDATE_CHECK: "1"
+endpoints:
+  - name: self
+    port: "8080"
+    url: http://127.0.0.1:4080/
+postgresql:
+  enabled: true
