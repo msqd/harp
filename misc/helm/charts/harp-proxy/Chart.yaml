@@ -1,11 +1,33 @@
 apiVersion: v2
 name: harp-proxy
-description: HTTP API Runtime Proxy
+description: HARP, an open-source API runtime proxy that improves the reliability, performance, security and observability of your APIs
 type: application
 home: https://github.com/msqd/harp
+icon: https://raw.githubusercontent.com/msqd/harp/main/docs/images/logo.png
 sources:
   - https://github.com/msqd/harp
+keywords:
+  - harp
+  - proxy
+  - api
+  - http
+  - reverse-proxy
+  - observability
+  - cache
+maintainers:
+  - name: Romain Dorgueil
+    url: https://github.com/hartym
+# autoscaling/v2 (the HorizontalPodAutoscaler) needs 1.23, networking.k8s.io/v1 (the Ingress) 1.19.
+kubeVersion: ">=1.23.0-0"
 # The release workflow sets both to the release version (bin/package_helm_chart), so a published chart pulls the image
 # of its release. Unpackaged, the chart pulls `unstable`, the image of the main branch.
 version: "0.0.0-dev"
 appVersion: "unstable"
+# Keep this block last: bin/package_helm_chart appends the release-dependent annotations (images, changes) to it.
+annotations:
+  artifacthub.io/license: LGPL-3.0-or-later
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://docs.harp-project.net/en/latest/start/helm.html
+    - name: Source
+      url: https://github.com/msqd/harp

@@ -1,0 +1,56 @@
+# HARP
+
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/harp)](https://artifacthub.io/packages/helm/harp/harp-proxy)
+
+[HARP](https://github.com/msqd/harp) is an open-source API runtime proxy that improves the reliability, performance,
+security and observability of the APIs you use. This chart deploys it on Kubernetes: the proxy, its dashboard, and
+optionally a PostgreSQL for its storage.
+
+The chart version is the HARP version, and the chart pulls the `makersquad/harp-proxy` image of that version.
+
+## Install
+
+```shell
+helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy --version <version>
+```
+
+Without `--version`, helm takes the latest published chart. `my-proxy` is the name of the release: choose any name.
+Requires Kubernetes 1.23 or later.
+
+## What it deploys
+
+- A `Deployment` running `harp-proxy server`, configured from a `ConfigMap`.
+- A dashboard `Service` on port 4080 (`service.port`), and one `Service` per entry of `endpoints` (on port 80, proxying
+  to the container port named in `endpoints[].port`, `8080` for the default `httpbin` endpoint).
+- Optionally an `Ingress` (`ingress.enabled`) and a `HorizontalPodAutoscaler` (`autoscaling.enabled`).
+- Optionally a PostgreSQL (`postgresql.enabled`).
+
+## Main values
+
+| Value                       | Default                  | Purpose                                                                  |
+| --------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| `image.repository`          | `makersquad/harp-proxy`  | The image; its tag is the chart's `appVersion`                           |
+| `service.port`              | `4080`                   | Port of the dashboard service                                            |
+| `endpoints`                 | one `httpbin` on `8080`  | The proxied endpoints, one container port and one service each           |
+| `harp.settings`             | `{}`                     | Extra HARP settings, for example `dashboard.auth` or `storage.url`       |
+| `postgresql.enabled`        | `false`                  | Deploy a PostgreSQL next to HARP, for evaluation                         |
+| `postgresql.image`          | `postgres`, pinned       | The official image, by tag and digest                                    |
+| `podSecurityContext`        | uid/gid 1000, seccomp    | Runs as the image's unprivileged user `harp`                             |
+| `securityContext`           | read-only root, no caps  | No privilege escalation, every capability dropped, read-only filesystem  |
+
+The dashboard requires a login. Without `dashboard.auth` in `harp.settings`, HARP generates a password for the `admin`
+user at each pod start and logs it once.
+
+The bundled PostgreSQL is one pod with no backup and no replication: in production, leave it disabled and set
+`storage.url` in `harp.settings` to your own database. Its password is generated into a Secret kept across upgrades, or
+read from the Secret named in `postgresql.auth.existingSecret`.
+
+The default `podSecurityContext` and `securityContext` run the pod as uid and gid 1000, with a read-only root
+filesystem (an `emptyDir` at `/tmp`), no privilege escalation and every capability dropped. Override them in your values
+to change it.
+
+## Documentation
+
+- [Helm & Kubernetes](https://docs.harp-project.net/en/latest/start/helm.html): every value, the database, the ingress.
+- [HARP documentation](https://docs.harp-project.net/en/latest/)
+- [Source and issues](https://github.com/msqd/harp)

@@ -661,6 +661,9 @@ jobs:
           bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart"
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'appVersion: 0.0.0-ci'
           helm template harp "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'image: "makersquad/harp-proxy:0.0.0-ci"'
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/images:' | grep -F 'makersquad/harp-proxy:0.0.0-ci'
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'icon: https://.*'
+          helm show readme "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/packages/helm/harp/harp-proxy'
 
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
@@ -1067,6 +1070,24 @@ jobs:
           printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
           helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts
           helm registry logout ghcr.io
+
+      - name: Install oras
+        run: |
+          bin/install_oras "$RUNNER_TEMP/oras"
+          echo "$RUNNER_TEMP/oras" >> "$GITHUB_PATH"
+
+      # The Artifact Hub verified-publisher metadata, under the tag and the media types Artifact Hub reads.
+      - name: Push the Artifact Hub repository metadata
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: misc/helm/charts
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | oras login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          oras push ghcr.io/msqd/charts/harp-proxy:artifacthub.io \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+          oras logout ghcr.io
 
   # Signed provenance and SBOM attestations for the wheel and the sdist, the ones PyPI serves.
   attest-python-package:
