@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 import yaml
@@ -242,7 +243,8 @@ def test_notes_say_the_dashboard_login_is_configured_when_auth_is_set():
 @requires_helm
 def test_notes_give_the_ingress_dashboard_url():
     _, notes = helm_install_dry_run("--set", "ingress.enabled=true")
-    assert "http://chart-example.local/" in [line.strip() for line in notes.splitlines()]
+    urls = [urlparse(line.strip()) for line in notes.splitlines() if line.strip().startswith("http://")]
+    assert [(url.scheme, url.hostname, url.path) for url in urls] == [("http", "chart-example.local", "/")]
 
 
 @requires_helm
