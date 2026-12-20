@@ -28,7 +28,9 @@ stops cleanly on ``SIGTERM``, which is how the :doc:`Helm chart <helm>` runs it.
 ``docker run --init``, a minimal init process that also reaps any orphaned child process.
 
 The image installs the ``argon2``, ``postgresql`` and ``sentry`` extras, so ``dashboard.auth.algorithm: argon2`` and
-PostgreSQL storage work out of the box. It has no pip: anything else needs a derived image.
+PostgreSQL storage work out of the box. It has no pip and no package manager (no ``apt``, ``dpkg`` or ``perl``), and none of the mount, login and ``util-linux``
+tools: they carry most of the base image's unfixed vulnerabilities and HARP never runs them. Anything else needs a derived
+image that installs it in a builder stage and copies the result over. To debug a running container, see :ref:`docker-debug`.
 
 
 Start a proxy
@@ -195,5 +197,25 @@ example in ``docker-compose.yml``:
           test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/healthz', timeout=3)"]
 
 With ``docker run``, pass the same command through ``--health-cmd``.
+
+
+.. _docker-debug:
+
+Debug a running container
+:::::::::::::::::::::::::
+
+With no package manager, a shell in the container cannot install ``curl``, ``strace`` or any other tool. ``docker exec``
+still gives you ``bash``, ``python`` and coreutils. For more, attach a throwaway container carrying your tools to the
+running one, sharing its process and network namespaces:
+
+.. code-block:: shell
+
+    docker run --rm -it --pid=container:<container> --network=container:<container> nicolaka/netshoot
+
+On Kubernetes, an ephemeral debug container does the same:
+
+.. code-block:: shell
+
+    kubectl debug -it <pod> --image=nicolaka/netshoot --target=harp-proxy
 
 .. include:: _next_steps.rst
