@@ -250,6 +250,13 @@ class SystemBuilder:
             logger.fatal("💣 Fatal while dispatching «%s» event: %s", EVENT_BOUND, exc)
             raise
 
+    def _send_limits(self) -> dict:
+        """The time a client may take to accept a response, from the proxy settings when the proxy runs."""
+        proxy = self.configuration.get("proxy")
+        if proxy is None:
+            return {}
+        return {"send_timeout": proxy.client_write_timeout, "min_send_rate": proxy.min_response_body_rate}
+
     async def dispatch_ready_event(
         self,
         dispatcher: IAsyncEventDispatcher,
@@ -258,7 +265,7 @@ class SystemBuilder:
     ):
         # todo: this should be instanciated by the service container, probably using a factory to dispatch the event,
         #  etc. Binds should not sit here, but where?
-        asgi_app = self.KernelType(dispatcher=dispatcher, resolver=controller_resolver)
+        asgi_app = self.KernelType(dispatcher=dispatcher, resolver=controller_resolver, **self._send_limits())
         binds = [
             Bind(host=controller_resolver.host_for_port(port) or self.hostname, port=port)
             for port in controller_resolver.ports

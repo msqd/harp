@@ -203,6 +203,21 @@ it keeps sending.
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
+.. _proxy-client-write-timeout:
+
+**A client that does not read is cut.** A client must take each part of a response within ``client_write_timeout``
+seconds (30 by default), plus the time the part takes at ``min_response_body_rate`` bytes per second (1 KiB/s by
+default). A slower one, such as a client that stops reading, or an HTTP/2 client that opens no flow control window, is
+cut: the response ends there, the connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is
+recorded with the ``client-disconnected`` marker. These settings apply to every response HARP sends, the dashboard's
+included. Set ``min_response_body_rate`` to ``0`` to give each part ``client_write_timeout`` alone, whatever its size.
+
+.. code-block:: yaml
+
+    proxy:
+      client_write_timeout: 30.0
+      min_response_body_rate: 1KiB
+
 .. _proxy-max-request-body-size:
 
 **An oversized request can be refused.** There is no limit on the request body size by default. Set
