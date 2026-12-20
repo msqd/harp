@@ -43,9 +43,6 @@ This will start the proxy with SQLite storage and a httpbin endpoint. The dashbo
 
    UV will automatically download and manage the correct Python version for you.
 
-   On Linux, Python 3.15 needs glibc 2.39 or later (Ubuntu 24.04, Debian 13) or musl (Alpine): older systems have no ``orjson`` wheel for 3.15
-   and UV would build it from source. On those systems, use ``-p 3.13`` or ``-p 3.14``.
-
 To store in PostgreSQL (the production database), add its extra:
 
 .. code-block:: shell

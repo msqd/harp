@@ -2,7 +2,7 @@ import logging
 from functools import cached_property
 from typing import Any, ClassVar
 
-import orjson
+import json
 from docutils.parsers.rst import directives
 from docutils.parsers.rst.directives.misc import adapt_path
 from sphinx.domains.python import PyClasslike
@@ -64,7 +64,7 @@ class ServiceCollectionDocumenter(Documenter):
 
     @cached_property
     def settings(self):
-        return orjson.loads(self.options.get("settings", "{}"))
+        return json.loads(self.options.get("settings", "{}"))
 
     def get_object_members(self, want_all: bool) -> tuple[bool, list[ObjectMember]]:
         _REGISTRY[self.name] = self.object

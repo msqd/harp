@@ -87,7 +87,7 @@ async def test_request_line_headers_and_body_are_sent_as_given(transport):
 async def test_path_and_query_are_sent_as_received(transport, target):
     async with RawServer() as server:
         await send(transport, get(server.url + target, headers=[("host", "stub")]))
-    assert server.requests[0].split(b"\r\n")[0] == b"GET " + target.encode() + b" HTTP/1.1"
+    assert _head(server)[0] == b"GET " + target.encode() + b" HTTP/1.1"
 
 
 async def test_no_header_is_added_on_its_own(transport):

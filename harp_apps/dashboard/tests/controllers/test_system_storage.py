@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-import orjson
+import json
 from sqlalchemy import select
 
 from harp.typedefs import GlobalSettings
@@ -33,7 +33,7 @@ class TestSystemControllerStorageCounts(
             await session.commit()
 
     async def _get_storage(self, controller):
-        return orjson.loads(serialize(await controller.get_storage()))
+        return json.loads(serialize(await controller.get_storage()))
 
     @parametrize_with_settings(EMPTY)
     @parametrize_with_database_urls("sqlite", "postgresql")

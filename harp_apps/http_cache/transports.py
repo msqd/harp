@@ -30,6 +30,10 @@ from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 logger = get_logger(__name__)
 
 
+#: The request extensions the upstream transport reads: ``on_forward`` fires on a miss only, the others shape the call.
+UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, "harp", "timeout", "sni_hostname")
+
+
 def _httpx_to_internal(value):
     """hishel reads headers as text, and httpx guesses how to decode them: obs-text must not be guessed.
 
@@ -177,13 +181,11 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             return await self._handle_purge(request)
 
         internal_request = _httpx_to_internal(request)
-        if on_forward := request.extensions.get(ON_FORWARD_EXTENSION):
-            # Handed on with the request that goes upstream, which is the unwrapped one: only a miss reaches it.
-            internal_request.metadata[ON_FORWARD_EXTENSION] = on_forward
-        if "harp" in request.extensions:
-            # Same for what the proxy says about the request (endpoint, redaction...): the http client below reads it.
-            # Never stored, only KNOWN_REQUEST_EXTENSIONS are.
-            internal_request.metadata["harp"] = request.extensions["harp"]
+        # Handed on with the request that goes upstream, which is the unwrapped one: hishel keeps only its own
+        # extensions, and the transports read these (#1891).
+        for name in UPSTREAM_EXTENSIONS:
+            if name in request.extensions:
+                internal_request.metadata[name] = request.extensions[name]
         url = _rewrite_request_url(request)
 
         logger.debug(

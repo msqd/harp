@@ -1,0 +1,15 @@
+Version 0.13.1 (2026-12-19)
+===========================
+
+Fixed
+:::::
+
+- Requests going upstream through the cache (misses, revalidations and ``no-store`` requests) get ``http_client.timeout`` again, a regression since 0.10.0. (#1891)
+- Page two and later of a filtered transaction list no longer drop rows on PostgreSQL databases using a linguistic collation. (#1892)
+
+Security
+::::::::
+
+- orjson is replaced by the standard library ``json`` and dropped as a dependency, as its four advisories (GHSA-gxwc-9pfr-x84p, GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86, GHSA-xx49-6mph-j9xm) have no patched release; the emitted JSON is equivalent, except that float exponents now read ``1e+16`` instead of ``1e16``. (#1895)
+- The dashboard no longer re-indents a recorded JSON body nested deeper than 100 levels, larger than 2 MiB or not encoded as UTF-8, so a small hostile body can no longer exhaust the memory or the event loop of the host; it is served as recorded. (#1902)
+- Upgrade libc-bin, libc6, login.defs and passwd in the runtime Docker image (CVE-2026-136270, CVE-2026-150246). (#1905)
