@@ -63,7 +63,7 @@ unprivileged user under the same restrictions as the HARP pod, with its data on 
 (``postgresql.persistence``). The HARP pod waits for it to accept connections before it starts. There is no backup, no
 replication and no metrics exporter.
 
-The password is generated at the first install into the ``<release>-harp-proxy-postgresql`` Secret, and kept across
+The password is generated at the first install into the ``<release>-harp-proxy-database`` Secret, and kept across
 ``helm upgrade``: PostgreSQL only reads it when it creates the database. HARP and PostgreSQL read it from the Secret,
 so it is in no ConfigMap and in no pod spec. ``helm uninstall`` keeps the Secret and the data volume: a reinstall under
 the same name finds the database and its password. To start over, delete both

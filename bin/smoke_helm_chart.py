@@ -182,7 +182,7 @@ def smoke(image: str, chart: Path) -> None:
 
 RELEASE = "harp"
 FULLNAME = "harp-harp-proxy"
-POSTGRESQL = f"{FULLNAME}-postgresql"
+POSTGRESQL = f"{FULLNAME}-database"
 KIND_TIMEOUT = "300s"
 
 

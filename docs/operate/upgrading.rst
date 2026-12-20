@@ -16,9 +16,15 @@ Helm chart
 
   HARP never used the Bitnami database unless you pointed ``storage.url`` at it yourself. If you did, dump it with
   ``pg_dump`` before upgrading, upgrade, then restore the dump into the new database with ``pg_restore``, HARP stopped
-  (``kubectl scale deploy/<release>-harp-proxy --replicas 0``). Either way, the upgrade leaves the Bitnami volume
-  behind (``data-<release>-postgresql-0``): delete it once you no longer need it, with its Secret
-  (``<release>-postgresql``).
+  (``kubectl scale deploy/<release>-harp-proxy --replicas 0``). The new database's resources end in ``-database``
+  (``<release>-harp-proxy-database``, its volume ``data-<release>-harp-proxy-database-0``), a name the subchart never
+  used: the upgrade removes the Bitnami Secret, Services and StatefulSet, and leaves the Bitnami volume
+  (``data-<release>-postgresql-0``) untouched. Delete it once you no longer need it. Its label
+  ``app.kubernetes.io/name=postgresql`` is on no resource of the new chart:
+
+  .. code:: shell
+
+      kubectl delete pvc -l app.kubernetes.io/instance=<release>,app.kubernetes.io/name=postgresql
 
 .. _upgrading-0-14:
 

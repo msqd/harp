@@ -304,7 +304,7 @@ def environment(container):
 @requires_helm
 def test_bundled_postgresql_password_is_generated_in_a_secret_kept_by_helm():
     (secret,) = of_kind(helm_template(*POSTGRESQL), "Secret")
-    assert secret["metadata"]["name"] == "my-harp-harp-proxy-postgresql"
+    assert secret["metadata"]["name"] == "my-harp-harp-proxy-database"
     assert secret["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
     assert re.fullmatch(r"[A-Za-z0-9]{32}", base64.b64decode(secret["data"]["password"]).decode())
 
@@ -321,7 +321,7 @@ EXISTING_SECRET = [
 @pytest.mark.parametrize(
     "args, secret",
     [
-        ([], {"name": "my-harp-harp-proxy-postgresql", "key": "password"}),
+        ([], {"name": "my-harp-harp-proxy-database", "key": "password"}),
         (EXISTING_SECRET, {"name": "db", "key": "pw"}),
     ],
 )
@@ -338,7 +338,7 @@ def test_harp_and_postgresql_read_the_password_from_the_secret(args, secret):
         {"name": "POSTGRESQL_PASSWORD", "valueFrom": {"secretKeyRef": secret}},
         {
             "name": "HARP_STORAGE__URL",
-            "value": "postgresql+asyncpg://harp:$(POSTGRESQL_PASSWORD)@my-harp-harp-proxy-postgresql:5432/harp",
+            "value": "postgresql+asyncpg://harp:$(POSTGRESQL_PASSWORD)@my-harp-harp-proxy-database:5432/harp",
         },
     ]
 
@@ -366,7 +366,7 @@ def test_harp_waits_for_the_bundled_postgresql_to_accept_connections():
     pod = harp_pod(helm_template(*POSTGRESQL))
     (wait,) = pod["initContainers"]
     assert wait["image"] == f"postgres:{VALUES['postgresql']['image']['tag']}@{VALUES['postgresql']['image']['digest']}"
-    assert "pg_isready --host my-harp-harp-proxy-postgresql --port 5432" in " ".join(wait["command"])
+    assert "pg_isready --host my-harp-harp-proxy-database --port 5432" in " ".join(wait["command"])
     assert wait["securityContext"] == VALUES["securityContext"]
 
 
@@ -376,6 +376,63 @@ def test_bundled_postgresql_is_probed_on_its_tcp_port():
     for probe in ("readinessProbe", "livenessProbe"):
         command = " ".join(container[probe]["exec"]["command"])
         assert "pg_isready --host 127.0.0.1 --port 5432" in command, probe
+
+
+# Last commit whose chart vendored the Bitnami postgresql subchart (16.0.6).
+BITNAMI_CHART_COMMIT = "8147e0f30829c28c05403d2b53b758515a11aa24"
+
+
+def stateful_resource_names(chart, release, from_chart=""):
+    """Secret, Service, StatefulSet and PersistentVolumeClaim names `chart` renders with PostgreSQL enabled.
+
+    `from_chart` keeps only the resources whose `helm.sh/chart` label starts with it (a subchart's).
+    """
+    command = ["helm", "template", release, str(chart), *POSTGRESQL]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    names = set()
+    for manifest in yaml.safe_load_all(result.stdout):
+        if not manifest or not manifest["metadata"].get("labels", {}).get("helm.sh/chart", "").startswith(from_chart):
+            continue
+        if manifest["kind"] in ("Secret", "Service", "StatefulSet"):
+            names.add((manifest["kind"], manifest["metadata"]["name"]))
+        if manifest["kind"] == "StatefulSet":
+            for claim in manifest["spec"]["volumeClaimTemplates"]:
+                for ordinal in range(manifest["spec"].get("replicas", 1)):
+                    claim_name = f"{claim['metadata']['name']}-{manifest['metadata']['name']}-{ordinal}"
+                    names.add(("PersistentVolumeClaim", claim_name))
+    return names
+
+
+@pytest.fixture(scope="module")
+def bitnami_chart(tmp_path_factory):
+    """The chart as it was with the Bitnami subchart, extracted from git history."""
+    archive = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", BITNAMI_CHART_COMMIT, "misc/helm/charts/harp-proxy"],
+        capture_output=True,
+    )
+    assert archive.returncode == 0, archive.stderr.decode()
+    target = tmp_path_factory.mktemp("bitnami-chart")
+    subprocess.run(["tar", "-x", "-C", str(target)], input=archive.stdout, check=True)
+    return target / "misc" / "helm" / "charts" / "harp-proxy"
+
+
+@requires_helm
+@pytest.mark.parametrize("release", ["harp-proxy", "my-proxy", "harp"])
+def test_bundled_postgresql_shares_no_name_with_the_bitnami_subchart(bitnami_chart, release):
+    """An upgrade from the Bitnami subchart neither adopts nor rewrites its database, whatever the release name."""
+    bitnami = stateful_resource_names(bitnami_chart, release, from_chart="postgresql-")
+    assert {kind for kind, _ in bitnami} == {"Secret", "Service", "StatefulSet", "PersistentVolumeClaim"}
+    assert not bitnami & stateful_resource_names(CHART, release)
+
+
+@requires_helm
+def test_bundled_postgresql_keeps_its_suffix_under_a_long_release_name():
+    release = "a-release-name-long-enough-to-be-truncated-by-chart"
+    for kind, name in stateful_resource_names(CHART, release):
+        if kind != "PersistentVolumeClaim" and not name.endswith(("-dashboard", "-httpbin")):
+            # The StatefulSet controller appends an 11-character hash to it in a 63-character label.
+            assert name.endswith("-database") and len(name) <= 52, (kind, name)
 
 
 @requires_helm
