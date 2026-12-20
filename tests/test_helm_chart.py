@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 import pytest
 import yaml
 
+from harp_apps.proxy.settings import ProxySettings
+
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "misc" / "helm" / "charts" / "harp-proxy"
 VALUES = yaml.safe_load((CHART / "values.yaml").read_text())
@@ -652,6 +654,38 @@ def test_harp_resources_can_be_overridden():
 @requires_helm
 def test_harp_resources_can_be_removed_with_null():
     assert not harp_resources("--set-json", "resources=null")
+
+
+@requires_helm
+def test_harp_memory_limit_alone_can_be_removed_with_null():
+    resources = harp_resources("--set", "resources.limits.memory=null")
+    assert not resources.get("limits")
+    assert resources["requests"]["memory"]
+
+
+def harp_proxy_settings(*args):
+    (config,) = [m for m in of_kind(helm_template(*args), "ConfigMap") if "harp.yaml" in m["data"]]
+    return ProxySettings(**yaml.safe_load(config["data"]["harp.yaml"])["proxy"])
+
+
+@requires_helm
+def test_rendered_configuration_caps_request_bodies_at_32mib_by_default():
+    assert harp_proxy_settings().max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_cap_is_overridable():
+    assert harp_proxy_settings("--set", "maxRequestBodySize=64MiB").max_request_body_size == 64 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_cap_can_be_removed_with_null():
+    assert harp_proxy_settings("--set-json", "maxRequestBodySize=null").max_request_body_size is None
+
+
+@requires_helm
+def test_default_memory_limit_is_512mi():
+    assert harp_resources()["limits"]["memory"] == "512Mi"
 
 
 def pod_specs(manifests):

@@ -1,0 +1,1 @@
+Helm chart: request bodies over 32 MiB are now refused with a ``413`` (``maxRequestBodySize`` value, ``proxy.max_request_body_size``), so one body cannot OOM-kill the pod under its new 512Mi memory limit; raise the cap and the limit together, or set ``maxRequestBodySize=null`` for no cap.

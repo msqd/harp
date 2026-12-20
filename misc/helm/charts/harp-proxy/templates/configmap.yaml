@@ -7,6 +7,9 @@ metadata:
 data:
   harp.yaml: |
     proxy:
+      {{- if .Values.maxRequestBodySize }}
+      max_request_body_size: "{{ .Values.maxRequestBodySize }}"
+      {{- end }}
       endpoints:
         {{- range .Values.endpoints }}
         - port: "{{ .port }}"

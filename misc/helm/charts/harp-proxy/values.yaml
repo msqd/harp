@@ -134,17 +134,23 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
+# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. The proxy
+# holds a whole body in memory, about twice its size, so keep it well under `resources.limits.memory`: a body over the
+# limit gets the pod OOM-killed. Raise both together, or set `maxRequestBodySize: null` for no cap (and no memory limit
+# either, or accept the kill).
+maxRequestBodySize: 32MiB
+
 # Sized from a measured run of the image: about 100 MiB at idle, 110 MiB and one saturated core
 # under 30 s of 32 concurrent clients (about 175 requests per second).
 # There is deliberately no CPU limit: it throttles a proxy under bursts. The memory request is
-# about twice the steady state, and the memory limit leaves headroom for larger payloads.
-# To run with no resources at all, set `resources: null`.
+# about twice the steady state, and the memory limit leaves headroom for bodies up to `maxRequestBodySize`.
+# To run with no resources at all, set `resources: null`; to drop only the memory limit, `--set resources.limits.memory=null`.
 resources:
   requests:
     cpu: 250m
     memory: 192Mi
   limits:
-    memory: 384Mi
+    memory: 512Mi
 
 autoscaling:
   enabled: false

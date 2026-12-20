@@ -44,11 +44,23 @@ Helm chart
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
 
 - **The HARP pod has default resources**: requests of ``250m`` CPU and ``192Mi`` memory, and a memory limit of
-  ``384Mi``, instead of none (a ``BestEffort`` pod, evicted first under pressure). There is no CPU limit on purpose, as
+  ``512Mi``, instead of none (a ``BestEffort`` pod, evicted first under pressure). There is no CPU limit on purpose, as
   it throttles a proxy under bursts. Override ``resources`` as you need: values merge with the defaults, so set
   ``resources.requests.cpu`` and the like one by one, or ``resources: null`` to remove them all. Check that your nodes
-  can schedule the requests, and raise the memory limit if your payloads are large (a pod over its limit is
-  OOM-killed). The bundled PostgreSQL's ``postgresql.resources`` is unchanged.
+  can schedule the requests (a pod over its memory limit is OOM-killed). To drop only the memory limit, keeping the
+  other defaults: ``--set resources.limits.memory=null``. The bundled PostgreSQL's ``postgresql.resources`` is
+  unchanged.
+
+- **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
+  ``maxRequestBodySize``), and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
+  memory, about twice its size, so a body with no cap could OOM-kill the pod under the memory limit. To accept larger
+  bodies, raise the cap and the memory limit together, keeping the limit above twice the cap plus about ``200Mi``:
+  ``--set maxRequestBodySize=100MiB --set resources.limits.memory=1Gi``. ``--set maxRequestBodySize=null`` removes the
+  cap.
+
+- **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
+  restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
+  ``postgresql.enabled`` or an external ``storage.url``. See :doc:`/start/helm`.
 
 .. _upgrading-0-14:
 
