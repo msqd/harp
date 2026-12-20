@@ -698,8 +698,17 @@ README = (CHART / "README.md").read_text()
 def test_readme_links_the_artifact_hub_package_and_the_docs():
     badge = "https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/harp"
     assert f"[![Artifact Hub]({badge})](https://artifacthub.io/packages/helm/harp/harp-proxy)" in README
-    assert "https://docs.harp-project.net/en/latest/start/helm.html" in README
+    assert "https://docs.harp-project.net/en/stable/start/helm.html" in README
     assert "helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy" in README
+
+
+def test_published_chart_links_the_stable_docs():
+    assert "/en/latest/" not in README
+    assert "/en/stable/" in README
+    links = {
+        link["name"]: link["url"] for link in yaml.safe_load(CHART_METADATA["annotations"]["artifacthub.io/links"])
+    }
+    assert links["Documentation"] == "https://docs.harp-project.net/en/stable/start/helm.html"
 
 
 def test_readme_values_exist_in_the_chart():

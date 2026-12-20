@@ -129,9 +129,17 @@ def test_packaged_chart_of_a_release_carries_its_images_and_changes(tmp_path):
 
 @requires_helm
 def test_packaged_chart_without_a_changelog_has_images_only(tmp_path):
-    annotations = package("0.0.0-nochangelog", tmp_path)["annotations"]
+    annotations = package("0.0.0-ci", tmp_path)["annotations"]
     assert "artifacthub.io/images" in annotations
     assert "artifacthub.io/changes" not in annotations
+
+
+@requires_helm
+def test_a_release_version_without_its_changelog_fails_packaging(tmp_path):
+    result = subprocess.run([PACKAGE, "99.0.0", tmp_path], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "docs/changelogs/99.0.0.rst" in result.stderr
+    assert not list(tmp_path.glob("*.tgz"))
 
 
 @requires_helm

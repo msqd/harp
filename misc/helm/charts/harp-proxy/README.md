@@ -51,6 +51,6 @@ to change it.
 
 ## Documentation
 
-- [Helm & Kubernetes](https://docs.harp-project.net/en/latest/start/helm.html): every value, the database, the ingress.
-- [HARP documentation](https://docs.harp-project.net/en/latest/)
+- [Helm & Kubernetes](https://docs.harp-project.net/en/stable/start/helm.html): every value, the database, the ingress.
+- [HARP documentation](https://docs.harp-project.net/en/stable/)
 - [Source and issues](https://github.com/msqd/harp)
