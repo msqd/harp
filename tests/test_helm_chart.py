@@ -682,9 +682,66 @@ def test_request_body_cap_is_overridable():
     assert harp_proxy_settings("--set", "maxRequestBodySize=64MiB").max_request_body_size == 64 * 1024 * 1024
 
 
+def harp_proxy_config(*args):
+    (config,) = [m for m in of_kind(helm_template(*args), "ConfigMap") if "harp.yaml" in m["data"]]
+    return yaml.safe_load(config["data"]["harp.yaml"])["proxy"]
+
+
+def helm_template_error(*args):
+    command = ["helm", "template", "my-harp", str(CHART), "--namespace", "prod", *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0
+    return result.stderr
+
+
 @requires_helm
-def test_request_body_cap_can_be_removed_with_null():
-    assert harp_proxy_settings("--set-json", "maxRequestBodySize=null").max_request_body_size is None
+def test_request_body_cap_can_be_removed_with_unlimited():
+    # Helm drops a null value from the merged values: null cannot be told from a key missing under --reuse-values.
+    config = harp_proxy_config("--set", "maxRequestBodySize=unlimited")
+    assert config["max_request_body_size"] is None
+    assert harp_proxy_settings("--set", "maxRequestBodySize=unlimited").max_request_body_size is None
+
+
+@requires_helm
+@pytest.mark.parametrize("args", [["--set-json", "maxRequestBodySize=null"], ["--set", "maxRequestBodySize="]])
+def test_request_body_cap_is_not_removed_by_null_or_empty(args):
+    assert harp_proxy_settings(*args).max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_cap_missing_from_the_values_keeps_harp_default(tmp_path):
+    # `helm upgrade --reuse-values` from a release made before the chart had the value: render without the key.
+    chart = tmp_path / "chart"
+    shutil.copytree(CHART, chart)
+    lines = (chart / "values.yaml").read_text().splitlines()
+    (chart / "values.yaml").write_text(
+        "\n".join(line for line in lines if not line.startswith("maxRequestBodySize:")) + "\n"
+    )
+    result = subprocess.run(["helm", "template", "my-harp", str(chart)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    (config,) = [
+        m for m in yaml.safe_load_all(result.stdout) if m and m["kind"] == "ConfigMap" and "harp.yaml" in m["data"]
+    ]
+    proxy = yaml.safe_load(config["data"]["harp.yaml"])["proxy"]
+    assert "max_request_body_size" not in proxy
+    assert ProxySettings(**proxy).max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+@pytest.mark.parametrize("value", ["0", "33554432"])
+def test_request_body_cap_given_as_a_number_fails_rendering(value):
+    assert "maxRequestBodySize" in helm_template_error("--set", f"maxRequestBodySize={value}")
+
+
+@requires_helm
+def test_request_body_budget_given_as_a_number_fails_rendering():
+    assert "requestBodyBudget" in helm_template_error("--set", "requestBodyBudget=134217728")
+
+
+@requires_helm
+def test_request_body_sizes_render_as_quoted_strings():
+    config = harp_proxy_config("--set-string", "maxRequestBodySize=1e3", "--set-string", "requestBodyBudget=1e9")
+    assert (config["max_request_body_size"], config["request_body_budget"]) == ("1e3", "1e9")
 
 
 @requires_helm

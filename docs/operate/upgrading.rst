@@ -73,7 +73,9 @@ Helm chart
   memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
   limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
   ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
-  ``--set maxRequestBodySize=null`` removes the cap.
+  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
+  fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
+  32 MiB default applies.
 
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with

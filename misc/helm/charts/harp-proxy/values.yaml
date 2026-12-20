@@ -135,8 +135,9 @@ ingress:
   #      - chart-example.local
 
 # Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. It is
-# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: null`
-# removes the cap. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
+# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: unlimited`
+# removes the cap (Helm drops a null value, so null cannot say it). A size is a string: `32MiB`, never a bare number
+# (rendering fails). Empty or absent (`--reuse-values` from an older release), HARP's own 32MiB default applies. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
 # start: raise `requestBodyBudget` with the cap, and `resources.limits.memory` with the budget.
 maxRequestBodySize: 32MiB
 

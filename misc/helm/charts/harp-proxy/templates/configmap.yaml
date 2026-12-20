@@ -7,13 +7,19 @@ metadata:
 data:
   harp.yaml: |
     proxy:
-      {{- if .Values.maxRequestBodySize }}
-      max_request_body_size: "{{ .Values.maxRequestBodySize }}"
-      {{- else }}
-      max_request_body_size: null
+      {{- range $name, $key := dict "maxRequestBodySize" "max_request_body_size" "requestBodyBudget" "request_body_budget" }}
+      {{- $size := get $.Values $name }}
+      {{- if and (hasKey $.Values $name) (not (kindIs "string" $size)) (not (kindIs "invalid" $size)) }}
+      {{- fail (printf "%s must be a string such as \"32MiB\", got %v (%s)" $name $size (kindOf $size)) }}
       {{- end }}
-      {{- if .Values.requestBodyBudget }}
-      request_body_budget: "{{ .Values.requestBodyBudget }}"
+      {{- if eq (toString $size) "unlimited" }}
+      {{- if ne $name "maxRequestBodySize" }}
+      {{- fail (printf "%s does not accept \"unlimited\"" $name) }}
+      {{- end }}
+      {{ $key }}: null
+      {{- else if $size }}
+      {{ $key }}: {{ $size | quote }}
+      {{- end }}
       {{- end }}
       endpoints:
         {{- range .Values.endpoints }}
