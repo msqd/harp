@@ -1,0 +1,1 @@
+Helm chart notes and `helm test` now name the dashboard and endpoint services the chart renders, and say where the dashboard login is.

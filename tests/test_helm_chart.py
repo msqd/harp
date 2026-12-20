@@ -3,8 +3,12 @@
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+from urllib.parse import urlparse
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -176,3 +180,120 @@ def test_chart_is_pushed_on_release_tags_only_after_the_image():
 def test_no_other_job_pushes_a_chart():
     pushing = {name for name, job in JOBS.items() if "helm push" in str(job.get("steps"))}
     assert pushing == {"publish-helm-chart"}
+
+
+requires_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
+FULLNAME = "my-harp-harp-proxy"
+NOTES_VALUES = {
+    "default": [],
+    "nodeport": ["--set", "service.type=NodePort"],
+    "loadbalancer": ["--set", "service.type=LoadBalancer"],
+    "ingress": ["--set", "ingress.enabled=true"],
+}
+
+
+def helm_install_dry_run(*args):
+    """The rendered manifests and the post-install notes, as `helm install` would print them."""
+    command = ["helm", "install", "my-harp", str(CHART), "--dry-run=client", "--namespace", "prod", *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    output = result.stdout
+    documents, notes = output.split("\nNOTES:\n")
+    hooks, manifest = documents.split("HOOKS:\n")[1].split("MANIFEST:\n")
+    return [m for m in yaml.safe_load_all(hooks + "---\n" + manifest) if m], notes
+
+
+def notes_services(notes):
+    """Names of the Services the notes tell the user to query or forward to."""
+    return {a or b for a, b in re.findall(r"\bsvc/([\w-]+)|\b(?:svc|services) ([\w-]+)", notes)}
+
+
+@requires_helm
+@pytest.mark.parametrize("mode", NOTES_VALUES)
+def test_notes_only_name_services_the_chart_renders(mode):
+    manifests, notes = helm_install_dry_run(*NOTES_VALUES[mode])
+    rendered_services = {m["metadata"]["name"] for m in manifests if m["kind"] == "Service"}
+    named = notes_services(notes)
+    assert f"{FULLNAME}-httpbin" in named
+    assert mode == "ingress" or f"{FULLNAME}-dashboard" in named
+    assert named <= rendered_services
+
+
+@requires_helm
+def test_notes_forward_the_dashboard_and_each_endpoint_port():
+    _, notes = helm_install_dry_run()
+    assert f"kubectl --namespace prod port-forward svc/{FULLNAME}-dashboard 4080:4080" in notes
+    assert "http://127.0.0.1:4080" in notes
+    assert f"kubectl --namespace prod port-forward svc/{FULLNAME}-httpbin 8080:80" in notes
+
+
+@requires_helm
+def test_notes_name_the_endpoint_service_name_override():
+    manifests, notes = helm_install_dry_run(
+        "--set",
+        "endpoints[0].name=httpbin",
+        "--set",
+        "endpoints[0].port=8080",
+        "--set",
+        "endpoints[0].serviceName=custom-svc",
+    )
+    rendered_services = {m["metadata"]["name"] for m in manifests if m["kind"] == "Service"}
+    assert "custom-svc" in rendered_services
+    assert "custom-svc" in notes_services(notes)
+    assert f"{FULLNAME}-httpbin" not in notes_services(notes)
+
+
+@requires_helm
+def test_notes_say_where_the_generated_dashboard_login_is():
+    _, notes = helm_install_dry_run()
+    assert "kubectl --namespace prod logs deploy/my-harp-harp-proxy | grep" in notes
+    assert "dashboard.auth" in notes
+
+
+@requires_helm
+def test_notes_say_the_dashboard_login_is_configured_when_auth_is_set():
+    _, notes = helm_install_dry_run("--set", "harp.settings.dashboard.auth.type=basic")
+    assert "logs deploy" not in notes
+
+
+@requires_helm
+def test_notes_give_the_ingress_dashboard_url():
+    _, notes = helm_install_dry_run("--set", "ingress.enabled=true")
+    urls = [urlparse(line.strip()) for line in notes.splitlines() if line.strip().startswith("http://")]
+    assert [(url.scheme, url.hostname, url.path) for url in urls] == [("http", "chart-example.local", "/")]
+
+
+@requires_helm
+def test_notes_give_the_nodeport_dashboard_command():
+    _, notes = helm_install_dry_run("--set", "service.type=NodePort")
+    assert f"services {FULLNAME}-dashboard" in notes
+    assert f"services {FULLNAME} " not in notes
+
+
+@requires_helm
+def test_notes_give_the_loadbalancer_dashboard_command():
+    _, notes = helm_install_dry_run("--set", "service.type=LoadBalancer")
+    assert f"svc {FULLNAME}-dashboard" in notes
+    assert f"svc {FULLNAME} " not in notes
+
+
+@requires_helm
+def test_notes_give_the_loadbalancer_hostname_when_there_is_no_ip():
+    _, notes = helm_install_dry_run("--set", "service.type=LoadBalancer")
+    assert "{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}" in notes
+
+
+@requires_helm
+def test_helm_test_probes_the_dashboard_service_without_writing():
+    manifests, _ = helm_install_dry_run()
+    (pod,) = [m for m in manifests if m["kind"] == "Pod"]
+    (container,) = pod["spec"]["containers"]
+    assert container["args"] == ["--spider", f"{FULLNAME}-dashboard:4080/healthz"]
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    assert re.fullmatch(r"busybox:\d[\w.]*@sha256:[0-9a-f]{64}", container["image"])
+
+
+def test_docs_name_the_endpoint_services_the_chart_renders():
+    docs = (ROOT / "docs" / "start" / "helm.rst").read_text()
+    assert "foobar-proxy" not in docs
+    assert "<release>-harp-proxy-foobar" in docs
