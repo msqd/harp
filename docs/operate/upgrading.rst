@@ -17,9 +17,10 @@ Helm chart
   HARP never used the Bitnami database unless you pointed ``storage.url`` at it yourself. If you did, dump it with
   ``pg_dump`` before upgrading, upgrade, then restore the dump into the new database with ``pg_restore``, HARP stopped
   (``kubectl scale deploy/<release>-harp-proxy --replicas 0``). The new database's resources end in ``-database``
-  (``<release>-harp-proxy-database``, its volume ``data-<release>-harp-proxy-database-0``), a name the subchart never
-  gave by default: the upgrade removes the Bitnami Secret, Services and StatefulSet, and leaves the Bitnami volume
-  (``data-<release>-postgresql-0``) untouched. Delete it once you no longer need it, after the restore:
+  (``<HARP fullname>-database``, its volume ``data-<HARP fullname>-database-0``; HARP's fullname is
+  ``<release>-harp-proxy``, or the release name alone when it contains ``harp-proxy``, cut to 43 characters), a name the
+  subchart never gave by default: the upgrade removes the Bitnami Secret, Services and StatefulSet, and leaves the
+  Bitnami volume (``data-<release>-postgresql-0``) untouched. Delete it once you no longer need it, after the restore:
 
   .. code:: shell
 
@@ -32,12 +33,13 @@ Helm chart
     ``data-<that value>-0``), or ``<release>-<nameOverride>`` with ``postgresql.nameOverride`` (volume
     ``data-<release>-<nameOverride>-0``; the release name alone when it contains the override);
   - the selector above matches nothing when ``postgresql.nameOverride`` was set, as the volume's
-    ``app.kubernetes.io/name`` is then that value. List the release's volumes and pick the old one by name, it is not
-    the ``-database`` one: ``kubectl get pvc -l app.kubernetes.io/instance=<release>``, then ``kubectl delete pvc
-    <name>``.
+    ``app.kubernetes.io/name`` is then that value. List the release's volumes and pick the old one by name, the new one
+    being ``data-<HARP fullname>-database-0``:
+    ``kubectl get pvc -l app.kubernetes.io/instance=<release>``, then ``kubectl delete pvc <name>``.
 
   The new names collide with the Bitnami ones only when you gave the old ones the same ``-database`` ending: a release
-  name of 52 characters containing ``harp-proxy`` and ``postgresql`` and ending in ``-database``, or a
+  name containing ``postgresql`` and ending in ``-database`` that the new rule reproduces (HARP's fullname cut to 43
+  characters, a trailing ``-`` dropped, plus ``-database``), or a
   ``postgresql.fullnameOverride`` or ``nameOverride`` that makes the Bitnami name equal the new one. Then set another
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
 
