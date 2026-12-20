@@ -51,10 +51,45 @@ serves the dashboard unauthenticated and logs a warning at every start: do not u
 Database
 ::::::::
 
-The chart has an optional PostgreSQL dependency that can be used to spawn a database for the proxy. You can enable it by
-setting ``postgresql.enabled`` to ``true`` in your values, and eventually settings for the related chart.
+By default HARP stores its transactions in an in-memory SQLite database, one per pod: they are lost when the pod
+restarts, and two replicas do not share them.
 
-See `the bitnami/postgresql chart documentation <https://github.com/bitnami/containers/tree/main/bitnami/postgresql>`_.
+**Bundled PostgreSQL, for evaluation.** Set ``postgresql.enabled`` to ``true`` and the chart deploys a PostgreSQL next
+to HARP, which uses it with no other setting:
+
+.. code:: shell
+
+    helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy --set postgresql.enabled=true
+
+It is one pod of the official ``postgres`` image, pinned by tag and digest (``postgresql.image``), run as its
+unprivileged user under the same restrictions as the HARP pod, with its data on a ``PersistentVolumeClaim`` of 8 GiB
+(``postgresql.persistence``). The HARP pod waits for it to accept connections before it starts. There is no backup, no
+replication and no metrics exporter.
+
+The password is generated at the first install into the ``<release>-harp-proxy-database`` Secret, and kept across
+``helm upgrade``: PostgreSQL only reads it when it creates the database. HARP and PostgreSQL read it from the Secret,
+so it is in no ConfigMap and in no pod spec. ``helm uninstall`` keeps the Secret and the data volume: a reinstall under
+the same name finds the database and its password. To start over, delete both
+(``kubectl delete secret,pvc -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=database``).
+
+To bring your own password, create a Secret and name it in ``postgresql.auth.existingSecret`` (the key is
+``postgresql.auth.existingSecretPasswordKey``, ``password`` by default). The password goes into HARP's storage url as
+is: keep it to letters, digits and ``-._~``. Use one too when a tool renders the chart without access to the cluster
+(``helm template``, Argo CD): the chart cannot read the Secret it generated there, and would generate a new password at
+each render, which the existing database refuses.
+
+**Your own PostgreSQL, for production.** Leave ``postgresql.enabled`` off and set ``storage.url`` in ``harp.settings``
+(see :doc:`/apps/storage/index`):
+
+.. code:: yaml
+
+    harp:
+      settings:
+        storage:
+          url: postgresql+asyncpg://harp:<password>@db.example.com:5432/harp
+
+``harp.settings`` is rendered into the chart's ConfigMap, so this password is readable by anyone who can read
+ConfigMaps in the namespace.
 
 
 Values
