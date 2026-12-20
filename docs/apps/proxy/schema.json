@@ -293,6 +293,12 @@
           "minimum": 0,
           "type": "number"
         },
+        "http2_max_concurrent_streams": {
+          "default": 32,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "backlog": { "default": 100, "exclusiveMinimum": 0, "type": "integer" },
         "trusted_proxies": {
           "default": [],
           "items": { "format": "ipvanynetwork", "type": "string" },

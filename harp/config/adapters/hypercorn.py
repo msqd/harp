@@ -7,6 +7,7 @@ from typing import cast
 
 from harp import get_logger
 from harp.lifecycle import STATE
+from harp.settings import DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS, DEFAULT_SERVER_BACKLOG
 from harp.config.builders.system import System
 
 logger = get_logger(__name__)
@@ -78,6 +79,11 @@ class HypercornAdapter:
         config.bind = [*map(str, binds)]
         config.accesslog = StructuredAccessLog(logging.getLogger("hypercorn.access"))
         config.errorlog = logging.getLogger("hypercorn.error")
+        config.h2_max_concurrent_streams = DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS
+        config.backlog = DEFAULT_SERVER_BACKLOG
+        if proxy := self.system.config.get("proxy"):
+            config.h2_max_concurrent_streams = proxy.http2_max_concurrent_streams
+            config.backlog = proxy.backlog
         return config
 
     @staticmethod

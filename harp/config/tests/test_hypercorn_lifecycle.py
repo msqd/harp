@@ -32,7 +32,7 @@ def current_state() -> str:
 async def system():
     kernel = ASGIKernel(resolver=DefaultControllerResolver())
     await ASGICommunicator(kernel).asgi_lifespan_startup()
-    return SimpleNamespace(binds=[Bind("127.0.0.1", get_available_network_port())], asgi_app=kernel)
+    return SimpleNamespace(binds=[Bind("127.0.0.1", get_available_network_port())], asgi_app=kernel, config={})
 
 
 async def test_state_is_up_once_bound_and_teardown_on_shutdown(system):

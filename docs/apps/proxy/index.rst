@@ -201,6 +201,28 @@ to disable the check. The silence timeout above does not catch such a client, si
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
+.. _proxy-server-limits:
+
+**The server's connection limits are set.** Each open HTTP/2 stream can queue request data in memory before HARP reads
+it, so ``http2_max_concurrent_streams`` caps the streams a client keeps open at once on one connection: 32 by default,
+where Hypercorn's own default is 100. It is passed to Hypercorn, which announces it in the ``SETTINGS`` frame: a client
+honouring it waits for a free stream, one opening more than announced has its connection closed with a ``GOAWAY``
+(``PROTOCOL_ERROR``) and the extra stream is never served. Budget the memory of an instance with its expected
+connections times this value, and lower it (down to ``1``) for a small memory limit.
+
+Hypercorn has **no cap on the number of connections** it accepts: HARP cannot offer one, and this setting does not
+pretend to. The closest control it has is ``backlog`` (100 by default, Hypercorn's default), the length of the
+operating system's queue of connections waiting to be accepted: once full, new connections are refused or delayed by the
+system, which is no limit on the connections already accepted. Bound those from outside HARP: the container's or
+process's open files limit (``ulimit -n``), or the limits of the load balancer in front of it. Both settings apply to
+every port the server opens.
+
+.. code-block:: yaml
+
+    proxy:
+      http2_max_concurrent_streams: 32
+      backlog: 100
+
 .. _proxy-max-request-body-size:
 
 **An oversized request is refused.** A request body larger than ``max_request_body_size`` (32 MiB by default) is

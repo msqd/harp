@@ -1,0 +1,1 @@
+Server limits: ``proxy.http2_max_concurrent_streams`` (32 by default, down from Hypercorn's 100) and ``proxy.backlog`` reach Hypercorn; Hypercorn has no cap on accepted connections.

@@ -203,11 +203,15 @@ def test_every_candidate_image_starts_from_the_rendered_chart_before_it_is_pushe
         assert names.index(smoke["name"]) < names.index("Push the tested Docker image"), job
 
 
+# Writes the chart registry, and signs the provenance attestation of the chart (workflow-wide: none).
+PUBLISH_HELM_CHART_PERMISSIONS = {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"}
+
+
 def test_chart_is_pushed_on_release_tags_only_after_the_image():
     job = JOBS["publish-helm-chart"]
     assert job["if"] == "github.ref_type == 'tag'"
     assert job["needs"] == "build-docker-image-release"
-    assert job["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["permissions"] == PUBLISH_HELM_CHART_PERMISSIONS
     (package,) = steps_running("publish-helm-chart", "bin/package_helm_chart")
     assert '"$GITHUB_REF_NAME"' in package["run"]
     (push,) = steps_running("publish-helm-chart", "helm push")
@@ -643,7 +647,7 @@ def test_artifact_hub_repository_metadata_is_pushed_on_release_tags_with_oras():
     assert "--config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml" in push["run"]
     assert "artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml" in push["run"]
     assert (ROOT / push["working-directory"] / "artifacthub-repo.yml").is_file()
-    assert JOBS["publish-helm-chart"]["permissions"] == {"contents": "read", "packages": "write"}
+    assert JOBS["publish-helm-chart"]["permissions"] == PUBLISH_HELM_CHART_PERMISSIONS
 
 
 def test_oras_is_installed_pinned_by_checksum_like_helm():
@@ -651,6 +655,59 @@ def test_oras_is_installed_pinned_by_checksum_like_helm():
     assert re.search(r'^ORAS_VERSION="\d+\.\d+\.\d+"$', script, re.MULTILINE)
     assert re.search(r'^ORAS_SHA256="[0-9a-f]{64}"', script, re.MULTILINE)
     assert "sha256sum --check --strict" in script
+
+
+def steps_using(job, action):
+    return [step for step in JOBS[job]["steps"] if step.get("uses", "").startswith(f"{action}@")]
+
+
+def test_the_pushed_chart_digest_gets_a_provenance_attestation_in_the_registry():
+    steps = JOBS["publish-helm-chart"]["steps"]
+    (push,) = steps_running("publish-helm-chart", "helm push")
+    assert "Digest: " in push["run"]
+    assert 'echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"' in push["run"]
+    (attest,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    assert attest["with"] == {
+        "subject-name": "ghcr.io/msqd/charts/harp-proxy",
+        "subject-digest": f"${{{{ steps.{push['id']}.outputs.digest }}}}",
+        "push-to-registry": True,
+    }
+    assert steps.index(push) < steps.index(attest)
+    assert all("${{" not in step.get("run", "") for step in steps)
+    assert WORKFLOW["permissions"] == {}
+
+
+def test_the_chart_attestation_runs_the_pinned_action_of_the_image_attestation():
+    (chart,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    (image,) = steps_using("build-docker-image-release", "actions/attest-build-provenance")
+    assert chart["uses"] == image["uses"]
+    assert re.fullmatch(r"actions/attest-build-provenance@[0-9a-f]{40}", chart["uses"])
+    source = (ROOT / ".github" / "workflows" / "cicd.yml").read_text()
+    assert re.search(rf"uses: {re.escape(chart['uses'])} # v\d+\.\d+\.\d+$", source, re.MULTILINE)
+
+
+def test_the_chart_attestation_is_pushed_while_logged_in_to_the_registry():
+    # The attestation reads the Docker credentials; helm and oras log out of the registry at the end of their step.
+    steps = JOBS["publish-helm-chart"]["steps"]
+    (login,) = steps_using("publish-helm-chart", "docker/login-action")
+    (image_login,) = [
+        step
+        for step in steps_using("build-docker-image-release", "docker/login-action")
+        if step["with"].get("registry") == "ghcr.io"
+    ]
+    assert login["uses"] == image_login["uses"]
+    assert login["with"] == image_login["with"]
+    (attest,) = steps_using("publish-helm-chart", "actions/attest-build-provenance")
+    assert steps.index(login) < steps.index(attest)
+    assert all("logout" not in step.get("run", "") for step in steps[steps.index(login) : steps.index(attest)])
+
+
+def test_docs_say_how_to_verify_the_chart_attestation():
+    command = "gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:"
+    for doc in ("docs/start/helm.rst", "docs/contribute/release/helm.rst"):
+        text = (ROOT / doc).read_text()
+        assert command in text, doc
+        assert "-R msqd/harp" in text.split(command, 1)[1].splitlines()[0], doc
 
 
 def needed_by(job):
