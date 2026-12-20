@@ -33,6 +33,8 @@ What you get
   that is not the latest, or the image tag to pull when ``HARP_DISTRIBUTION=docker`` (set in the
   official image).
 - ``update`` in ``GET /api/system``: ``enabled``, ``current``, ``latest``, ``latest_patch`` and ``checked_at``.
+- An "Update available" pill in the dashboard header, next to the running version, linking the release notes of each
+  newer version. It is absent when nothing is newer or the check is disabled.
 - The ``harp_update_available{kind="patch|latest", version="..."}`` gauge on ``/metrics``, ``1`` while that version is
   available. Whoever can scrape ``/metrics`` thus learns that the instance is behind.
 
