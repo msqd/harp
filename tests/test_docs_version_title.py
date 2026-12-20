@@ -2,7 +2,7 @@
 
 import pytest
 
-from docs._extensions.version_title import docs_version, project_version, release_lines
+from docs._extensions.version_title import chart_version, docs_version, project_version, release_lines
 
 TAGS = ["0.9.0", "0.10.0", "0.10.1", "0.11.0", "0.11.0-rc1", "0.12.0-alpha1", "0.11.0-3-gabc"]
 
@@ -42,3 +42,16 @@ def test_project_version_is_read_from_pyproject(tmp_path):
 
 def test_only_final_release_tags_count():
     assert release_lines(TAGS) == [(0, 11), (0, 10), (0, 9)]
+
+
+def test_chart_version_is_the_latest_release_tag_of_the_line():
+    assert chart_version("0.11.1.dev0", TAGS) == "0.11.0"
+    assert chart_version("0.10.2", [*TAGS, "0.10.2"]) == "0.10.2"
+
+
+def test_chart_version_of_an_unreleased_line_is_the_latest_release():
+    assert chart_version("0.12.0.dev0", TAGS) == "0.11.0"
+
+
+def test_chart_version_without_tags_is_the_package_version():
+    assert chart_version("0.12.0.dev0", []) == "0.12.0.dev0"
