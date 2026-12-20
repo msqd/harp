@@ -462,6 +462,102 @@ def test_no_storage_url_nor_wait_from_the_chart_by_default():
     assert "initContainers" not in pod
 
 
+SETTINGS_SECRET = ["--set", "harp.existingSecret=harp-settings"]
+
+
+@requires_helm
+def test_no_settings_secret_by_default():
+    pod = harp_pod(helm_template())
+    (harp,) = pod["containers"]
+    assert "--file" not in harp["command"]
+    assert [volume["name"] for volume in pod["volumes"]] == ["config", "tmp"]
+
+
+@requires_helm
+def test_settings_secret_is_mounted_read_only_and_loaded_as_a_configuration_file():
+    pod = harp_pod(helm_template(*SETTINGS_SECRET))
+    (harp,) = pod["containers"]
+    volumes = {volume["name"]: volume for volume in pod["volumes"]}
+    (mount,) = [mount for mount in harp["volumeMounts"] if "secret" in volumes[mount["name"]]]
+    assert volumes[mount["name"]]["secret"] == {
+        "secretName": "harp-settings",
+        "items": [{"key": "harp.yaml", "path": "harp.yaml"}],
+    }
+    assert mount["readOnly"] is True
+    assert option_values(harp["command"], "--file") == [mount["mountPath"] + "/harp.yaml"]
+
+
+def configuration_from_the_pod(manifests, secret_content, tmp_path, monkeypatch):
+    """HARP's settings as `harp-proxy server` builds them from the rendered pod, the Secret holding `secret_content`."""
+    from harp.commandline.options.server import CommonServerOptions
+    from harp.commandline.server import server
+    from harp.config.builders import configuration
+    from harp.config.builders.configuration import ConfigurationBuilder
+
+    (config_map,) = of_kind(manifests, "ConfigMap")
+    system_file = tmp_path / "etc-harp.yaml"
+    system_file.write_text(config_map["data"]["harp.yaml"])
+    monkeypatch.setattr(configuration, "DEFAULT_SYSTEM_CONFIG_FILENAMES", (str(system_file),))
+    secret_file = tmp_path / "secret-harp.yaml"
+    secret_file.write_text(yaml.safe_dump(secret_content))
+    (harp,) = harp_pod(manifests)["containers"]
+    entrypoint, subcommand, *arguments = harp["command"]
+    assert [entrypoint, subcommand] == ["harp-proxy", "server"]
+    (mounted,) = option_values(arguments, "--file")
+    arguments = [str(secret_file) if argument == mounted else argument for argument in arguments]
+    context = server.make_context("server", arguments)
+    options = CommonServerOptions(**context.params)
+    return ConfigurationBuilder.from_commandline_options(options).build()
+
+
+@requires_helm
+def test_harp_merges_the_settings_secret_over_the_config_map(tmp_path, monkeypatch):
+    url = "postgresql+asyncpg://harp:s3cret@db.example.com:5432/harp"
+    manifests = helm_template(*SETTINGS_SECRET, "--set", "harp.settings.storage.url=sqlite+aiosqlite:///:memory:")
+    settings = configuration_from_the_pod(manifests, {"storage": {"url": url}}, tmp_path, monkeypatch)
+    assert str(settings["storage"].url) == url
+    assert [endpoint.name for endpoint in settings["proxy"].endpoints] == ["httpbin"]
+
+
+@requires_helm
+def test_settings_secret_content_is_in_no_rendered_manifest():
+    # The chart only names the Secret: it never reads it (no `lookup`), so its values cannot reach a manifest.
+    template = (CHART / "templates" / "deployment.yaml").read_text()
+    assert "lookup" not in template
+    assert not of_kind(helm_template(*SETTINGS_SECRET), "Secret")
+
+
+@requires_helm
+def test_settings_secret_is_not_hashed_into_the_pod_annotations():
+    # The chart does not own the Secret: a change in it needs `kubectl rollout restart`.
+    pod = helm_template(*SETTINGS_SECRET)
+    (deployment,) = of_kind(pod, "Deployment")
+    default = of_kind(helm_template(), "Deployment")[0]
+    annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+    assert annotations == default["spec"]["template"]["metadata"]["annotations"]
+
+
+@requires_helm
+def test_environment_accepts_a_value_from_a_secret():
+    reference = {"secretKeyRef": {"name": "db", "key": "url"}}
+    (harp,) = harp_pod(
+        helm_template(
+            "--set-json",
+            f'harp.container.env={{"HARP_STORAGE__URL": {{"valueFrom": {json.dumps(reference)}}}, "HARP_FOO": "bar"}}',
+        )
+    )["containers"]
+    variables = environment(harp)
+    assert variables["HARP_STORAGE__URL"] == {"name": "HARP_STORAGE__URL", "valueFrom": reference}
+    assert variables["HARP_FOO"] == {"name": "HARP_FOO", "value": "bar"}
+
+
+@requires_helm
+def test_environment_mapping_without_value_from_fails_rendering():
+    error = helm_template_error("--set-json", 'harp.container.env={"HARP_FOO": {"value": "bar"}}')
+    assert "harp.container.env.HARP_FOO" in error
+    assert "valueFrom" in error
+
+
 FULLNAME = "my-harp-harp-proxy"
 NOTES_VALUES = {
     "default": [],
@@ -533,6 +629,13 @@ def test_notes_say_where_the_generated_dashboard_login_is():
 def test_notes_say_the_dashboard_login_is_configured_when_auth_is_set():
     _, notes = helm_install_dry_run("--set", "harp.settings.dashboard.auth.type=basic")
     assert "logs deploy" not in notes
+
+
+@requires_helm
+def test_notes_point_at_the_settings_secret_for_the_dashboard_login():
+    _, notes = helm_install_dry_run(*SETTINGS_SECRET)
+    assert "Unless the Secret harp-settings sets dashboard.auth" in notes
+    assert "logs deploy/my-harp-harp-proxy" in notes
 
 
 @requires_helm
