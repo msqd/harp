@@ -51,6 +51,27 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+Selector labels of the `helm test` pod. Its name differs from HARP's, so the HARP NetworkPolicy does not select it.
+*/}}
+{{- define "harp-proxy.test.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "harp-proxy.name" . }}-test
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: test
+{{- end }}
+
+{{/*
+Labels of the `helm test` pod.
+*/}}
+{{- define "harp-proxy.test.labels" -}}
+helm.sh/chart: {{ include "harp-proxy.chart" . }}
+{{ include "harp-proxy.test.selectorLabels" . }}
+{{- if .Chart.AppVersion }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "harp-proxy.serviceAccountName" -}}

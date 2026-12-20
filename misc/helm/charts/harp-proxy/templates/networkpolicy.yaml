@@ -1,0 +1,90 @@
+{{- /* Every lookup is nil-safe: `helm upgrade --reuse-values` keeps the values of a release made before this block existed. */ -}}
+{{- $policy := .Values.networkPolicy | default dict }}
+{{- $ingress := $policy.ingress | default dict }}
+{{- $egress := $policy.egress | default dict }}
+{{- if $policy.enabled }}
+{{- $restrictEgress := $egress.restrict }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "harp-proxy.fullname" . }}
+  labels:
+    {{- include "harp-proxy.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "harp-proxy.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if $restrictEgress }}
+    - Egress
+    {{- end }}
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: http
+        {{- range .Values.endpoints }}
+        - protocol: TCP
+          port: {{ .name }}
+        {{- end }}
+      {{- with $ingress.from }}
+      from:
+        {{- toYaml . | nindent 8 }}
+        # The `helm test` pod.
+        - podSelector:
+            matchLabels:
+              {{- include "harp-proxy.test.selectorLabels" $ | nindent 14 }}
+      {{- end }}
+  {{- if $restrictEgress }}
+  egress:
+    # DNS, to `networkPolicy.egress.dns.to` (default: any pod of the cluster).
+    - to:
+        {{- $dns := $egress.dns | default dict }}
+        {{- if hasKey $dns "to" }}
+        {{- toYaml $dns.to | nindent 8 }}
+        {{- else }}
+        - namespaceSelector: {}
+        {{- end }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "harp-proxy.postgresql.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    {{- end }}
+    {{- with $egress.to }}
+    - to:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+  {{- end }}
+{{- if .Values.postgresql.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "harp-proxy.postgresql.fullname" . }}
+  labels:
+    {{- include "harp-proxy.postgresql.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "harp-proxy.postgresql.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "harp-proxy.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}
+{{- end }}
