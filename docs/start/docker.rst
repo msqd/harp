@@ -137,7 +137,7 @@ Then add the following to your `docker-compose.yml` file:
         ports:
           - 4000-4100:4000-4100
 
-SQLite suits this development setup. For production, point ``storage.url`` at PostgreSQL.
+SQLite suits this development setup. For production, use PostgreSQL: see :ref:`docker-compose-postgresql`.
 
 This example setup will bind two volumes: one for the local configuration file and one holding the SQLite database
 (``storage.url`` in ``harp.yaml``). Without ``storage.url``, storage is in memory and nothing is written to the volume.
@@ -177,6 +177,45 @@ Once you're ready, just start your service set:
 
 You'll be able to find the same setup as we previously described using docker by itself, but with the added benefit of
 having a configuration file instead of passing all settings on the command line.
+
+.. _docker-compose-postgresql:
+
+Use docker compose with PostgreSQL
+::::::::::::::::::::::::::::::::::
+
+This setup runs HARP next to the official ``postgres`` image (pinned by tag and digest), both with a named volume. It
+mounts the ``harp.yaml`` of the previous section: ``storage.url`` comes from the ``HARP_STORAGE__URL`` environment
+variable (see :doc:`/operate/configure/index`), built from the database password, and overrides the one in the file.
+
+.. literalinclude:: examples/compose-postgresql.yml
+    :language: yaml
+
+Put the password in a ``.env`` file next to ``docker-compose.yml``, which compose reads by itself. Keep it out of version
+control and use letters, digits and ``-._~`` only, as the password goes into the storage url as is:
+
+.. code-block:: shell
+
+    umask 077 && echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+
+Then start the set:
+
+.. code-block:: shell
+
+    docker compose up -d
+
+HARP starts once PostgreSQL accepts connections (``pg_isready``), applies its migrations (``storage.migrate`` is on by
+default) and reports ``healthy``. Without ``HARP_VERSION`` in ``.env``, the image is ``latest``: set it (for example
+``HARP_VERSION=0.15.0``) to pin a release. The database lives in the ``postgres-data`` volume, so the transactions stay
+listed after ``docker compose restart harp``. ``docker compose down -v`` deletes the volumes and the data.
+
+Before using it in production:
+
+- Pin ``HARP_VERSION`` to a release, and update the ``postgres`` image deliberately: a new major version needs a dump and
+  restore.
+- Use a strong, unique password, kept in a secret store rather than a file next to the compose file.
+- Back up the ``postgres-data`` volume (for example with ``pg_dump``): the file has no backup.
+- Set resource limits (``deploy.resources.limits``) on both services.
+- Configure ``dashboard.auth`` (see :ref:`docker-dashboard-login`) and publish only the ports you need.
 
 Health check
 ::::::::::::
