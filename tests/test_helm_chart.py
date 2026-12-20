@@ -293,6 +293,54 @@ def test_helm_test_probes_the_dashboard_service_without_writing():
     assert re.fullmatch(r"busybox:\d[\w.]*@sha256:[0-9a-f]{64}", container["image"])
 
 
+def rendered_kind(kind, *args):
+    manifests, _ = helm_install_dry_run(*args)
+    (manifest,) = [m for m in manifests if m["kind"] == kind]
+    return manifest
+
+
+@requires_helm
+def test_autoscaler_uses_the_stable_autoscaling_api():
+    hpa = rendered_kind("HorizontalPodAutoscaler", "--set", "autoscaling.enabled=true")
+    assert hpa["apiVersion"] == "autoscaling/v2"
+    assert hpa["spec"]["metrics"] == [
+        {"type": "Resource", "resource": {"name": "cpu", "target": {"type": "Utilization", "averageUtilization": 80}}}
+    ]
+
+
+@requires_helm
+def test_autoscaler_targets_memory_too_when_asked():
+    hpa = rendered_kind(
+        "HorizontalPodAutoscaler",
+        *("--set", "autoscaling.enabled=true"),
+        *("--set", "autoscaling.targetMemoryUtilizationPercentage=70"),
+    )
+    memory = hpa["spec"]["metrics"][1]["resource"]
+    assert memory == {"name": "memory", "target": {"type": "Utilization", "averageUtilization": 70}}
+
+
+@requires_helm
+def test_ingress_renders_the_stable_networking_api_with_class_and_path_type():
+    ingress = rendered_kind("Ingress", "--set", "ingress.enabled=true", "--set", "ingress.className=nginx")
+    assert ingress["apiVersion"] == "networking.k8s.io/v1"
+    assert ingress["spec"]["ingressClassName"] == "nginx"
+    (path,) = ingress["spec"]["rules"][0]["http"]["paths"]
+    assert path["pathType"] == "ImplementationSpecific"
+    assert path["backend"]["service"] == {"name": f"{FULLNAME}-dashboard", "port": {"number": 4080}}
+
+
+def test_ingress_template_has_no_kubernetes_version_branches():
+    assert "semverCompare" not in (CHART / "templates" / "ingress.yaml").read_text()
+
+
+@requires_helm
+def test_config_map_carries_the_chart_labels():
+    config_map = rendered_kind("ConfigMap")
+    deployment = rendered_kind("Deployment")
+    assert config_map["metadata"]["labels"] == deployment["metadata"]["labels"]
+    assert config_map["metadata"]["labels"]["app.kubernetes.io/name"] == "harp-proxy"
+
+
 def test_docs_name_the_endpoint_services_the_chart_renders():
     docs = (ROOT / "docs" / "start" / "helm.rst").read_text()
     assert "foobar-proxy" not in docs
