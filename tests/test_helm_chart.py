@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 import pytest
 import yaml
 
+from harp_apps.proxy.settings import ProxySettings
+
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "misc" / "helm" / "charts" / "harp-proxy"
 VALUES = yaml.safe_load((CHART / "values.yaml").read_text())
@@ -631,6 +633,161 @@ def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
     (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
     assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
     assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
+
+
+def harp_resources(*args):
+    (container,) = harp_pod(helm_template(*args))["containers"]
+    return container.get("resources")
+
+
+@requires_helm
+def test_harp_pod_requests_cpu_and_memory_and_limits_memory_only():
+    resources = harp_resources()
+    assert resources["requests"]["cpu"]
+    assert resources["requests"]["memory"]
+    assert resources["limits"]["memory"]
+    assert "cpu" not in resources["limits"]
+
+
+@requires_helm
+def test_harp_resources_can_be_overridden():
+    resources = harp_resources("--set", "resources.requests.cpu=2")
+    assert resources["requests"]["cpu"] == 2
+
+
+@requires_helm
+def test_harp_resources_can_be_removed_with_null():
+    assert not harp_resources("--set-json", "resources=null")
+
+
+@requires_helm
+def test_harp_memory_limit_alone_can_be_removed_with_null():
+    resources = harp_resources("--set", "resources.limits.memory=null")
+    assert not resources.get("limits")
+    assert resources["requests"]["memory"]
+
+
+def harp_proxy_settings(*args):
+    (config,) = [m for m in of_kind(helm_template(*args), "ConfigMap") if "harp.yaml" in m["data"]]
+    return ProxySettings(**yaml.safe_load(config["data"]["harp.yaml"])["proxy"])
+
+
+@requires_helm
+def test_rendered_configuration_caps_request_bodies_at_32mib_by_default():
+    assert harp_proxy_settings().max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_cap_is_overridable():
+    assert harp_proxy_settings("--set", "maxRequestBodySize=64MiB").max_request_body_size == 64 * 1024 * 1024
+
+
+def harp_proxy_config(*args):
+    (config,) = [m for m in of_kind(helm_template(*args), "ConfigMap") if "harp.yaml" in m["data"]]
+    return yaml.safe_load(config["data"]["harp.yaml"])["proxy"]
+
+
+def helm_template_error(*args):
+    command = ["helm", "template", "my-harp", str(CHART), "--namespace", "prod", *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0
+    return result.stderr
+
+
+@requires_helm
+def test_request_body_cap_can_be_removed_with_unlimited():
+    # Helm drops a null value from the merged values: null cannot be told from a key missing under --reuse-values.
+    config = harp_proxy_config("--set", "maxRequestBodySize=unlimited")
+    assert config["max_request_body_size"] is None
+    assert harp_proxy_settings("--set", "maxRequestBodySize=unlimited").max_request_body_size is None
+
+
+@requires_helm
+@pytest.mark.parametrize("args", [["--set-json", "maxRequestBodySize=null"], ["--set", "maxRequestBodySize="]])
+def test_request_body_cap_is_not_removed_by_null_or_empty(args):
+    assert harp_proxy_settings(*args).max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_cap_missing_from_the_values_keeps_harp_default(tmp_path):
+    # `helm upgrade --reuse-values` from a release made before the chart had the value: render without the key.
+    chart = tmp_path / "chart"
+    shutil.copytree(CHART, chart)
+    lines = (chart / "values.yaml").read_text().splitlines()
+    (chart / "values.yaml").write_text(
+        "\n".join(line for line in lines if not line.startswith("maxRequestBodySize:")) + "\n"
+    )
+    result = subprocess.run(["helm", "template", "my-harp", str(chart)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    (config,) = [
+        m for m in yaml.safe_load_all(result.stdout) if m and m["kind"] == "ConfigMap" and "harp.yaml" in m["data"]
+    ]
+    proxy = yaml.safe_load(config["data"]["harp.yaml"])["proxy"]
+    assert "max_request_body_size" not in proxy
+    assert ProxySettings(**proxy).max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+@pytest.mark.parametrize("value", ["0", "33554432"])
+def test_request_body_cap_given_as_a_number_fails_rendering(value):
+    assert "maxRequestBodySize" in helm_template_error("--set", f"maxRequestBodySize={value}")
+
+
+@requires_helm
+def test_request_body_budget_given_as_a_number_fails_rendering():
+    assert "requestBodyBudget" in helm_template_error("--set", "requestBodyBudget=134217728")
+
+
+@requires_helm
+def test_request_body_sizes_render_as_quoted_strings():
+    config = harp_proxy_config("--set-string", "maxRequestBodySize=1e3", "--set-string", "requestBodyBudget=1e9")
+    assert (config["max_request_body_size"], config["request_body_budget"]) == ("1e3", "1e9")
+
+
+@requires_helm
+def test_default_memory_limit_is_512mi():
+    assert harp_resources()["limits"]["memory"] == "512Mi"
+
+
+@requires_helm
+def test_rendered_configuration_gives_request_bodies_the_default_128mib_budget():
+    assert harp_proxy_settings().request_body_budget == 128 * 1024 * 1024
+
+
+@requires_helm
+def test_request_body_budget_is_overridable():
+    settings = harp_proxy_settings("--set", "requestBodyBudget=256MiB")
+    assert settings.request_body_budget == 256 * 1024 * 1024
+
+
+@requires_helm
+def test_default_memory_limit_holds_the_request_body_budget_with_200mib_headroom():
+    limit = int(harp_resources()["limits"]["memory"].removesuffix("Mi")) * 1024 * 1024
+    assert harp_proxy_settings().request_body_budget + 200 * 1024 * 1024 <= limit
+
+
+@requires_helm
+def test_raising_the_cap_without_the_budget_makes_harp_refuse_to_start():
+    with pytest.raises(ValueError, match="request_body_budget"):
+        harp_proxy_settings("--set", "maxRequestBodySize=100MiB")
+
+
+@requires_helm
+def test_upgrade_note_example_starts_and_holds_in_its_memory_limit():
+    settings = harp_proxy_settings(
+        "--set",
+        "maxRequestBodySize=100MiB",
+        "--set",
+        "requestBodyBudget=256MiB",
+        "--set",
+        "resources.limits.memory=1Gi",
+    )
+    assert settings.max_request_body_size * 2 <= settings.request_body_budget
+    assert settings.request_body_budget + 200 * 1024 * 1024 <= 1024**3
+    assert (
+        "--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi"
+        in (ROOT / "docs" / "operate" / "upgrading.rst").read_text()
+    )
 
 
 @requires_helm

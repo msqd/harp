@@ -65,6 +65,28 @@ Helm chart
   ``postgresql.fullnameOverride`` or ``nameOverride`` that makes the Bitnami name equal the new one. Then set another
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
 
+- **The HARP pod has default resources**: requests of ``250m`` CPU and ``192Mi`` memory, and a memory limit of
+  ``512Mi``, instead of none (a ``BestEffort`` pod, evicted first under pressure). There is no CPU limit on purpose, as
+  it throttles a proxy under bursts. Override ``resources`` as you need: values merge with the defaults, so set
+  ``resources.requests.cpu`` and the like one by one, or ``resources: null`` to remove them all. Check that your nodes
+  can schedule the requests (a pod over its memory limit is OOM-killed). To drop only the memory limit, keeping the
+  other defaults: ``--set resources.limits.memory=null``. The bundled PostgreSQL's ``postgresql.resources`` is
+  unchanged.
+
+- **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
+  ``maxRequestBodySize``) and ``proxy.request_body_budget`` to ``128MiB`` (new value ``requestBodyBudget``), the
+  defaults of HARP itself, and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
+  memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
+  limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
+  ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
+  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
+  fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
+  32 MiB default applies.
+
+- **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
+  restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
+  ``postgresql.enabled`` or an external ``storage.url``. See :doc:`/start/helm`.
+
 .. _upgrading-0-14:
 
 Upgrading to 0.14
