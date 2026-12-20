@@ -72,7 +72,8 @@ class RequestBodyOverBudget(RejectedRequest):
 
 class BudgetStream(AsyncByteStream):
     """Passes a request body through, charging each chunk to ``budget`` (``copies`` times its size, the copies held in
-    memory) before handing it on, and raises :class:`RequestBodyOverBudget` when the budget cannot pay for one.
+    memory) before handing it on. Raises :class:`RequestBodyTooLarge` when the body would cost more than the whole
+    budget, so could never fit, and :class:`RequestBodyOverBudget` when only what is left cannot pay for a chunk.
     :meth:`release` gives back all that was charged."""
 
     def __init__(self, stream: AsyncByteStream, *, budget: RequestBodyBudget, copies: int = REQUEST_BODY_COPIES):
@@ -84,6 +85,8 @@ class BudgetStream(AsyncByteStream):
     async def __aiter__(self) -> AsyncIterator[bytes]:
         async for chunk in self._stream:
             cost = len(chunk) * self._copies
+            if self._charged + cost > self._budget.limit:
+                raise RequestBodyTooLarge()
             if not self._budget.charge(cost):
                 raise RequestBodyOverBudget()
             self._charged += cost

@@ -101,26 +101,62 @@ def assert_over_budget(response):
 async def test_chunked_body_crossing_the_free_budget_is_503_mid_stream_and_released():
     route = respx.post(BASE_URL).mock(return_value=httpx.Response(200))
     budget = RequestBodyBudget(100)
-    stream = SpyStream(b"x" * 30, b"y" * 30, b"never read")
+    assert budget.charge(50)  # held by another request in flight
+    stream = SpyStream(b"x" * 15, b"y" * 15, b"never read")
 
     response = await create_controller(budget)(post(stream))
 
     assert_over_budget(response)
-    assert stream.read == [b"x" * 30, b"y" * 30]
+    assert stream.read == [b"x" * 15, b"y" * 15]
     assert not route.called
-    assert budget.used == 0
+    assert budget.used == 50
 
 
 @respx.mock
 async def test_declared_length_above_the_free_budget_is_503_before_the_body_is_read_and_reserves_nothing():
     route = respx.post(BASE_URL).mock(return_value=httpx.Response(200))
     budget = RequestBodyBudget(100)
+    assert budget.charge(50)  # held by another request in flight
+    stream = SpyStream(b"x")
+
+    response = await create_controller(budget)(post(stream, **{"Content-Length": "26"}))
+
+    assert_over_budget(response)
+    assert stream.read == []
+    assert not route.called
+    assert budget.used == 50
+
+
+def assert_too_large(response):
+    assert response.status == 413
+    assert "retry-after" not in response.headers
+    assert response.headers["connection"] == "close"
+
+
+@respx.mock
+async def test_declared_length_whose_copies_exceed_the_whole_budget_is_413_before_the_body_is_read():
+    route = respx.post(BASE_URL).mock(return_value=httpx.Response(200))
+    budget = RequestBodyBudget(100)
     stream = SpyStream(b"x")
 
     response = await create_controller(budget)(post(stream, **{"Content-Length": "51"}))
 
-    assert_over_budget(response)
+    assert_too_large(response)
     assert stream.read == []
+    assert not route.called
+    assert budget.used == 0
+
+
+@respx.mock
+async def test_chunked_body_whose_copies_exceed_the_whole_budget_is_413_mid_stream_and_released():
+    route = respx.post(BASE_URL).mock(return_value=httpx.Response(200))
+    budget = RequestBodyBudget(100)
+    stream = SpyStream(b"x" * 30, b"y" * 30, b"never read")
+
+    response = await create_controller(budget)(post(stream))
+
+    assert_too_large(response)
+    assert stream.read == [b"x" * 30, b"y" * 30]
     assert not route.called
     assert budget.used == 0
 
@@ -175,20 +211,22 @@ async def test_concurrent_requests_share_the_budget_and_the_one_over_it_is_refus
 async def test_the_body_read_by_the_recording_is_charged_and_its_transaction_marked():
     recorder = Recorder()
     budget = RequestBodyBudget(100)
+    assert budget.charge(50)  # held by another request in flight
 
-    response = await create_controller(budget, dispatcher=recorder)(post(SpyStream(b"x" * 30, b"y" * 30)))
+    response = await create_controller(budget, dispatcher=recorder)(post(SpyStream(b"x" * 15, b"y" * 15)))
 
     assert_over_budget(response)
     assert OVER_BUDGET_REQUEST_BODY in recorder.ended[0].markers
-    assert budget.used == 0
+    assert budget.used == 50
 
 
 async def test_a_body_refused_mid_read_by_the_controller_marks_its_transaction():
     recorder = Recorder()
     recorder.reads_bodies = False
     budget = RequestBodyBudget(100)
+    assert budget.charge(50)  # held by another request in flight
 
-    response = await create_controller(budget, dispatcher=recorder)(post(SpyStream(b"x" * 30, b"y" * 30)))
+    response = await create_controller(budget, dispatcher=recorder)(post(SpyStream(b"x" * 15, b"y" * 15)))
 
     assert_over_budget(response)
     assert OVER_BUDGET_REQUEST_BODY in recorder.ended[0].markers

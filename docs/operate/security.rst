@@ -169,7 +169,8 @@ Callers and request handling
   :doc:`/apps/proxy/index`.
 - **Request bodies.** A body over ``proxy.max_request_body_size`` (32 MiB by default) gets ``413``. The bodies held in
   memory by all requests in flight are bounded by ``proxy.request_body_budget`` (128 MiB by default): a request that
-  does not fit gets ``503`` with ``Retry-After``. See :ref:`request body budget <proxy-request-body-budget>`.
+  does not fit gets ``503`` with ``Retry-After``, and one that could never fit, even alone, ``413``. See
+  :ref:`request body budget <proxy-request-body-budget>`.
 - **Paths.** A path that could leave the subtree of the endpoint URL (dot segments in any encoding, control bytes)
   gets ``400`` and nothing is sent upstream. See the path guard in :doc:`/apps/proxy/index`.
 

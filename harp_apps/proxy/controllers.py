@@ -226,6 +226,9 @@ class HttpProxyController(AbstractHttpProxyController):
         if limit is not None and _declared_length(request) > limit:
             # Nothing read, nothing recorded: the body is refused on its declared size alone.
             return _rejection(RequestBodyTooLarge())
+        if budget is not None and _declared_length(request) * REQUEST_BODY_COPIES > budget.limit:
+            # It could never fit, even alone: too large rather than a wait that would never end.
+            return _rejection(RequestBodyTooLarge())
         if budget is not None and _declared_length(request) * REQUEST_BODY_COPIES > budget.free:
             # Same, and nothing reserved: what the client declares is never charged, only what it sends.
             return _rejection(RequestBodyOverBudget())
