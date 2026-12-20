@@ -250,12 +250,18 @@ def test_chart_is_installed_on_a_cluster_with_pod_security_restricted_before_any
     assert job["steps"].index(cluster) < job["steps"].index(install)
 
 
+def test_kubeconform_validates_the_network_policy():
+    (validate,) = steps_running("helm-chart", "kubeconform")
+    assert "--set networkPolicy.enabled=true" in validate["run"]
+
+
 def test_chart_ci_values_cover_the_defaults_the_autoscaler_the_ingress_and_the_bundled_postgresql():
     values = {path.name: yaml.safe_load(path.read_text()) for path in (CHART / "ci").glob("*-values.yaml")}
     assert values["default-values.yaml"].get("postgresql", {}).get("enabled") is not True
     assert values["postgresql-values.yaml"]["postgresql"]["enabled"] is True
     assert values["autoscaling-ingress-values.yaml"]["autoscaling"]["enabled"] is True
     assert values["autoscaling-ingress-values.yaml"]["ingress"]["enabled"] is True
+    assert values["networkpolicy-values.yaml"]["networkPolicy"]["enabled"] is True
 
 
 def test_cluster_job_skips_its_steps_on_a_pull_request_that_leaves_the_chart_alone():

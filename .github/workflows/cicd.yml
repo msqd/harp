@@ -638,7 +638,7 @@ jobs:
       - name: Validate the rendered chart against the Kubernetes schemas
         run: |
           mkdir -p "$RUNNER_TEMP/optional"
-          helm template harp misc/helm/charts/harp-proxy --set autoscaling.enabled=true --set ingress.enabled=true --set postgresql.enabled=true > "$RUNNER_TEMP/optional/all.yaml"
+          helm template harp misc/helm/charts/harp-proxy --set autoscaling.enabled=true --set ingress.enabled=true --set postgresql.enabled=true --set networkPolicy.enabled=true > "$RUNNER_TEMP/optional/all.yaml"
           for version in 1.23.0 1.37.0; do
             kubeconform -strict -summary -kubernetes-version "$version" "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/optional"
           done
