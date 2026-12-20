@@ -629,6 +629,11 @@ def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
     assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
 
 
+@requires_helm
+def test_harp_pod_gets_no_service_link_variables():
+    assert harp_pod(helm_template())["enableServiceLinks"] is False
+
+
 def test_artifact_hub_repository_metadata_is_pushed_on_release_tags_with_oras():
     steps = JOBS["publish-helm-chart"]["steps"]
     (install,) = steps_running("publish-helm-chart", "bin/install_oras")
