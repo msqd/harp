@@ -64,8 +64,11 @@ Create the name of the service account to use
 {{/*
 Name of the bundled PostgreSQL's StatefulSet, Service and Secret. At most 52 characters: the StatefulSet controller
 appends an 11-character hash to it in a 63-character label. Always ends in "-database", a suffix the Bitnami
-subchart of HARP 0.14 and earlier never used: whatever the release name, an upgrade from it neither adopts nor
-rewrites that subchart's Secret, Service, StatefulSet or volume.
+subchart of HARP 0.14 and earlier never gave by default (its names are "<release>-postgresql", or the release name
+when it contains "postgresql"): with default naming and any realistic release name, an upgrade from it neither adopts
+nor rewrites that subchart's Secret, Service, StatefulSet or volume. It collides only when the old name was chosen
+to end in "-database" and equal this one: a release name of 52 characters containing "harp-proxy" and "postgresql"
+and ending in "-database", or "postgresql.fullnameOverride" (or "nameOverride") set to this name.
 */}}
 {{- define "harp-proxy.postgresql.fullname" -}}
 {{- printf "%s-database" (include "harp-proxy.fullname" . | trunc 43 | trimSuffix "-") }}
