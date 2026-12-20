@@ -1,0 +1,1 @@
+Proxy: ``proxy.request_body_budget`` (``128MiB`` by default) bounds the request body bytes held in memory by all requests in flight; a request that does not fit is answered ``503`` with ``Retry-After`` at once, and its recorded transaction carries the ``over-budget-request-body`` marker.

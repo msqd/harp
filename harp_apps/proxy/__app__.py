@@ -66,6 +66,7 @@ async def on_bound(event: OnBoundEvent):
             min_request_body_rate=proxy.settings.min_request_body_rate,
             request_body_grace_period=proxy.settings.request_body_grace_period,
             client_read_timeout=proxy.settings.client_read_timeout,
+            request_body_budget=proxy.request_body_budget,
             tags=proxy.settings.tags,
             trusted_proxies=proxy.settings.trusted_proxies,
         )

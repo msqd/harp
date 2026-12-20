@@ -3,6 +3,21 @@
 Upgrading to 0.15
 =================
 
+Proxy
+:::::
+
+- **Request bodies over 32 MiB are refused**: ``proxy.max_request_body_size`` now defaults to ``32MiB`` instead of no
+  limit, and a larger body is answered ``413`` and never forwarded. To accept larger bodies, set the cap (globally or
+  per endpoint), and raise ``proxy.request_body_budget`` to at least twice the largest cap, or HARP refuses to start.
+  ``max_request_body_size: null`` removes the cap.
+- **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
+  bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
+  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
+  carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
+  if your memory allows. See :ref:`proxy-request-body-budget`.
+- A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
+  already did.
+
 Helm chart
 ::::::::::
 

@@ -1,7 +1,7 @@
 from functools import cached_property
 from typing import Optional
 
-from pydantic import ByteSize, Field, IPvAnyNetwork
+from pydantic import ByteSize, Field, IPvAnyNetwork, model_validator
 
 from harp.settings import (
     DEFAULT_CLIENT_READ_TIMEOUT,
@@ -11,6 +11,7 @@ from harp.settings import (
 from harp.config import ApplicationSettingsMixin, Configurable, Stateful
 from harp_apps.storage.constants import DEFAULT_MAX_RECORDED_BODY_SIZE, TAG_NAME_MAX_LENGTH, TAG_VALUE_MAX_LENGTH
 
+from ..budget import REQUEST_BODY_COPIES, RequestBodyBudget
 from .endpoint import Endpoint, EndpointSettings
 from .remote import Remote, RemoteEndpoint, RemoteEndpointSettings, RemoteProbe, RemoteProbeSettings, RemoteSettings
 
@@ -27,6 +28,13 @@ __all__ = [
     "RemoteSettings",
     "TagsSettings",
 ]
+
+
+#: Largest request body accepted by default (#2006).
+DEFAULT_MAX_REQUEST_BODY_SIZE = 32 * 1024 * 1024
+
+#: Bytes of request bodies held in memory at once by default, all requests together (#2006).
+DEFAULT_REQUEST_BODY_BUDGET = 128 * 1024 * 1024
 
 
 class BaseProxySettings(Configurable):
@@ -66,10 +74,19 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: ``truncated-response-body``; a response is also not stored in the http cache.
     max_recorded_body_size: ByteSize = Field(ByteSize(DEFAULT_MAX_RECORDED_BODY_SIZE), gt=0)
 
-    #: Largest request body accepted, unset (no limit) by default: a byte count or a size with its unit (``"10MiB"``). A declared
-    #: ``Content-Length`` above it is answered ``413`` before the body is read, a chunked body is answered ``413`` as
-    #: soon as it crosses it, and the request is never forwarded upstream. Each endpoint may set its own.
-    max_request_body_size: Optional[ByteSize] = Field(None, gt=0)
+    #: Largest request body accepted, ``32MiB`` by default: a byte count or a size with its unit (``"10MiB"``), or
+    #: ``null`` for no limit. A declared ``Content-Length`` above it is answered ``413`` before the body is read, a
+    #: chunked body is answered ``413`` as soon as it crosses it, and the request is never forwarded upstream. Each
+    #: endpoint may set its own. A body is held in memory about twice, so twice the largest cap must fit in
+    #: ``request_body_budget``.
+    max_request_body_size: Optional[ByteSize] = Field(ByteSize(DEFAULT_MAX_REQUEST_BODY_SIZE), gt=0)
+
+    #: Bytes of request bodies held in memory at once, all requests and endpoints together, ``128MiB`` by default: a
+    #: byte count or a size with its unit. A body is charged about twice its size (the copies held in memory) as it
+    #: arrives, and given back once its request is answered. A request whose body does not fit in what is left is
+    #: answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon as it crosses the budget, and
+    #: is never forwarded upstream.
+    request_body_budget: ByteSize = Field(ByteSize(DEFAULT_REQUEST_BODY_BUDGET), gt=0)
 
     #: Seconds a client may stay silent in the middle of a request body before it is answered ``408``, disconnected,
     #: and its request is never forwarded upstream. Each silence is timed on its own: a client sending a byte at shorter
@@ -92,8 +109,25 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: Bounds on the tags clients set with ``x-harp-*`` request headers.
     tags: TagsSettings = TagsSettings()
 
+    @model_validator(mode="after")
+    def __check_caps_fit_in_the_budget(self):
+        caps = [self.max_request_body_size] + [endpoint.max_request_body_size for endpoint in self.endpoints]
+        for cap in filter(None, caps):
+            if cap * REQUEST_BODY_COPIES > self.request_body_budget:
+                raise ValueError(
+                    f"A max_request_body_size of {cap} bytes does not fit in request_body_budget "
+                    f"({self.request_body_budget} bytes): a body is held {REQUEST_BODY_COPIES} times in memory, so "
+                    f"raise request_body_budget to at least {cap * REQUEST_BODY_COPIES} bytes or lower the cap."
+                )
+        return self
+
 
 class Proxy(Stateful[ProxySettings]):
     @cached_property
     def endpoints(self) -> list[Endpoint]:
         return [Endpoint(settings=settings) for settings in self.settings.endpoints]
+
+    @cached_property
+    def request_body_budget(self) -> RequestBodyBudget:
+        """The budget every endpoint's request bodies draw on."""
+        return RequestBodyBudget(self.settings.request_body_budget)
