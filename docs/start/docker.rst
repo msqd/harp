@@ -2,7 +2,7 @@ Docker & Docker Compose
 =======================
 
 A ready-to-use image is published on Docker Hub as
-`makersquad/harp-proxy <https://hub.docker.com/repository/docker/makersquad/harp-proxy>`_.
+`makersquad/harp-proxy <https://hub.docker.com/r/makersquad/harp-proxy>`_.
 
 
 Download the image

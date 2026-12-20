@@ -7,11 +7,11 @@ the HARP version, and the chart pulls the :doc:`Docker image <docker>` of that v
 Install or upgrade
 ::::::::::::::::::
 
-.. code:: shell
+.. parsed-literal::
 
-    helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy --version 0.14.1
+    helm upgrade --install my-proxy oci://ghcr.io/msqd/charts/harp-proxy --version |chart_version|
 
-This installs (or upgrades) HARP 0.14.1. Without ``--version``, helm takes the latest published chart. The «my-proxy»
+This installs (or upgrades) HARP |chart_version|. Without ``--version``, helm takes the latest published chart. The «my-proxy»
 string is the name of the release: choose any name you want.
 
 Container
