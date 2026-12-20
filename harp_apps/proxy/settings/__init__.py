@@ -86,9 +86,10 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
     request_body_grace_period: float = Field(DEFAULT_REQUEST_BODY_GRACE_PERIOD, ge=0)
 
-    #: Streams a client may keep open at once on one HTTP/2 connection. A client opening more has the extra streams
-    #: refused (or waits, if it honours the limit the server announces). Each open stream may queue request data in
-    #: memory before it is read, so a lower value bounds the memory one connection can take.
+    #: Streams a client may keep open at once on one HTTP/2 connection. A compliant client honours the limit the server
+    #: announces and waits for a free stream; one that ignores it and opens more loses the whole connection (GOAWAY,
+    #: ``PROTOCOL_ERROR``). Each open stream may queue request data in memory before it is read, so a lower value
+    #: bounds the memory one connection can take.
     http2_max_concurrent_streams: int = Field(DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS, gt=0)
 
     #: Connections the operating system queues while the server has not accepted them yet (the ``listen`` backlog).
