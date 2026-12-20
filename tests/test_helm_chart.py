@@ -193,12 +193,10 @@ NOTES_VALUES = {
 
 def helm_install_dry_run(*args):
     """The rendered manifests and the post-install notes, as `helm install` would print them."""
-    output = subprocess.run(
-        ["helm", "install", "my-harp", str(CHART), "--dry-run=client", "--namespace", "prod", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    command = ["helm", "install", "my-harp", str(CHART), "--dry-run=client", "--namespace", "prod", *args]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    output = result.stdout
     documents, notes = output.split("\nNOTES:\n")
     hooks, manifest = documents.split("HOOKS:\n")[1].split("MANIFEST:\n")
     return [m for m in yaml.safe_load_all(hooks + "---\n" + manifest) if m], notes
