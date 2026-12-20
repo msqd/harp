@@ -187,7 +187,7 @@ This setup runs HARP next to the official ``postgres`` image (pinned by tag and 
 mounts the ``harp.yaml`` of the previous section: ``storage.url`` comes from the ``HARP_STORAGE__URL`` environment
 variable (see :doc:`/operate/configure/index`), built from the database password, and overrides the one in the file.
 
-.. literalinclude:: examples/compose-postgresql.yml
+.. literalinclude:: compose-postgresql.yml
     :language: yaml
 
 Put the password in a ``.env`` file next to ``docker-compose.yml``, which compose reads by itself. Keep it out of version

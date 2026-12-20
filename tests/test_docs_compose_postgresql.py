@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-COMPOSE_FILE = Path(__file__).parent.parent / "docs" / "start" / "examples" / "compose-postgresql.yml"
+COMPOSE_FILE = Path(__file__).parent.parent / "docs" / "start" / "compose-postgresql.yml"
 
 pytestmark = pytest.mark.skipif(
     shutil.which("docker") is None
