@@ -26,6 +26,8 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # HARP reads HARP_* variables as configuration: service links would inject HARP_<SERVICE>_* ones.
+      enableServiceLinks: false
       serviceAccountName: {{ include "harp-proxy.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       securityContext:
