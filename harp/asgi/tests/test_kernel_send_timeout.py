@@ -118,7 +118,23 @@ async def test_an_http1_client_that_never_reads_is_cut(server):
         writer.close()
 
 
-async def test_an_http2_client_that_opens_no_window_is_cut(server):
+@pytest.fixture
+def h2_protocols(monkeypatch):
+    """The server's HTTP/2 connections, as they are made."""
+    from hypercorn.protocol.h2 import H2Protocol
+
+    protocols = []
+    init = H2Protocol.__init__
+
+    def recording_init(self, *args, **kwargs):
+        init(self, *args, **kwargs)
+        protocols.append(self)
+
+    monkeypatch.setattr(H2Protocol, "__init__", recording_init)
+    return protocols
+
+
+async def test_an_http2_client_that_opens_no_window_is_cut(server, h2_protocols):
     port, streams = server
     reader, writer, connection = await _h2_client(port, window=0)
     _get(connection, b"/")
@@ -137,6 +153,12 @@ async def test_an_http2_client_that_opens_no_window_is_cut(server):
     try:
         assert SEND_TIMEOUT <= await _cut_after(streams) < 5
         await asyncio.wait_for(reset.wait(), 5)  # the client learns the response is cut short
+        (protocol,) = h2_protocols
+        for _ in range(100):  # what was buffered for the stream is released
+            if not protocol.stream_buffers:
+                break
+            await asyncio.sleep(0.01)
+        assert protocol.stream_buffers == {}
     finally:
         talking.cancel()
         writer.close()
@@ -182,3 +204,48 @@ async def test_an_http2_response_broken_by_the_upstream_resets_its_stream(server
             writer.write(connection.data_to_send())
     finally:
         writer.close()
+
+
+async def test_an_http2_stream_cut_while_its_data_is_flushed_leaves_the_connection_serving(server):
+    port, streams = server
+    sock = socket.socket()
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    sock.connect(("127.0.0.1", port))
+    reader, writer = await asyncio.open_connection(sock=sock)
+    connection = h2.connection.H2Connection(config=h2.config.H2Configuration(client_side=True))
+    connection.local_settings = h2.settings.Settings(
+        client=True, initial_values={h2.settings.SettingCodes.INITIAL_WINDOW_SIZE: 2**31 - 1}
+    )
+    connection.initiate_connection()
+    connection.increment_flow_control_window(2**31 - 1 - 65535)
+    _get(connection, b"/")
+    writer.write(connection.data_to_send())
+    await writer.drain()
+    reader._transport.pause_reading()  # the server's writes block while it flushes the response
+    try:
+        await _cut_after(streams)
+        await asyncio.sleep(0.2)  # the server closes the cut stream meanwhile
+        reader._transport.resume_reading()
+
+        connection.send_headers(
+            3,
+            [(b":method", b"GET"), (b":path", b"/finite"), (b":scheme", b"http"), (b":authority", b"x")],
+            end_stream=True,
+        )
+        writer.write(connection.data_to_send())
+        reset, received, ended = False, 0, False
+        while not ended:
+            data = await asyncio.wait_for(reader.read(65535), 5)
+            assert data, "the server closed the connection"
+            for event in connection.receive_data(data):
+                if isinstance(event, h2.events.StreamReset) and event.stream_id == 1:
+                    reset = True
+                elif isinstance(event, h2.events.DataReceived) and event.stream_id == 3:
+                    received += len(event.data)
+                ended = ended or (isinstance(event, h2.events.StreamEnded) and event.stream_id == 3)
+            writer.write(connection.data_to_send())
+    finally:
+        writer.close()
+
+    assert reset
+    assert received == FINITE_CHUNKS * len(CHUNK)

@@ -39,7 +39,9 @@ async def test_a_client_that_stops_reading_is_cut_and_its_transaction_recorded()
             name="api",
         )
         kernel = ASGIKernel(
-            resolver=DefaultControllerResolver(default_controller=controller), send_timeout=SEND_TIMEOUT
+            resolver=DefaultControllerResolver(default_controller=controller),
+            send_timeout=SEND_TIMEOUT,
+            min_send_rate=0,
         )
         await ASGICommunicator(kernel).asgi_lifespan_startup()
 

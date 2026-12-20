@@ -17,26 +17,73 @@ logger = get_logger(__name__)
 
 _END = object()
 
+#: The largest body a single send hands the server, so that the time a client may take to accept it stays bounded
+#: whatever the size of the body (an in-memory or cached body, a large chunk from the upstream).
+MAX_SEND_SLICE = 16 * 1024
+
+#: The most a server holds for a client before a send blocks: asyncio's transport write buffer (64 KiB high water
+#: mark) and, over HTTP/2, hypercorn's stream buffer (32 KiB). A blocked send waits for the client to take what is
+#: buffered ahead of it too, so a client reading at the minimum rate is given the time these bytes take at that rate.
+SERVER_BUFFERED_BYTES = (64 + 32) * 1024
+
 
 class _ClientGone(Exception):
     """The client disconnected before the end of the response body."""
 
 
-class _SendTimedOut(Exception):
+class SendTimedOut(Exception):
     """The client did not take a message of the response in time."""
+
+
+def _slices(message):
+    """The message, its body cut in slices of :data:`MAX_SEND_SLICE` bytes at most, each but the last one followed by
+    more body."""
+    body = message.get("body", b"")
+    if message["type"] != "http.response.body" or len(body) <= MAX_SEND_SLICE:
+        yield message
+        return
+    view = memoryview(body)
+    for start in range(0, len(body), MAX_SEND_SLICE):
+        last = start + MAX_SEND_SLICE >= len(body)
+        more_body = message.get("more_body", False) if last else True
+        yield {**message, "body": bytes(view[start : start + MAX_SEND_SLICE]), "more_body": more_body}
+
+
+def timed_send(
+    send: ASGISendCallable,
+    *,
+    send_timeout: float = DEFAULT_CLIENT_WRITE_TIMEOUT,
+    min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
+) -> ASGISendCallable:
+    """Wraps ``send`` so that the client takes each message within ``send_timeout`` seconds, plus the time its body
+    and :data:`SERVER_BUFFERED_BYTES` take at ``min_send_rate`` bytes per second (``0`` adds nothing), else
+    :class:`SendTimedOut` is raised. A body is sent in slices of :data:`MAX_SEND_SLICE` bytes at most, each timed on
+    its own: a client that does not read is cut in a time that does not grow with the size of the body."""
+
+    async def send_in_time(message):
+        for part in _slices(message):
+            timeout = send_timeout
+            if min_send_rate:
+                timeout += (len(part.get("body", b"")) + SERVER_BUFFERED_BYTES) / min_send_rate
+            try:
+                async with asyncio.timeout(timeout):
+                    await send(part)
+            except TimeoutError:
+                raise SendTimedOut() from None
+
+    return send_in_time
 
 
 class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
     """Implements the ability of sending our HttpResponse object over the asgi protocol.
 
-    A body held in memory goes out in one message. A streamed body goes out chunk by chunk, each chunk sent before the
-    next one is read, and its stream is closed once sent or once the client is gone.
+    A body held in memory goes out at once. A streamed body goes out chunk by chunk, each chunk sent before the next one
+    is read, and its stream is closed once sent or once the client is gone.
 
     Given ``receive``, the bridge listens for the client's ``http.disconnect`` while it streams: the server may keep
     accepting what is sent to a client that is gone, so without it the whole body would still be read.
 
-    The client must take each message within ``send_timeout`` seconds, plus the time its body takes at
-    ``min_send_rate`` bytes per second (``0`` adds nothing). A client that does not is cut: the response ends there,
+    Messages are sent through :func:`timed_send`. A client too slow to take one is cut: the response ends there,
     without its final message, as when the upstream breaks the body, and its stream is closed."""
 
     def __init__(
@@ -49,26 +96,13 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
         min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
     ):
         self.response = response
-        self._asgi_send = send
+        self.asgi_send = timed_send(send, send_timeout=send_timeout, min_send_rate=min_send_rate)
         self.asgi_receive = receive
-        self.send_timeout = send_timeout
-        self.min_send_rate = min_send_rate
-
-    async def asgi_send(self, message):
-        """Sends a message, within the time the client is given to take it."""
-        timeout = self.send_timeout
-        if self.min_send_rate:
-            timeout += len(message.get("body", b"")) / self.min_send_rate
-        try:
-            async with asyncio.timeout(timeout):
-                await self._asgi_send(message)
-        except TimeoutError:
-            raise _SendTimedOut() from None
 
     async def send(self):
         try:
             await self._send()
-        except _SendTimedOut:
+        except SendTimedOut:
             logger.warning(
                 "Client too slow to take the response, cut after the send timeout.",
                 transaction=self.response.headers.get("x-request-id"),
