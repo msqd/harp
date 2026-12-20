@@ -268,7 +268,8 @@ would otherwise never be accepted. Raise both together, as in the example above.
 many bodies at once, or many HTTP/2 streams on one connection, cannot leave nothing for the others. A request that would
 take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
 as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
-its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one.
+its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one. With
+``max_request_body_size`` set to ``null`` the share therefore protects no one: a single body may take the whole budget.
 
 The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
 ``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2

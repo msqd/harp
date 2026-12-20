@@ -31,9 +31,11 @@ FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
 
 def _parse_address(value: str | None) -> IPv4Address | IPv6Address | None:
     try:
-        return ip_address(value.strip()) if value else None
+        address = ip_address(value.strip()) if value else None
     except ValueError:
         return None
+    # An IPv4-mapped IPv6 address (dual-stack sockets, some proxies) is the IPv4 one: same trust, same client.
+    return address.ipv4_mapped or address if address and address.version == 6 else address
 
 
 def _is_trusted(

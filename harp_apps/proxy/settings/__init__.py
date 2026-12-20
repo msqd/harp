@@ -98,7 +98,9 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: clients are still admitted. A client's only body in flight is never held to it, only to the per-request cap and
     #: the budget. The client is the peer address, or the ``X-Forwarded-For`` address when the peer is in
     #: ``trusted_proxies``: behind a load balancer that is not trusted, every client is the balancer and shares one
-    #: share. All HTTP/2 streams of a connection count for the same client.
+    #: share. All HTTP/2 streams of a connection count for the same client. With ``max_request_body_size`` set to
+    #: ``null`` the share protects no one: a client's only body in flight is held to the budget alone, so one client
+    #: can still take all of it with a single body.
     request_body_budget_client_share: float = Field(DEFAULT_REQUEST_BODY_BUDGET_CLIENT_SHARE, gt=0, le=100)
 
     #: Seconds a client may stay silent in the middle of a request body before it is answered ``408``, disconnected,

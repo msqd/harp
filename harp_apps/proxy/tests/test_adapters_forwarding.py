@@ -131,3 +131,39 @@ def test_the_client_is_the_nearest_hop_not_trusted(peer, forwarded_for, client):
     headers = CIMultiDict([("X-Forwarded-For", value) for value in forwarded_for])
 
     assert client_address(peer, headers, TRUSTED) == client
+
+
+@pytest.mark.parametrize(
+    "forwarded_for, client",
+    [
+        ("6.6.6.6, ::ffff:10.0.0.2", "6.6.6.6"),  # a mapped hop in a trusted IPv4 network is trusted
+        ("::ffff:6.6.6.6, ::ffff:10.0.0.2", "6.6.6.6"),  # the client behind it gets its own, unmapped key
+        ("::ffff:6.6.6.6", "6.6.6.6"),  # same key as the plain IPv4 form
+    ],
+)
+def test_ipv4_mapped_hops_are_read_as_ipv4(forwarded_for, client):
+    headers = CIMultiDict([("X-Forwarded-For", forwarded_for)])
+
+    assert client_address("10.0.0.1", headers, TRUSTED) == client
+
+
+def test_an_ipv4_mapped_peer_is_trusted_like_its_ipv4_address():
+    headers = CIMultiDict([("X-Forwarded-For", "6.6.6.6")])
+
+    assert client_address("::ffff:10.0.0.1", headers, TRUSTED) == "6.6.6.6"
+
+
+@pytest.mark.asyncio
+async def test_an_ipv4_mapped_trusted_peer_keeps_its_claims_and_is_appended_unmapped():
+    _, headers = await _outgoing(CLAIMS, "::ffff:10.1.2.3")
+
+    assert headers.get_list("x-forwarded-for") == ["6.6.6.6, 10.1.2.3"]
+    assert headers.get_list("forwarded") == ["for=6.6.6.6, for=10.1.2.3"]
+
+
+@pytest.mark.asyncio
+async def test_an_ipv4_mapped_untrusted_peer_is_still_untrusted():
+    _, headers = await _outgoing(CLAIMS, "::ffff:203.0.113.7")
+
+    assert headers.get_list("x-forwarded-for") == ["203.0.113.7"]
+    assert "x-real-ip" not in headers
