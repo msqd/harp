@@ -6,7 +6,7 @@ import logging
 import pytest
 from httpx import AsyncByteStream
 
-from harp.asgi.bridge.responses import HttpResponseAsgiBridge
+from harp.asgi.bridge.responses import MAX_SEND_SLICE, SERVER_BUFFERED_BYTES, HttpResponseAsgiBridge
 from harp.http import HttpResponse
 
 
@@ -137,7 +137,7 @@ async def test_a_client_that_stops_reading_is_cut_after_the_send_timeout_and_the
     events = []
     response = HttpResponse(b"")
     response.stream = ChunkedStream(b"one", b"two", events=events)
-    bridge = HttpResponseAsgiBridge(response, stuck_send(events, after=2), send_timeout=0.1)
+    bridge = HttpResponseAsgiBridge(response, stuck_send(events, after=2), send_timeout=0.1, min_send_rate=0)
     loop = asyncio.get_running_loop()
     start = loop.time()
 
@@ -152,23 +152,29 @@ async def test_a_client_that_never_reads_the_headers_is_cut_after_the_send_timeo
     response = HttpResponse(b"")
     response.stream = ChunkedStream(b"one", events=events)
 
-    await asyncio.wait_for(HttpResponseAsgiBridge(response, stuck_send(events, after=0), send_timeout=0.1).send(), 2)
+    bridge = HttpResponseAsgiBridge(response, stuck_send(events, after=0), send_timeout=0.1, min_send_rate=0)
+    await asyncio.wait_for(bridge.send(), 2)
 
     assert events == [("closed",)]
 
 
 async def test_an_in_memory_body_is_cut_after_the_send_timeout():
     events = []
-    bridge = HttpResponseAsgiBridge(HttpResponse(b"hello"), stuck_send(events, after=1), send_timeout=0.1)
+    bridge = HttpResponseAsgiBridge(
+        HttpResponse(b"hello"), stuck_send(events, after=1), send_timeout=0.1, min_send_rate=0
+    )
 
     await asyncio.wait_for(bridge.send(), timeout=2)
 
     assert events == [("start", 200)]
 
 
-@pytest.mark.parametrize(["min_send_rate", "cut"], [[10_000, False], [100_000, True]])
-async def test_a_large_chunk_gets_the_time_it_takes_at_the_minimum_rate(min_send_rate, cut):
-    # 0.1 s for any message, plus the time 4000 bytes take at the minimum rate: 0.5 s, or 0.14 s
+@pytest.mark.parametrize(
+    ["min_send_rate", "cut"], [[SERVER_BUFFERED_BYTES * 2, False], [SERVER_BUFFERED_BYTES * 20, True]]
+)
+async def test_a_message_gets_the_time_its_body_and_the_server_buffers_take_at_the_minimum_rate(min_send_rate, cut):
+    # 0.1 s for any message, plus the time 4000 bytes and what the server may hold take at the minimum rate: about
+    # 0.6 s, or 0.15 s, against a client taking 0.3 s
     events = []
     response = HttpResponse(b"")
     response.stream = ChunkedStream(b"x" * 4000, events=events)
@@ -186,13 +192,71 @@ async def test_a_large_chunk_gets_the_time_it_takes_at_the_minimum_rate(min_send
     assert events[-1] == ("closed",)
 
 
+def _body_of(events) -> bytes:
+    return b"".join(event[1] for event in events if event[0] == "sent")
+
+
+async def test_an_in_memory_body_is_sent_in_bounded_slices():
+    events = []
+    body = bytes(range(256)) * 200  # 51200 bytes
+
+    await HttpResponseAsgiBridge(HttpResponse(body), recording_send(events)).send()
+
+    sent = [event for event in events if event[0] == "sent"]
+    assert len(sent) == 4
+    assert all(len(chunk) <= MAX_SEND_SLICE for _, chunk, _ in sent)
+    assert [more for _, _, more in sent] == [True, True, True, False]
+    assert _body_of(events) == body
+
+
+async def test_a_large_streamed_chunk_is_sent_in_bounded_slices():
+    events = []
+    response = HttpResponse(b"")
+    response.stream = ChunkedStream(b"a" * (MAX_SEND_SLICE + 1), b"b", events=events)
+
+    await HttpResponseAsgiBridge(response, recording_send(events)).send()
+
+    sent = [event[1:] for event in events if event[0] == "sent"]
+    assert sent == [(b"a" * MAX_SEND_SLICE, True), (b"a", True), (b"b", True), (b"", False)]
+
+
+def _never_reads_the_body(events: list):
+    accepted = recording_send(events)
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            await asyncio.Event().wait()
+        await accepted(message)
+
+    return send
+
+
+@pytest.mark.parametrize("size", [64 * 1024, 32 * 1024 * 1024])
+@pytest.mark.parametrize("streamed", [False, True], ids=["in-memory", "streamed"])
+async def test_a_client_that_never_reads_is_cut_in_a_time_independent_of_the_body_size(size, streamed):
+    # a cached body comes as one in-memory body or one large chunk: both are sliced
+    events = []
+    response = HttpResponse(b"x" * size)
+    if streamed:
+        response = HttpResponse(b"")
+        response.stream = ChunkedStream(b"x" * size, events=events)
+    rate = 1024 * 1024
+    bridge = HttpResponseAsgiBridge(response, _never_reads_the_body(events), send_timeout=0.1, min_send_rate=rate)
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+
+    await asyncio.wait_for(bridge.send(), timeout=5)
+
+    assert loop.time() - start < 0.1 + (MAX_SEND_SLICE + SERVER_BUFFERED_BYTES) / rate + 0.5
+
+
 async def test_a_send_timeout_is_logged_with_the_transaction(caplog):
     events = []
     response = HttpResponse(b"", headers={"x-request-id": "abc"})
     response.stream = ChunkedStream(b"one", events=events)
 
     with caplog.at_level(logging.WARNING):
-        await HttpResponseAsgiBridge(response, stuck_send(events, after=0), send_timeout=0.1).send()
+        await HttpResponseAsgiBridge(response, stuck_send(events, after=0), send_timeout=0.1, min_send_rate=0).send()
 
     (record,) = [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert "abc" in record.getMessage()

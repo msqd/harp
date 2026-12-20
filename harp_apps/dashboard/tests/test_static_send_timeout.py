@@ -1,0 +1,86 @@
+"""The dashboard's static files are written straight to the server, bypassing the response bridge: they are held to
+the same send timeout. A client that reads gets the whole file over HTTP/1.1 and HTTP/2, one that opens no HTTP/2 flow
+control window is cut and its stream reset."""
+
+import asyncio
+import logging
+from types import SimpleNamespace
+from typing import cast
+from unittest.mock import Mock
+
+import h2.events
+import pytest
+from asgi_middleware_static_file import ASGIMiddlewareStaticFile
+from httpx import AsyncClient
+
+from harp.asgi.kernel import ASGIKernel
+from harp.asgi.tests.test_kernel_send_timeout import _get, _h2_client
+from harp.asgi.tests.test_kernel_slow_readers import _read_http1, _read_http2
+from harp.config.adapters.hypercorn import HypercornAdapter
+from harp.controllers import DefaultControllerResolver
+from harp.utils.network import Bind, get_available_network_port, wait_for_port
+from harp.utils.testing.communicators import ASGICommunicator
+from harp_apps.dashboard.controllers import DashboardController
+from harp_apps.dashboard.settings import DashboardSettings
+from harp_apps.storage.types import IStorage
+
+SEND_TIMEOUT = 0.5
+ASSET_SIZE = 1024 * 1024
+
+
+@pytest.fixture
+async def dashboard(tmp_path):
+    (tmp_path / "index.html").write_text("<!DOCTYPE html><title>HARP</title>")
+    (tmp_path / "app.js").write_bytes(b"x" * ASSET_SIZE)
+    controller = DashboardController(
+        storage=cast(IStorage, Mock(spec=IStorage)),
+        settings=DashboardSettings(auth={"type": "none"}, devserver={"enabled": True, "port": 5173}),
+        http_client=Mock(spec=AsyncClient),
+    )
+    controller._ui_devserver_proxy_controller = None
+    controller._ui_static_middleware = ASGIMiddlewareStaticFile(None, "", [str(tmp_path)])
+
+    kernel = ASGIKernel(
+        resolver=DefaultControllerResolver(default_controller=controller),
+        send_timeout=SEND_TIMEOUT,
+        min_send_rate=1024 * 1024,
+    )
+    await ASGICommunicator(kernel).asgi_lifespan_startup()
+    port = get_available_network_port()
+    system = SimpleNamespace(binds=[Bind("127.0.0.1", port)], asgi_app=kernel)
+    running = asyncio.ensure_future(HypercornAdapter(system).serve())
+    await asyncio.to_thread(wait_for_port, port, "127.0.0.1")
+    try:
+        yield port
+    finally:
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+
+@pytest.mark.parametrize("read", [_read_http1, _read_http2], ids=["http1", "h2c"])
+async def test_a_reading_client_gets_the_whole_static_file(dashboard, read):
+    assert await read(dashboard, b"/app.js", float("inf")) == ASSET_SIZE
+
+
+async def test_an_http2_client_that_opens_no_window_on_a_static_file_is_cut(dashboard, caplog):
+    caplog.set_level(logging.WARNING)
+    reader, writer, connection = await _h2_client(dashboard, window=0)
+    _get(connection, b"/app.js")
+    writer.write(connection.data_to_send())
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+
+    async def reset():  # settings and pings answered, the stream never gets a window
+        while data := await reader.read(65535):
+            for event in connection.receive_data(data):
+                if isinstance(event, h2.events.StreamReset) and event.stream_id == 1:
+                    return
+            writer.write(connection.data_to_send())
+
+    try:
+        await asyncio.wait_for(reset(), 5)
+    finally:
+        writer.close()
+
+    assert loop.time() - start >= SEND_TIMEOUT
+    assert [record.levelname for record in caplog.records if record.name == "harp.asgi.kernel"] == ["WARNING"]

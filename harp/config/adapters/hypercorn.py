@@ -15,7 +15,8 @@ HTTP2_INTERNAL_ERROR = 0x2
 async def _pop_resuming_once_drained(self, max_length: int) -> bytes:
     """hypercorn's ``StreamBuffer.pop``, resuming the producer once the buffer is drained below the low water mark,
     instead of on every pop: an empty pop, as with a client that opens no flow control window, resumed it, and the
-    buffer of the response grew without bound."""
+    buffer of the response grew without bound. Reported upstream as https://github.com/pgjones/hypercorn/issues/390:
+    this patch can go once a hypercorn release with its fix is pinned."""
     from hypercorn.protocol.h2 import BUFFER_LOW_WATER
 
     length = min(len(self.buffer), max_length)
@@ -39,10 +40,11 @@ def _resetting_cut_streams(stream_send):
         if buffer is not None and not buffer.complete:
             with suppress(protocol.h2.exceptions.ProtocolError):  # the client reset it first
                 self.connection.reset_stream(event.stream_id, error_code=HTTP2_INTERNAL_ERROR)
+            # The buffer is emptied, not removed: the sending task may be flushing this stream, and removes the
+            # buffer itself once it finds the stream closed.
             await buffer.close()
-            del self.stream_buffers[event.stream_id]
-            with suppress(KeyError):
-                self.priority.remove_stream(event.stream_id)
+            with suppress(protocol.priority.MissingStreamError):
+                self.priority.unblock(event.stream_id)  # woken by the closing of the stream below
             await self._flush()
         await stream_send(self, event)
 
@@ -52,7 +54,8 @@ def _resetting_cut_streams(stream_send):
 
 def bound_http2_response_buffers():
     """An HTTP/2 response waits for its client like an HTTP/1.1 one, instead of piling up in memory, so that the send
-    timeout cuts a client that does not read, and a response cut short resets its stream (hypercorn 0.17 and 0.18)."""
+    timeout cuts a client that does not read, and a response cut short resets its stream. Written for hypercorn 0.17,
+    the version pinned."""
     from hypercorn.protocol.h2 import H2Protocol, StreamBuffer
 
     StreamBuffer.pop = _pop_resuming_once_drained
