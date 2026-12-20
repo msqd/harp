@@ -8,9 +8,9 @@ image="${1:?usage: check_docker_stripped <image>}"
 docker run --rm -u 0 --entrypoint sh "$image" -c '
 status=0
 
-# The library check below is worthless without ldd: fail closed.
-if ! command -v ldd >/dev/null 2>&1; then
-    echo "failed: ldd is not in the image, the library check cannot run" >&2
+# ldd is a bash script on Debian: it can be present and unable to run. Positive control: it must resolve python3.
+if ! ldd_out=$(ldd /usr/local/bin/python3 2>&1) || ! echo "$ldd_out" | grep -q "libc.so"; then
+    echo "failed: ldd cannot resolve /usr/local/bin/python3, the library check cannot run" >&2
     exit 1
 fi
 
@@ -27,19 +27,48 @@ for path in \
     fi
 done
 
-# Nothing left may need a library that was stripped.
-for file in /bin/* /usr/bin/* /usr/sbin/* /usr/local/bin/python3* /usr/local/lib/python3*/lib-dynload/*.so /usr/local/lib/libpython*.so*; do
-    if ldd "$file" 2>/dev/null | grep -q "not found"; then
-        echo "failed: $file links a library missing from the image" >&2
+# Nothing left may need a library that was stripped. A clean ldd run without "not found" passes; static
+# binaries and scripts ("not a dynamic executable") pass; any other ldd failure fails.
+examined=0
+check_links() {
+    examined=$((examined + 1))
+    ldd_rc=0
+    ldd_out=$(ldd "$1" 2>&1) || ldd_rc=$?
+    case "$ldd_out" in
+        *"not a dynamic executable"*) return ;;
+        *"not found"*) echo "failed: $1 links a library missing from the image" >&2; status=1 ;;
+        *) if [ "$ldd_rc" -ne 0 ]; then echo "failed: ldd exited $ldd_rc on $1: $ldd_out" >&2; status=1; fi ;;
+    esac
+}
+# A group that examined no file checked nothing: fail.
+check_group() {
+    if [ "$examined" -eq 0 ]; then
+        echo "failed: no file examined for $1, the library check covered nothing" >&2
         status=1
     fi
-done
-for file in $(find /usr/local/lib/python3*/site-packages -name "*.so*" -type f); do
-    if ldd "$file" 2>/dev/null | grep -q "not found"; then
-        echo "failed: $file links a library missing from the image" >&2
-        status=1
-    fi
-done
+    examined=0
+}
+
+for file in /bin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /bin
+for file in /usr/bin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /usr/bin
+for file in /usr/sbin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /usr/sbin
+for file in /usr/local/bin/python3*; do [ -f "$file" ] && check_links "$file"; done
+check_group python3
+for file in /usr/local/lib/python3*/lib-dynload/*.so; do [ -f "$file" ] && check_links "$file"; done
+check_group lib-dynload
+for file in /usr/local/lib/libpython*.so*; do [ -f "$file" ] && check_links "$file"; done
+check_group libpython
+
+if [ ! -d /usr/local/lib/python3*/site-packages ]; then
+    echo "failed: site-packages is missing from the image" >&2
+    status=1
+else
+    for file in $(find /usr/local/lib/python3*/site-packages -name "*.so*" -type f); do check_links "$file"; done
+    check_group site-packages
+fi
 
 exit "$status"
 '
