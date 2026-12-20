@@ -156,8 +156,9 @@ Budget Markers
 
 .. versionadded:: 0.15
 
-Set by the proxy when a request body crossed ``proxy.request_body_budget`` while it was read: the request bodies held
-in memory by the requests in flight left no room for it. The client got ``503`` with ``Retry-After``, nothing was sent
+Set by the proxy when a request body crossed ``proxy.request_body_budget``, or its client's
+``proxy.request_body_budget_client_share``, while it was read: the request bodies held in memory by the requests in
+flight left no room for it. The client got ``503`` with ``Retry-After``, nothing was sent
 upstream, and the transaction is recorded as an error. A request refused on its declared ``Content-Length`` alone is
 not recorded. See :ref:`request body budget <proxy-request-body-budget>`.
 
