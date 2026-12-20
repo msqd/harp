@@ -16,6 +16,16 @@ Install or upgrade
 This installs (or upgrades) HARP |chart_version|. Without ``--version``, helm takes the latest published chart. The «my-proxy»
 string is the name of the release: choose any name you want.
 
+Verify the chart
+::::::::::::::::
+
+Each published chart carries a build provenance attestation, signed by the release workflow of this repository. Check it
+with the `GitHub CLI <https://cli.github.com/>`_:
+
+.. parsed-literal::
+
+    gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:|chart_version| -R msqd/harp
+
 Container
 :::::::::
 
