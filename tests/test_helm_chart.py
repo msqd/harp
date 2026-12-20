@@ -244,7 +244,7 @@ def test_notes_say_the_dashboard_login_is_configured_when_auth_is_set():
 @requires_helm
 def test_notes_give_the_ingress_dashboard_url():
     _, notes = helm_install_dry_run("--set", "ingress.enabled=true")
-    assert "http://chart-example.local/" in notes
+    assert "http://chart-example.local/" in [line.strip() for line in notes.splitlines()]
 
 
 @requires_helm
