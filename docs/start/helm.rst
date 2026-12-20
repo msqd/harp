@@ -26,6 +26,10 @@ By default the pod runs as the image's unprivileged user (uid and gid 1000), wit
 privilege escalation and every capability dropped; an ``emptyDir`` is mounted at ``/tmp``. Override
 ``podSecurityContext`` and ``securityContext`` in your values to change it.
 
+HARP never calls the Kubernetes API, so no pod mounts a service account token: ``serviceAccount.automountServiceAccountToken``
+is ``false`` and applies to the service account, the HARP pod and the ``helm test`` pod (the bundled PostgreSQL pod never
+mounts one). Set it to ``true`` only if you need the token.
+
 
 Services
 ::::::::
