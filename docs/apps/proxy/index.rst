@@ -192,8 +192,10 @@ client that sends nothing meanwhile, is not cut. A client that keeps sending too
 **A slow upload is cut.** A client must send its request body at ``min_request_body_rate`` bytes per second on average
 (1 KiB/s by default), once ``request_body_grace_period`` seconds (10 by default) have elapsed. A slower one, such as a
 client sending a byte every few seconds, is answered ``408`` and disconnected, and its request is never forwarded
-upstream. A normal slow upload above the rate completes, however long it takes. Set ``min_request_body_rate`` to ``0``
-to disable the check. The silence timeout above does not catch such a client, since it keeps sending.
+upstream. A client sending faster gets ahead of the rate by ``client_read_timeout`` seconds at most: a fast start does
+not pay for a trickle afterwards. A normal slow upload above the rate completes, however long it takes. Set
+``min_request_body_rate`` to ``0`` to disable the check. The silence timeout above does not catch such a client, since
+it keeps sending.
 
 .. code-block:: yaml
 
