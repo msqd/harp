@@ -71,6 +71,12 @@ jobs:
           uv sync --resolution lowest-direct --all-extras
           --no-build --no-binary-package svix-ksuid --no-binary-package python-baseconv
 
+      # The runner's helm is older: tests/test_helm_chart.py renders the chart with the pinned one.
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+
       - name: Run backend tests
         run: uv run --no-sync pytest -n auto -m 'not subprocess'
         env:

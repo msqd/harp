@@ -184,6 +184,17 @@ def test_chart_renders_are_tested_with_the_pinned_helm():
     assert steps.index(install) < steps.index(tests)
 
 
+def test_lower_bounds_suite_renders_the_chart_with_the_pinned_helm():
+    # The runner's helm 3 needs a cluster for `helm install --dry-run=client`.
+    steps = yaml.safe_load((ROOT / ".github" / "workflows" / "upper-bounds.yml").read_text())["jobs"]["lower-bounds"][
+        "steps"
+    ]
+    runs = [step.get("run", "") for step in steps]
+    (install,) = [i for i, run in enumerate(runs) if "bin/install_helm" in run]
+    (tests,) = [i for i, run in enumerate(runs) if "pytest" in run]
+    assert install < tests
+
+
 def test_every_candidate_image_starts_from_the_rendered_chart_before_it_is_pushed():
     for job in ("build-docker-image-development", "build-docker-image-release"):
         names = [step["name"] for step in JOBS[job]["steps"]]
