@@ -1,6 +1,9 @@
 """``proxy.client_write_timeout`` and ``proxy.min_response_body_rate`` bound the time a client may take to accept a
 response, on every port the system serves."""
 
+import pytest
+from pydantic import ValidationError
+
 from harp.config import ConfigurationBuilder
 from harp.settings import DEFAULT_CLIENT_WRITE_TIMEOUT, DEFAULT_MIN_RESPONSE_BODY_RATE
 from harp_apps.proxy.settings import ProxySettings
@@ -33,3 +36,14 @@ async def test_without_settings_the_kernel_keeps_the_defaults():
     kernel = await _kernel({})
 
     assert (kernel.send_timeout, kernel.min_send_rate) == (30.0, 1024)
+
+
+async def test_a_zero_rate_reaches_the_kernel():
+    kernel = await _kernel({"min_response_body_rate": 0})
+
+    assert kernel.min_send_rate == 0
+
+
+def test_a_zero_write_timeout_is_refused():
+    with pytest.raises(ValidationError):
+        ProxySettings(client_write_timeout=0)

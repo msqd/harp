@@ -12,7 +12,7 @@ from harp.settings import DEFAULT_CLIENT_WRITE_TIMEOUT, DEFAULT_MIN_RESPONSE_BOD
 from ..utils.signatures import resolve_arguments
 from ..utils.types import typeof
 from .bridge.requests import HttpRequestAsgiBridge
-from .bridge.responses import HttpResponseAsgiBridge
+from .bridge.responses import HttpResponseAsgiBridge, SendTimedOut, timed_send
 from .events import (
     EVENT_CORE_CONTROLLER,
     EVENT_CORE_REQUEST,
@@ -58,7 +58,14 @@ class ASGIKernel:
         asgi_type = scope.get("type", None)
 
         if asgi_type == "http":
-            response = await self.handle_http(scope, receive, send)
+            # A controller may write its response itself (the dashboard's static files): it is held to the same
+            # send timeout as the bridge.
+            controller_send = timed_send(send, send_timeout=self.send_timeout, min_send_rate=self.min_send_rate)
+            try:
+                response = await self.handle_http(scope, receive, controller_send)
+            except SendTimedOut:
+                logger.warning("Client too slow to take the response, cut after the send timeout.", path=scope["path"])
+                return
             if isinstance(response, AlreadyHandledHttpResponse):
                 return
             bridge = HttpResponseAsgiBridge(
@@ -159,6 +166,9 @@ class ASGIKernel:
 
         try:
             return await self.do_handle_http(request, tracking_send)
+
+        except SendTimedOut:
+            raise
 
         except Exception as exc:
             if not self.handle_errors:
