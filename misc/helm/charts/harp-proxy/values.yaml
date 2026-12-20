@@ -88,6 +88,9 @@ serviceAccount:
   create: true
   # Annotations to add to the service account
   annotations: {}
+  # Whether the HARP and `helm test` pods mount the service account token. HARP never calls the
+  # Kubernetes API, so it is off. The bundled PostgreSQL pod never mounts it.
+  automountServiceAccountToken: false
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""

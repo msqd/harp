@@ -627,3 +627,33 @@ def test_github_release_is_latest_only_when_it_is_the_highest_stable_version():
     (release,) = [s for s in JOBS["create-github-release"]["steps"] if s.get("name") == "Create GitHub Release"]
     assert release["with"]["make_latest"] == f"${{{{ steps.{compute['id']}.outputs.latest }}}}"
     assert "contains(github.ref_name, '-rc')" in release["with"]["prerelease"]
+
+
+def pod_specs(manifests):
+    """Every pod spec the chart renders: workloads' templates and bare pods (`helm test`)."""
+    specs = [m["spec"]["template"]["spec"] for m in manifests if m["kind"] in ("Deployment", "StatefulSet")]
+    return specs + [m["spec"] for m in manifests if m["kind"] == "Pod"]
+
+
+@requires_helm
+def test_no_rendered_pod_mounts_a_service_account_token():
+    manifests, _ = helm_install_dry_run(*POSTGRESQL)
+    specs = pod_specs(manifests)
+    assert len(specs) == 3  # HARP, bundled PostgreSQL, helm test
+    assert [spec["automountServiceAccountToken"] for spec in specs] == [False] * 3
+    assert "kube-api-access" not in yaml.dump(manifests)
+
+
+@requires_helm
+def test_service_account_does_not_mount_a_token_by_default():
+    assert rendered_kind("ServiceAccount")["automountServiceAccountToken"] is False
+
+
+@requires_helm
+def test_service_account_token_mount_is_overridable():
+    values = ("--set", "serviceAccount.automountServiceAccountToken=true")
+    assert rendered_kind("ServiceAccount", *values)["automountServiceAccountToken"] is True
+    manifests, _ = helm_install_dry_run(*values)
+    harp, test = [spec for spec in pod_specs(manifests)]
+    assert harp["automountServiceAccountToken"] is True
+    assert test["automountServiceAccountToken"] is True
