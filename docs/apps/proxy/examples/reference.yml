@@ -37,6 +37,7 @@ proxy:
   max_request_body_size: 33554432
   min_request_body_rate: 1024
   request_body_budget: 134217728
+  request_body_budget_client_share: 25.0
   request_body_grace_period: 10.0
   tags:
     max_count: 20

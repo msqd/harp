@@ -1,0 +1,1 @@
+The request bodies of one client hold at most ``proxy.request_body_budget_client_share`` percent of the request body budget (25 by default): a client over it gets ``503`` with ``Retry-After`` while others are still admitted. Behind a load balancer, list it in ``proxy.trusted_proxies`` or all clients share one share.

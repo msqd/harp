@@ -40,7 +40,7 @@ from harp_apps.storage.constants import (
     TRUNCATED_RESPONSE_BODY,
     UPSTREAM_DISCONNECTED,
 )
-from .adapters import HttpClientProxyAdapter, metric_url, strip_credentials
+from .adapters import HttpClientProxyAdapter, client_address, metric_url, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
@@ -229,15 +229,16 @@ class HttpProxyController(AbstractHttpProxyController):
         if budget is not None and _declared_length(request) * REQUEST_BODY_COPIES > budget.limit:
             # It could never fit, even alone: too large rather than a wait that would never end.
             return _rejection(RequestBodyTooLarge())
-        if budget is not None and _declared_length(request) * REQUEST_BODY_COPIES > budget.free:
-            # Same, and nothing reserved: what the client declares is never charged, only what it sends.
+        client = client_address(request.client_ipaddr, request.headers, self.proxy.trusted_proxies)
+        if budget is not None and not budget.fits(_declared_length(request) * REQUEST_BODY_COPIES, client=client):
+            # Not now, and nothing reserved: what the client declares is never charged, only what it sends.
             return _rejection(RequestBodyOverBudget())
         if limit is not None:
             request.stream = MaxSizeStream(request.stream, limit=limit)
         if budget is None:
             return await self._handle_body(request)
         # Charged before anything reads the body, so every reader is counted; released on every way out.
-        request.stream = charged = BudgetStream(request.stream, budget=budget)
+        request.stream = charged = BudgetStream(request.stream, budget=budget, client=client)
         try:
             return await self._handle_body(request)
         finally:

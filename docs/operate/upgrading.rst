@@ -16,6 +16,12 @@ Proxy
   carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
   if your memory allows. A body whose two copies exceed the whole budget (possible only with the cap removed) gets
   ``413`` instead. See :ref:`request body budget <proxy-request-body-budget>`.
+- **One client holds at most a quarter of the request body budget**: the new
+  ``proxy.request_body_budget_client_share`` (``25`` percent by default) caps what the bodies of one client hold
+  together; a request over it gets ``503`` with ``Retry-After`` while other clients are still admitted. A client's only
+  body in flight is not held to it. The client is the peer address, or the forwarded one when the peer is in
+  ``proxy.trusted_proxies``: behind a load balancer not listed there, all clients count as one. List the balancer, or
+  set the share to ``100`` to rely on the budget alone.
 - A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
   already did.
 
