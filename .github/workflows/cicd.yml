@@ -1068,6 +1068,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1083,13 +1085,18 @@ jobs:
         run: bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart"
 
       - name: Push the chart to oci://ghcr.io/msqd/charts
+        id: push
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts
+          PUSHED=$(helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts)
           helm registry logout ghcr.io
+          printf '%s\n' "$PUSHED"
+          DIGEST=$(printf '%s\n' "$PUSHED" | sed -n 's/^Digest: //p')
+          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Install oras
         run: |
@@ -1108,6 +1115,21 @@ jobs:
             --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
             artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
           oras logout ghcr.io
+
+      # The attestation is pushed with the Docker credentials, which helm and oras do not leave behind.
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest chart build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/msqd/charts/harp-proxy
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
   # Signed provenance and SBOM attestations for the wheel and the sdist, the ones PyPI serves.
   attest-python-package:
