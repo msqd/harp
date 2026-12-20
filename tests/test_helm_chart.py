@@ -228,6 +228,22 @@ def test_notes_forward_the_dashboard_and_each_endpoint_port():
 
 
 @requires_helm
+def test_notes_name_the_endpoint_service_name_override():
+    manifests, notes = helm_install_dry_run(
+        "--set",
+        "endpoints[0].name=httpbin",
+        "--set",
+        "endpoints[0].port=8080",
+        "--set",
+        "endpoints[0].serviceName=custom-svc",
+    )
+    rendered_services = {m["metadata"]["name"] for m in manifests if m["kind"] == "Service"}
+    assert "custom-svc" in rendered_services
+    assert "custom-svc" in notes_services(notes)
+    assert f"{FULLNAME}-httpbin" not in notes_services(notes)
+
+
+@requires_helm
 def test_notes_say_where_the_generated_dashboard_login_is():
     _, notes = helm_install_dry_run()
     assert "kubectl --namespace prod logs deploy/my-harp-harp-proxy | grep" in notes
@@ -259,6 +275,12 @@ def test_notes_give_the_loadbalancer_dashboard_command():
     _, notes = helm_install_dry_run("--set", "service.type=LoadBalancer")
     assert f"svc {FULLNAME}-dashboard" in notes
     assert f"svc {FULLNAME} " not in notes
+
+
+@requires_helm
+def test_notes_give_the_loadbalancer_hostname_when_there_is_no_ip():
+    _, notes = helm_install_dry_run("--set", "service.type=LoadBalancer")
+    assert "{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}" in notes
 
 
 @requires_helm

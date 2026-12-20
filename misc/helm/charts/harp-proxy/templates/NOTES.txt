@@ -12,10 +12,10 @@
   export NODE_IP=$(kubectl --namespace {{ $namespace }} get nodes -o jsonpath="{.items[0].status.addresses[0].address}")
   echo http://$NODE_IP:$NODE_PORT
 {{- else if contains "LoadBalancer" .Values.service.type }}
-  NOTE: It may take a few minutes for the LoadBalancer IP to be available.
+  NOTE: It may take a few minutes for the LoadBalancer address to be available.
         You can watch it with 'kubectl --namespace {{ $namespace }} get svc {{ $fullName }}-dashboard --watch'
-  export SERVICE_IP=$(kubectl --namespace {{ $namespace }} get svc {{ $fullName }}-dashboard -o jsonpath="{.status.loadBalancer.ingress[0].ip}")
-  echo http://$SERVICE_IP:{{ .Values.service.port }}
+  export SERVICE_HOST=$(kubectl --namespace {{ $namespace }} get svc {{ $fullName }}-dashboard -o jsonpath="{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}")
+  echo http://$SERVICE_HOST:{{ .Values.service.port }}
 {{- else }}
   kubectl --namespace {{ $namespace }} port-forward svc/{{ $fullName }}-dashboard {{ .Values.service.port }}:{{ .Values.service.port }}
   Then visit http://127.0.0.1:{{ .Values.service.port }}
