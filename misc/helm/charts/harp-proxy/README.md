@@ -32,7 +32,8 @@ Requires Kubernetes 1.23 or later.
 | `image.repository`          | `makersquad/harp-proxy`  | The image; its tag is the chart's `appVersion`                           |
 | `service.port`              | `4080`                   | Port of the dashboard service                                            |
 | `endpoints`                 | one `httpbin` on `8080`  | The proxied endpoints, one container port and one service each           |
-| `harp.settings`             | `{}`                     | Extra HARP settings, for example `dashboard.auth` or `storage.url`       |
+| `harp.settings`             | `{}`                     | Extra HARP settings, rendered into the ConfigMap                         |
+| `harp.existingSecret`       | `""`                     | A Secret whose `harp.yaml` key HARP merges over `harp.settings`          |
 | `postgresql.enabled`        | `false`                  | Deploy a PostgreSQL next to HARP, for evaluation                         |
 | `postgresql.image`          | `postgres`, pinned       | The official image, by tag and digest                                    |
 | `podSecurityContext`        | uid/gid 1000, seccomp    | Runs as the image's unprivileged user `harp`                             |
@@ -41,9 +42,13 @@ Requires Kubernetes 1.23 or later.
 The dashboard requires a login. Without `dashboard.auth` in `harp.settings`, HARP generates a password for the `admin`
 user at each pod start and logs it once.
 
+Settings holding a secret, `storage.url` with its password or the `dashboard.auth` hashes, go into the Secret named in
+`harp.existingSecret`, never into `harp.settings`: it is mounted as an extra configuration file, out of the ConfigMap.
+Pods do not roll when that Secret changes: restart them. `harp.container.env` entries take a `valueFrom` too.
+
 The bundled PostgreSQL is one pod with no backup and no replication: in production, leave it disabled and set
-`storage.url` in `harp.settings` to your own database. Its password is generated into a Secret kept across upgrades, or
-read from the Secret named in `postgresql.auth.existingSecret`.
+`storage.url` in the `harp.existingSecret` Secret to your own database. Its password is generated into a Secret kept
+across upgrades, or read from the Secret named in `postgresql.auth.existingSecret`.
 
 The default `podSecurityContext` and `securityContext` run the pod as uid and gid 1000, with a read-only root
 filesystem (an `emptyDir` at `/tmp`), no privilege escalation and every capability dropped. Override them in your values

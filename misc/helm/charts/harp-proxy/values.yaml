@@ -12,6 +12,9 @@ harp:
     command: ["harp-proxy"]
     subcommand: ["server"]
     arguments: []
+    # Environment variables, `NAME: value`, or `NAME: { valueFrom: ... }` to read one from a Secret, for example
+    # `HARP_STORAGE__URL: { valueFrom: { secretKeyRef: { name: harp-db, key: url } } }`. HARP_* variables override every
+    # configuration file.
     env: {}
   # Extra harp settings. The dashboard requires a login: without `dashboard.auth` here, a password is generated at
   # each pod start and logged once for the `admin` user. Example:
@@ -22,6 +25,10 @@ harp:
   #       users:
   #         admin: { password: "<hash>" }
   settings: {}
+  # The name of a Secret of yours holding HARP settings under a `harp.yaml` key, for those that must stay out of the
+  # ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `harp.settings`. The chart never
+  # reads it: after changing it, restart the pods (`kubectl rollout restart deployment/<name>`).
+  existingSecret: ""
 
 endpoints:
   - name: httpbin
@@ -38,8 +45,8 @@ endpoints:
         timeout: 10.0
 
 # A PostgreSQL deployed by the chart for HARP's storage, for evaluation: one pod, no backup, no replication. HARP uses
-# it with no other setting. In production, leave it disabled and set `storage.url` in `harp.settings` to your own
-# database.
+# it with no other setting. In production, leave it disabled and set `storage.url` to your own database in the Secret
+# named in `harp.existingSecret`.
 postgresql:
   enabled: false
   # The official image, pinned by tag and digest.
