@@ -12,7 +12,7 @@ from harp.http import HttpRequest
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
-from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
+from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
 
 
 def strip_credentials(url: str) -> str:
@@ -209,7 +209,7 @@ class HttpClientProxyAdapter:
             headers=[(header_bytes(name), header_bytes(value)) for name, value in headers],
             content=request.body,
             extensions={
-                "harp": {
+                HARP_EXTENSION: {
                     **self.extensions,
                     **self._transaction_extensions(transaction),
                     # The peer HARP is talking to, never a forwarded header: the cache's PURGE allow-list reads it.

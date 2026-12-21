@@ -4,6 +4,7 @@ from typing import Optional
 
 from harp.controllers.typing import IAsyncController
 from harp.http.utils import HTTP_METHODS
+from harp_apps.http_client.extensions import HARP_EXTENSION
 from harp_apps.metrics.constants import (
     CONTROLLER_EXCEPTIONS,
     CONTROLLER_REQUESTS,
@@ -82,7 +83,7 @@ def decorate_http_client_send(wrapped):
         exceptions=REMOTE_EXCEPTIONS,
         duration=REMOTE_REQUESTS_TIME,
         get_labels=lambda request: {
-            "name": request.extensions.get("harp", {}).get("endpoint", "-"),
+            "name": request.extensions.get(HARP_EXTENSION, {}).get("endpoint", "-"),
             "method": _method_label(request.method),
         },
         status_attribute="status_code",
