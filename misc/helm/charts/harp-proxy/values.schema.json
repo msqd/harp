@@ -22,63 +22,54 @@
         "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
       }
     },
-    "harp": {
+    "container": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "container": {
+        "command": {"$ref": "#/definitions/strings"},
+        "subcommand": {"$ref": "#/definitions/strings"},
+        "arguments": {"$ref": "#/definitions/strings"},
+        "env": {
           "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "command": {"$ref": "#/definitions/strings"},
-            "subcommand": {"$ref": "#/definitions/strings"},
-            "arguments": {"$ref": "#/definitions/strings"},
-            "env": {
-              "type": "object",
-              "description": "`NAME: value`, or `NAME: {valueFrom: ...}` as Kubernetes defines it.",
-              "additionalProperties": {
-                "anyOf": [
-                  {"type": ["string", "number", "boolean"]},
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["valueFrom"],
-                    "properties": {"valueFrom": {"type": "object"}}
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "settings": {"$ref": "#/definitions/harpSettings"},
-        "existingSecret": {"type": "string"}
-      }
-    },
-    "endpoints": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["name", "port"],
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Also the container port name: at most 15 lowercase letters, digits and inner hyphens.",
-            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
-            "maxLength": 15
-          },
-          "port": {
+          "description": "`NAME: value`, or `NAME: {valueFrom: ...}` as Kubernetes defines it.",
+          "additionalProperties": {
             "anyOf": [
-              {"type": "string", "pattern": "^[0-9]+$"},
-              {"type": "integer", "minimum": 1, "maximum": 65535}
+              {"type": ["string", "number", "boolean"]},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["valueFrom"],
+                "properties": {"valueFrom": {"type": "object"}}
+              }
             ]
-          },
-          "url": {"type": "string"},
-          "serviceName": {"type": "string"},
-          "remote": {"type": "object", "description": "HARP's endpoint `remote` settings."}
+          }
         }
       }
     },
+    "config": {"$ref": "#/definitions/harpConfig"},
+    "configSecret": {"type": "string"},
+    "services": {
+      "type": "object",
+      "description": "Kubernetes settings of the Service of an endpoint of config.proxy.endpoints, by endpoint name.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A Service name: at most 63 lowercase letters, digits and inner hyphens, starting with a letter.",
+            "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$",
+            "maxLength": 63
+          },
+          "type": {"$ref": "#/definitions/serviceType"},
+          "annotations": {"$ref": "#/definitions/stringMap"}
+        }
+      }
+    },
+    "harp": {"$ref": "#/definitions/removed"},
+    "endpoints": {"$ref": "#/definitions/removed"},
+    "maxRequestBodySize": {"$ref": "#/definitions/removed"},
+    "requestBodyBudget": {"$ref": "#/definitions/removed"},
     "postgresql": {
       "type": "object",
       "description": "Checked in full only when enabled: a release of 0.14 holds the Bitnami subchart's values here.",
@@ -114,8 +105,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
-        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+        "type": {"$ref": "#/definitions/serviceType"},
+        "port": {"$ref": "#/definitions/removed"}
       }
     },
     "ingress": {
@@ -158,15 +149,6 @@
           }
         }
       }
-    },
-    "maxRequestBodySize": {
-      "type": "string",
-      "description": "A size such as `32MiB`, or `unlimited`; empty: HARP's default."
-    },
-    "requestBodyBudget": {
-      "type": "string",
-      "description": "A size such as `128MiB`; empty: HARP's default.",
-      "not": {"const": "unlimited"}
     },
     "resources": {"$ref": "#/definitions/resources"},
     "autoscaling": {
@@ -218,19 +200,46 @@
       "description": "NetworkPolicy peers: podSelector, namespaceSelector, ipBlock.",
       "items": {"type": "object"}
     },
-    "harpSettings": {
+    "serviceType": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+    "removed": {"description": "Removed in 0.15: rendering fails, naming the value that replaces it."},
+    "port": {
+      "anyOf": [
+        {"type": "string", "pattern": "^[0-9]+$"},
+        {"type": "integer", "minimum": 1, "maximum": 65535}
+      ]
+    },
+    "harpConfig": {
       "type": "object",
-      "description": "HARP settings, rendered into the ConfigMap; `proxy` joins the block the chart builds. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`.",
+      "description": "HARP's configuration (harp.yaml), written unchanged into the ConfigMap. HARP checks it at start; the chart reads the endpoints, the dashboard port and the request body sizes. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`.",
       "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
       "properties": {
         "proxy": {
           "type": "object",
-          "description": "Merged into the `proxy` block the chart builds. The chart owns `endpoints`, `max_request_body_size` and `request_body_budget`.",
           "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
           "properties": {
-            "endpoints": {"$ref": "#/definitions/chartOwnedProxyKey"},
-            "max_request_body_size": {"$ref": "#/definitions/chartOwnedProxyKey"},
-            "request_body_budget": {"$ref": "#/definitions/chartOwnedProxyKey"}
+            "endpoints": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "port"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Also the container port name: at most 15 lowercase letters, digits and inner hyphens.",
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "maxLength": 15
+                  },
+                  "port": {"$ref": "#/definitions/port"}
+                }
+              }
+            }
+          }
+        },
+        "dashboard": {
+          "type": "object",
+          "properties": {
+            "port": {"$ref": "#/definitions/port"},
+            "enabled": {"type": "boolean"}
           }
         }
       }
@@ -239,13 +248,6 @@
       "description": "A key HARP takes literally: lowercase letters and digits, words joined by single underscores.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
-    },
-    "chartOwnedProxyKey": {
-      "description": "Refused under harp.settings.proxy: set endpoints, maxRequestBodySize, requestBodyBudget",
-      "allOf": [
-        {"const": "harp.settings.proxy: set endpoints, maxRequestBodySize, requestBodyBudget instead"},
-        {"not": {}}
-      ]
     },
     "resources": {
       "type": "object",

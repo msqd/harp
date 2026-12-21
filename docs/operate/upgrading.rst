@@ -73,15 +73,43 @@ Helm chart
   other defaults: ``--set resources.limits.memory=null``. The bundled PostgreSQL's ``postgresql.resources`` is
   unchanged.
 
-- **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
-  ``maxRequestBodySize``) and ``proxy.request_body_budget`` to ``128MiB`` (new value ``requestBodyBudget``), the
-  defaults of HARP itself, and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
-  memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
-  limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
-  ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
-  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
-  fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
-  32 MiB default applies.
+- **HARP's configuration moves to** ``config``, **your** ``harp.yaml`` **as is**: the chart writes it unchanged into
+  its ConfigMap, and reads the endpoints (container ports, Services, network policy ports, notes) and the dashboard port
+  (Service, probes, ``helm test``) from it. A value of 0.14 fails rendering, naming the value that replaces it, as does
+  ``helm upgrade --reuse-values`` from 0.14, which keeps them: move them as follows, then upgrade with your values file
+  (not ``--reuse-values``).
+
+  .. list-table::
+      :header-rows: 1
+
+      * - 0.14
+        - 0.15
+      * - ``harp.settings``
+        - ``config``
+      * - ``settings`` (undeclared alias)
+        - ``config``
+      * - ``endpoints[]`` (``name``, ``port``, ``url``, ``remote``)
+        - ``config.proxy.endpoints[]``, the same keys (any of HARP's endpoint settings is accepted)
+      * - ``endpoints[].serviceName``
+        - ``services.<endpoint name>.name``
+      * - ``service.port``
+        - ``config.dashboard.port`` (the dashboard Service follows HARP's port)
+      * - ``service.type``
+        - ``service.type``, unchanged; ``services.<endpoint name>.type`` for an endpoint's Service
+      * - ``harp.container`` (``command``, ``subcommand``, ``arguments``, ``env``)
+        - ``container``, the same keys
+
+  In 0.14, ``harp.settings.proxy`` was merged with the ``proxy`` block the chart built from ``endpoints``; now
+  ``config.proxy`` is that block, endpoints included. Helm merges ``config`` with the chart's default ``httpbin`` endpoint: a ``config`` without
+  ``proxy.endpoints`` keeps it, ``config.proxy.endpoints: []`` removes it.
+
+- **Request bodies over 32 MiB are refused**, HARP's new default (see above): the chart sets no size, so HARP's
+  ``proxy.max_request_body_size`` (``32MiB``) and ``proxy.request_body_budget`` (``128MiB``) apply under the new
+  ``512Mi`` memory limit. Rendering fails when twice a cap (``config.proxy.max_request_body_size`` or an endpoint's)
+  exceeds the budget, which HARP would refuse at start, or when ``resources.limits.memory`` is under the budget plus
+  ``200Mi``. To accept larger bodies, raise the three together:
+  ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
+  resources.limits.memory=1Gi``. ``unlimited`` passes through to HARP unchanged.
 
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
@@ -91,12 +119,9 @@ Helm chart
   or outside its choices now fails ``helm upgrade``, ``helm template`` and ``helm lint``; the error names the value. So
   does a security context weaker than the Pod Security Standards' restricted profile (``runAsNonRoot`` or
   ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
-  The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
-  ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
-  ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
-  and ``requestBodyBudget``. A key of ``harp.settings`` or ``harp.settings.proxy`` must be a plain identifier: a dotted
-  key such as ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping
-  under ``harp.settings.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
+  A key of ``config`` or ``config.proxy`` must be a plain identifier: a dotted key such as
+  ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping under
+  ``config.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
   a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
   A null ``serviceAccount.automountServiceAccountToken``,
   or one absent after ``--reuse-values``, now mounts no token.

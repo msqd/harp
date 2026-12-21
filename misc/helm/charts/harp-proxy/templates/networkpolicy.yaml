@@ -23,7 +23,7 @@ spec:
     - ports:
         - protocol: TCP
           port: http
-        {{- range .Values.endpoints }}
+        {{- range (include "harp-proxy.layout" $ | fromJson).endpoints }}
         - protocol: TCP
           port: {{ .name }}
         {{- end }}

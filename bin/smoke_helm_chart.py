@@ -252,11 +252,11 @@ def smoke_kind(image: str, chart: Path, context: str) -> None:
         "--set", f"image.repository={repository}",
         "--set", f"image.tag={tag}",
         "--set", "postgresql.enabled=true",
-        "--set", "harp.container.env.HARP_NO_UPDATE_CHECK=1",
+        "--set", "container.env.HARP_NO_UPDATE_CHECK=1",
         # Read from inside the pod only, in a namespace of its own.
-        "--set", "harp.settings.dashboard.auth.type=none",
+        "--set", "config.dashboard.auth.type=none",
         # An endpoint proxying to the dashboard port: a recorded request needs no network outside the pod.
-        "--set-json", 'endpoints=[{"name": "self", "port": "8080", "url": "http://127.0.0.1:4080/"}]',
+        "--set-json", 'config.proxy.endpoints=[{"name": "self", "port": 8080, "url": "http://127.0.0.1:4080/"}]',
     ]  # fmt: skip
     try:
         cluster.helm("install", RELEASE, str(chart), "--create-namespace", "--wait", "--timeout", KIND_TIMEOUT, *values)
