@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "harp-proxy chart values",
-  "description": "An unknown key or a security context weaker than the Pod Security Standards' restricted profile fails rendering. A key may be absent: from 0.15 on, `helm upgrade --reuse-values` renders the values of an older release, which may lack a key added since (a reuse of the values of 0.14 fails rendering, naming the moved values).",
+  "description": "An unknown key or a security context weaker than the Pod Security Standards' restricted profile fails rendering. A key may be absent: from 0.15 on, `helm upgrade --reuse-values` renders the values of an older release, which may lack a key added since (a reuse of the values of 0.14 fails rendering).",
   "type": "object",
   "additionalProperties": false,
   "required": ["podSecurityContext", "securityContext"],

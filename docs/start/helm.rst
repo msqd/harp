@@ -293,9 +293,10 @@ Values
 The chart ships a ``values.schema.json``: ``helm install``, ``helm upgrade``, ``helm template`` and ``helm lint`` check
 your values against it and fail on an unknown key (a typo), a value of the wrong type, a value outside its choices
 (``service.type``, ``image.pullPolicy``, an ingress ``pathType``) or a weakened security context. In ``config``, it
-checks only what the chart reads (the endpoints' names and ports, the dashboard port) and the plain keys: HARP checks
-the rest when it starts. A value of an older chart (``harp.settings``, ``harp.container``, ``endpoints``,
-``service.port``, see :ref:`the upgrade notes <upgrading-0-15>`) fails rendering, naming the value that replaces it.
+checks only what the chart reads (the endpoints' names and ports, the dashboard port), the plain keys and no merge key
+``<<`` at any depth: HARP checks the rest when it starts. A value of an older chart (``harp.settings``, ``settings``,
+``harp.container``, ``endpoints``, ``service.port``, see :ref:`the upgrade notes <upgrading-0-15>`) fails rendering,
+naming the value that replaces it.
 The schema is the guard on the security contexts:
 ``--skip-schema-validation``, or a Helm that ignores the schema, bypasses it, and Pod Security Admission (a ``restricted``
 namespace label) is then the only check left. The values and their defaults:

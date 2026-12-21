@@ -126,9 +126,11 @@ Helm chart
       * - ``harp.container`` (``command``, ``subcommand``, ``arguments``, ``env``)
         - ``container``, the same keys
 
-  In 0.14, ``harp.settings.proxy`` was merged with the ``proxy`` block the chart built from ``endpoints``; now
-  ``config.proxy`` is that block, endpoints included. Helm merges ``config`` with the chart's default ``httpbin`` endpoint: a ``config`` without
-  ``proxy.endpoints`` keeps it, ``config.proxy.endpoints: []`` removes it.
+  In 0.14, a ``harp.settings.proxy`` (or ``settings.proxy``) block replaced the ``proxy`` block the chart built from
+  ``endpoints``: the ConfigMap held two ``proxy:`` keys and the YAML loader kept the last, so HARP served none of those
+  endpoints, although the chart rendered their container ports and Services. In 0.15, ``config.proxy`` holds both, so
+  the endpoints listed there are served. Helm merges ``config`` with the chart's default ``httpbin`` endpoint: a
+  ``config`` without ``proxy.endpoints`` keeps it, ``config.proxy.endpoints: []`` removes it.
 
 - **Request bodies over 32 MiB are refused**, HARP's new default (see above): the chart sets no size, so HARP's
   ``proxy.max_request_body_size`` (``32MiB``) and ``proxy.request_body_budget`` (``128MiB``) apply under the new
