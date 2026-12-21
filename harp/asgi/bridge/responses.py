@@ -19,12 +19,17 @@ _END = object()
 
 #: The largest body a single send hands the server, so that the time a client may take to accept it stays bounded
 #: whatever the size of the body (an in-memory or cached body, a large chunk from the upstream).
-MAX_SEND_SLICE = 16 * 1024
+MAX_SEND_SLICE = 64 * 1024
 
 #: The most a server holds for a client before a send blocks: asyncio's transport write buffer (64 KiB high water
 #: mark) and, over HTTP/2, hypercorn's stream buffer (32 KiB). A blocked send waits for the client to take what is
 #: buffered ahead of it too, so a client reading at the minimum rate is given the time these bytes take at that rate.
 SERVER_BUFFERED_BYTES = (64 + 32) * 1024
+
+#: What the kernel's socket send buffer may hold ahead of the server's buffers, counted up to this much. Linux grows
+#: that buffer up to ``net.ipv4.tcp_wmem``'s limit (4 MiB by default) and wakes a blocked writer only once about a third
+#: of it is drained: a client reading at the minimum rate over such a buffer needs a little more than the rate.
+KERNEL_SEND_BUFFER_ALLOWANCE = 1024 * 1024
 
 
 class _ClientGone(Exception):
@@ -55,16 +60,17 @@ def timed_send(
     send_timeout: float = DEFAULT_CLIENT_WRITE_TIMEOUT,
     min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
 ) -> ASGISendCallable:
-    """Wraps ``send`` so that the client takes each message within ``send_timeout`` seconds, plus the time its body
-    and :data:`SERVER_BUFFERED_BYTES` take at ``min_send_rate`` bytes per second (``0`` adds nothing), else
-    :class:`SendTimedOut` is raised. A body is sent in slices of :data:`MAX_SEND_SLICE` bytes at most, each timed on
+    """Wraps ``send`` so that the client takes each message within ``send_timeout`` seconds, plus the time its body,
+    :data:`SERVER_BUFFERED_BYTES` and :data:`KERNEL_SEND_BUFFER_ALLOWANCE` take at ``min_send_rate`` bytes per second
+    (``0`` adds nothing), else :class:`SendTimedOut` is raised. A body is sent in slices of :data:`MAX_SEND_SLICE` bytes at most, each timed on
     its own: a client that does not read is cut in a time that does not grow with the size of the body."""
 
     async def send_in_time(message):
         for part in _slices(message):
             timeout = send_timeout
             if min_send_rate:
-                timeout += (len(part.get("body", b"")) + SERVER_BUFFERED_BYTES) / min_send_rate
+                ahead = SERVER_BUFFERED_BYTES + KERNEL_SEND_BUFFER_ALLOWANCE
+                timeout += (len(part.get("body", b"")) + ahead) / min_send_rate
             try:
                 async with asyncio.timeout(timeout):
                     await send(part)
