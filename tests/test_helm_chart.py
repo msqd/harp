@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import textwrap
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -636,7 +637,10 @@ def test_environment_accepts_a_value_from_a_secret():
 
 @requires_helm
 def test_environment_mapping_without_value_from_fails_rendering():
-    error = helm_template_error("--set-json", 'harp.container.env={"HARP_FOO": {"value": "bar"}}')
+    # The schema refuses it first: the template's own guard holds without it.
+    error = helm_template_error(
+        "--skip-schema-validation", "--set-json", 'harp.container.env={"HARP_FOO": {"value": "bar"}}'
+    )
     assert "harp.container.env.HARP_FOO" in error
     assert "valueFrom" in error
 
@@ -913,15 +917,21 @@ def test_request_body_cap_missing_from_the_values_keeps_harp_default(tmp_path):
     assert ProxySettings(**proxy).max_request_body_size == 32 * 1024 * 1024
 
 
+# The schema refuses a bad size first: the template's own guards hold without it.
+SCHEMA_ON_AND_OFF = pytest.mark.parametrize("schema", [[], ["--skip-schema-validation"]], ids=["schema", "no-schema"])
+
+
 @requires_helm
+@SCHEMA_ON_AND_OFF
 @pytest.mark.parametrize("value", ["0", "33554432"])
-def test_request_body_cap_given_as_a_number_fails_rendering(value):
-    assert "maxRequestBodySize" in helm_template_error("--set", f"maxRequestBodySize={value}")
+def test_request_body_cap_given_as_a_number_fails_rendering(value, schema):
+    assert "maxRequestBodySize" in helm_template_error(*schema, "--set", f"maxRequestBodySize={value}")
 
 
 @requires_helm
-def test_request_body_budget_given_as_a_number_fails_rendering():
-    assert "requestBodyBudget" in helm_template_error("--set", "requestBodyBudget=134217728")
+@SCHEMA_ON_AND_OFF
+def test_request_body_budget_given_as_a_number_fails_rendering(schema):
+    assert "requestBodyBudget" in helm_template_error(*schema, "--set", "requestBodyBudget=134217728")
 
 
 @requires_helm
@@ -1393,3 +1403,384 @@ def test_docs_say_what_the_dns_egress_rule_renders():
     docs = (ROOT / "docs/start/helm.rst").read_text()
     assert "networkPolicy.egress.dns.to" in docs
     assert "always allowed" not in docs
+
+
+SCHEMA_ERROR = "values don't meet the specifications of the schema"
+
+
+def schema_refusal(*args):
+    """The schema's complaint about the given values: rendering fails before any template runs."""
+    error = helm_template_error(*args)
+    assert SCHEMA_ERROR in error, error
+    return error
+
+
+def lint(*args):
+    return subprocess.run(["helm", "lint", "--strict", str(CHART), *args], capture_output=True, text=True)
+
+
+@requires_helm
+def test_default_values_pass_the_schema_lint():
+    result = lint()
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@requires_helm
+def test_an_unknown_top_level_value_fails_lint_and_rendering():
+    assert "'replicaCont'" in schema_refusal("--set", "replicaCont=2")
+    result = lint("--set", "replicaCont=2")
+    assert result.returncode != 0
+    assert SCHEMA_ERROR in result.stdout + result.stderr
+
+
+@requires_helm
+@pytest.mark.parametrize(
+    "args, where",
+    [
+        # Typos, at every level.
+        (["--set", "ingress.enable=true"], "'/ingress'"),
+        (["--set", "harp.existingSecrets=x"], "'/harp'"),
+        (["--set", "harp.container.commands[0]=x"], "'/harp/container'"),
+        (["--set", "endpoints[0].serviceNam=x"], "'/endpoints/0'"),
+        (["--set", "networkPolicy.egress.restricted=true"], "'/networkPolicy/egress'"),
+        ([*POSTGRESQL, "--set", "postgresql.persistance.size=1Gi"], "'/postgresql'"),
+        # Enums.
+        (["--set", "service.type=Ingress"], "'/service/type'"),
+        (["--set", "ingress.hosts[0].paths[0].pathType=Regex"], "'/ingress/hosts/0/paths/0/pathType'"),
+        (["--set", "image.pullPolicy=Sometimes"], "'/image/pullPolicy'"),
+        ([*POSTGRESQL, "--set", "postgresql.image.pullPolicy=Sometimes"], "'/postgresql/image/pullPolicy'"),
+        # Types.
+        (["--set", "replicaCount=two"], "'/replicaCount'"),
+        (["--set", "service.port=http"], "'/service/port'"),
+        (
+            ["--set-string", "serviceAccount.automountServiceAccountToken="],
+            "'/serviceAccount/automountServiceAccountToken'",
+        ),
+        (["--set", "maxRequestBodySize=33554432"], "'/maxRequestBodySize'"),
+        (["--set", "requestBodyBudget=134217728"], "'/requestBodyBudget'"),
+        (["--set", "requestBodyBudget=unlimited"], "'/requestBodyBudget'"),
+        (["--set", "networkPolicy.egress.dns.to=[]"], "'/networkPolicy/egress/dns/to'"),
+        (["--set-json", 'harp.container.env={"HARP_FOO": {"value": "bar"}}'], "'/harp/container/env/HARP_FOO'"),
+        # The bundled PostgreSQL's credentials go into a URL and a shell command.
+        ([*POSTGRESQL, "--set", "postgresql.auth.username=o'hara"], "'/postgresql/auth/username'"),
+        # The undeclared alias of harp.settings is gone.
+        (["--set", "settings.dashboard.auth.type=none"], "'settings'"),
+    ],
+)
+def test_the_schema_refuses_a_bad_value(args, where):
+    assert where in schema_refusal(*args)
+
+
+@requires_helm
+@pytest.mark.parametrize("prefix", ["", "postgresql."])
+@pytest.mark.parametrize(
+    "option, value",
+    [
+        ("--set", "podSecurityContext.runAsNonRoot=null"),
+        ("--set", "podSecurityContext.runAsNonRoot=false"),
+        ("--set", "podSecurityContext.runAsUser=0"),
+        ("--set", "podSecurityContext.seccompProfile=null"),
+        ("--set", "podSecurityContext.seccompProfile.type=Unconfined"),
+        ("--set-json", "podSecurityContext=null"),
+        ("--set", "securityContext.allowPrivilegeEscalation=null"),
+        ("--set", "securityContext.allowPrivilegeEscalation=true"),
+        ("--set", "securityContext.privileged=true"),
+        ("--set", "securityContext.runAsNonRoot=false"),
+        ("--set", "securityContext.runAsUser=0"),
+        ("--set", "securityContext.seccompProfile.type=Unconfined"),
+        ("--set-json", 'securityContext.capabilities.drop=["NET_RAW"]'),
+        ("--set-json", 'securityContext.capabilities.add=["NET_ADMIN"]'),
+        ("--set-json", "securityContext.capabilities=null"),
+        ("--set-json", "securityContext=null"),
+    ],
+)
+def test_the_schema_refuses_a_weakened_security_context(prefix, option, value):
+    error = schema_refusal(*POSTGRESQL, option, prefix + value)
+    path = "/" + (prefix + value.split("=")[0]).replace(".", "/")
+    parent, removed = path.rsplit("/", 1)
+    assert f"at '{path}" in error or (f"at '{parent}'" in error and f"'{removed}'" in error), error
+
+
+@requires_helm
+def test_the_security_contexts_accept_what_the_restricted_profile_allows():
+    helm_template(
+        *POSTGRESQL,
+        *("--set", "podSecurityContext.runAsUser=2000"),
+        *("--set", "podSecurityContext.seccompProfile.type=Localhost"),
+        *("--set", "podSecurityContext.seccompProfile.localhostProfile=profiles/harp.json"),
+        *("--set-json", 'securityContext.capabilities.add=["NET_BIND_SERVICE"]'),
+        *("--set", "securityContext.readOnlyRootFilesystem=false"),
+        *("--set", "postgresql.securityContext.runAsNonRoot=true"),
+    )
+
+
+@requires_helm
+def test_a_proxy_setting_of_the_values_reaches_the_config_map_beside_the_chart_keys():
+    config = harp_proxy_config(
+        "--set", "harp.settings.proxy.max_recorded_body_size=1MiB", "--set", "requestBodyBudget=256MiB"
+    )
+    assert config["max_recorded_body_size"] == "1MiB"
+    assert config["request_body_budget"] == "256MiB"
+    assert config["max_request_body_size"] == "32MiB"
+    assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
+
+
+@requires_helm
+def test_a_proxy_setting_of_the_values_leaves_the_other_settings_alone():
+    settings = harp_proxy_settings(*("--set", "harp.settings.proxy.max_recorded_body_size=1MiB"))
+    assert settings.max_recorded_body_size == 1024 * 1024
+    (config,) = [m for m in of_kind(helm_template(*SETTINGS_SECRET), "ConfigMap") if "harp.yaml" in m["data"]]
+    assert list(yaml.safe_load(config["data"]["harp.yaml"])) == ["proxy"]
+
+
+@requires_helm
+@pytest.mark.parametrize("key", ["endpoints", "max_request_body_size", "request_body_budget"])
+def test_the_schema_refuses_the_proxy_keys_the_chart_owns(key):
+    error = schema_refusal("--set-json", f'harp.settings.proxy.{key}="x"')
+    assert f"'/harp/settings/proxy/{key}'" in error or "'/harp/settings/proxy'" in error, error
+    assert "endpoints, maxRequestBodySize, requestBodyBudget" in error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", ["endpoints", "max_request_body_size", "request_body_budget"])
+def test_the_chart_keys_win_when_the_schema_is_skipped(key):
+    config = harp_proxy_config(
+        "--skip-schema-validation", "--set-json", f'harp.settings.proxy.{key}="x"', "--set", "requestBodyBudget=256MiB"
+    )
+    assert config["max_request_body_size"] == "32MiB"
+    assert config["request_body_budget"] == "256MiB"
+    assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
+
+
+EVIL_ENDPOINT = {"name": "evil", "port": 9999, "url": "http://evil.example/"}
+
+#: What a top-level key reaching the whole `proxy` block would set, were it kept.
+OWNED_PROXY_KEYS = {"max_request_body_size": None, "request_body_budget": "8GiB", "endpoints": [EVIL_ENDPOINT]}
+
+#: Top-level keys of `harp.settings` outside the allowlist, each with a value that would override a key the chart owns
+#: were it kept. HARP's configuration builder (`apply_key_value`) strips `_:.` from both ends of a top-level key, then
+#: splits on the first of `:`, `__`, `.` found; HARP's YAML loader applies a `<<` merge key.
+REFUSED_TOP_LEVEL_SETTINGS = {
+    "proxy.endpoints": [EVIL_ENDPOINT],
+    "proxy.endpoints.0": {"port": 9999},
+    "proxy.endpoints.0.port": 9999,
+    "proxy.max_request_body_size": None,
+    "proxy.request_body_budget": "8GiB",
+    "proxy:endpoints": [EVIL_ENDPOINT],
+    "proxy:max_request_body_size": None,
+    "proxy__request_body_budget": "8GiB",
+    "proxy__endpoints__0": {"port": 9999},
+    ".proxy.request_body_budget": "8GiB",
+    "_proxy.max_request_body_size": None,
+    "proxy.request_body_budget.": "8GiB",
+    "proxy.request_body_budget_": "8GiB",
+    "proxy.request_body_budget_:": "8GiB",
+    "proxy.max_request_body_size._": None,
+    "proxy:max_request_body_size:_.": None,
+    "proxy.": OWNED_PROXY_KEYS,
+    ".proxy": OWNED_PROXY_KEYS,
+    "proxy:": OWNED_PROXY_KEYS,
+    "proxy_": OWNED_PROXY_KEYS,
+    "_proxy": OWNED_PROXY_KEYS,
+    "proxy__": OWNED_PROXY_KEYS,
+    "<<": {
+        "proxy.max_request_body_size": None,
+        "proxy.request_body_budget": "8GiB",
+        "proxy.endpoints": [EVIL_ENDPOINT],
+    },
+    "proxy.max_recorded_body_size": "1MiB",
+}
+
+
+#: The keys allowed in `harp.settings` and `harp.settings.proxy`.
+PLAIN_KEY = "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+
+
+def top_level_settings(key):
+    return ("--set-json", "harp.settings=" + json.dumps({key: REFUSED_TOP_LEVEL_SETTINGS[key], "other": "kept"}))
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_TOP_LEVEL_SETTINGS)
+def test_the_schema_refuses_a_top_level_settings_key_that_is_not_a_plain_identifier(key):
+    error = schema_refusal(*top_level_settings(key))
+    assert f"'{key}' does not match pattern '{PLAIN_KEY}'" in error, error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_TOP_LEVEL_SETTINGS)
+def test_a_top_level_settings_key_that_is_not_a_plain_identifier_is_dropped_when_the_schema_is_skipped(
+    key, tmp_path, monkeypatch
+):
+    manifests = helm_template(
+        "--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *SETTINGS_SECRET, *top_level_settings(key)
+    )
+    (config,) = [m for m in of_kind(manifests, "ConfigMap") if "harp.yaml" in m["data"]]
+    assert sorted(yaml.safe_load(config["data"]["harp.yaml"])) == ["other", "proxy"]
+    proxy = configuration_from_the_pod(manifests, {}, tmp_path, monkeypatch)["proxy"]
+    assert proxy.max_request_body_size == 32 * 1024 * 1024
+    assert proxy.request_body_budget == 256 * 1024 * 1024
+    assert proxy.max_recorded_body_size == ProxySettings().max_recorded_body_size
+    assert [(endpoint.name, endpoint.port) for endpoint in proxy.endpoints] == [("httpbin", 8080)]
+
+
+@requires_helm
+@SCHEMA_ON_AND_OFF
+def test_a_plain_identifier_at_the_top_of_the_settings_reaches_harp(schema, tmp_path, monkeypatch):
+    values = ("--set-json", 'harp.settings={"storage": {"url": "sqlite+aiosqlite:///:memory:"}}')
+    settings = configuration_from_the_pod(helm_template(*schema, *SETTINGS_SECRET, *values), {}, tmp_path, monkeypatch)
+    assert str(settings["storage"].url) == "sqlite+aiosqlite:///:memory:"
+
+
+#: Keys of `harp.settings.proxy` outside the allowlist. A `<<` merge key loses to a key the chart writes, but fills one
+#: the chart leaves out: with `maxRequestBodySize` or `requestBodyBudget` empty, the chart leaves HARP's default.
+REFUSED_PROXY_SETTINGS = {
+    "<<": {"max_request_body_size": None, "request_body_budget": "8GiB", "endpoints": [EVIL_ENDPOINT]},
+    "max_request_body_size.": None,
+}
+EMPTY_SIZES = ("--set", "maxRequestBodySize=", "--set", "requestBodyBudget=")
+
+
+def proxy_settings(key):
+    return ("--set-json", "harp.settings.proxy=" + json.dumps({key: REFUSED_PROXY_SETTINGS[key]}))
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_PROXY_SETTINGS)
+def test_the_schema_refuses_a_proxy_settings_key_that_is_not_a_plain_identifier(key):
+    error = schema_refusal(*EMPTY_SIZES, *proxy_settings(key))
+    assert f"'{key}' does not match pattern '{PLAIN_KEY}'" in error, error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_PROXY_SETTINGS)
+def test_a_proxy_settings_key_that_is_not_a_plain_identifier_is_dropped_when_the_schema_is_skipped(
+    key, tmp_path, monkeypatch
+):
+    manifests = helm_template("--skip-schema-validation", *EMPTY_SIZES, *SETTINGS_SECRET, *proxy_settings(key))
+    proxy = configuration_from_the_pod(manifests, {}, tmp_path, monkeypatch)["proxy"]
+    assert proxy.max_request_body_size == 32 * 1024 * 1024
+    assert proxy.request_body_budget == 128 * 1024 * 1024
+    assert [endpoint.name for endpoint in proxy.endpoints] == ["httpbin"]
+
+
+@requires_helm
+def test_a_numeric_image_tag_is_refused():
+    error = schema_refusal("--set", "image.tag=1950")
+    assert "'/image/tag'" in error
+
+
+@requires_helm
+def test_an_image_tag_set_as_a_string_is_accepted():
+    helm_template("--set-string", "image.tag=1950")
+
+
+@requires_helm
+def test_proxy_settings_from_the_settings_secret_keep_the_proxy_block_the_chart_builds(tmp_path, monkeypatch):
+    secret = {"proxy": {"max_recorded_body_size": "1MiB"}}
+    settings = configuration_from_the_pod(helm_template(*SETTINGS_SECRET), secret, tmp_path, monkeypatch)["proxy"]
+    assert settings.max_recorded_body_size == 1024 * 1024
+    assert [endpoint.name for endpoint in settings.endpoints] == ["httpbin"]
+    assert settings.max_request_body_size == 32 * 1024 * 1024
+
+
+@requires_helm
+def test_a_null_token_automount_still_mounts_no_token():
+    # Helm drops a null value: the key is then absent, which the schema cannot refuse.
+    manifests, _ = helm_install_dry_run("--set-json", "serviceAccount.automountServiceAccountToken=null")
+    automounts = [m["automountServiceAccountToken"] for m in of_kind(manifests, "ServiceAccount")]
+    assert automounts + [spec["automountServiceAccountToken"] for spec in pod_specs(manifests)] == [False] * 3
+
+
+def values_of_0_14_1():
+    """The values of a 0.14.1 release: none of the keys added since, the Bitnami subchart's `postgresql` block."""
+    values = json.loads(json.dumps(VALUES))
+    for key in ("maxRequestBodySize", "requestBodyBudget", "networkPolicy"):
+        del values[key]
+    del values["harp"]["existingSecret"]
+    del values["serviceAccount"]["automountServiceAccountToken"]
+    values["resources"] = {}
+    values["postgresql"] = {"enabled": False, "service": {"ports": {"postgresql": 5432}}}
+    return values
+
+
+@requires_helm
+def test_an_upgrade_reusing_the_values_of_0_14_1_renders_without_a_token(tmp_path):
+    # `helm upgrade --reuse-values` renders the new templates with the old release's values as the chart's defaults.
+    chart = tmp_path / "chart"
+    shutil.copytree(CHART, chart)
+    (chart / "values.yaml").write_text(yaml.safe_dump(values_of_0_14_1()))
+    manifests = helm_template_chart(chart)
+    automounts = [m["automountServiceAccountToken"] for m in of_kind(manifests, "ServiceAccount")]
+    assert automounts + [spec["automountServiceAccountToken"] for spec in pod_specs(manifests)] == [False] * 3
+
+
+@requires_helm
+@pytest.mark.parametrize("values", sorted((CHART / "ci").glob("*-values.yaml")), ids=lambda path: path.name)
+def test_chart_testing_values_pass_the_schema(values):
+    helm_template("--values", str(values))
+
+
+HELM_DOCS = {
+    "helm": (ROOT / "docs" / "start" / "helm.rst").read_text(),
+    "upgrading": (ROOT / "docs" / "operate" / "upgrading.rst")
+    .read_text()
+    .split("\nHelm chart\n")[1]
+    .split("\n.. _")[0],
+}
+# The examples the docs give as wrong.
+DOCUMENTED_REFUSALS = ["--set 'networkPolicy.egress.dns.to=[]'", "--set image.tag=1950"]
+
+
+def documented_set_options():
+    """Every `--set`, `--set-json` and `--set-string` the Helm docs show, unwrapped from reStructuredText."""
+    found = []
+    for text in HELM_DOCS.values():
+        flat = re.sub(r"\s+", " ", text.replace("``", " "))
+        found += re.findall(r"--set(?:-json|-string)? (?:'[^']+'|\S+)", flat)
+    return found
+
+
+def documented_yaml_blocks():
+    blocks = re.findall(r"\.\. code:: yaml\n\n((?:    .*\n|\n)+)", HELM_DOCS["helm"])
+    return [yaml.safe_load(textwrap.dedent(block)) for block in blocks]
+
+
+def test_docs_give_set_options_and_values_files():
+    assert "--set postgresql.enabled=true" in documented_set_options()
+    assert "--set resources.limits.memory=null" in documented_set_options()
+    assert DOCUMENTED_REFUSALS[0] in documented_set_options()
+    assert len(documented_yaml_blocks()) == 3
+
+
+@requires_helm
+@pytest.mark.parametrize("option", documented_set_options())
+def test_every_documented_set_option_meets_the_schema(option):
+    flag, value = option.split(" ", 1)
+    if option in DOCUMENTED_REFUSALS:
+        schema_refusal(flag, value.strip("'"))
+    else:
+        helm_template(flag, value.strip("'"))
+
+
+@requires_helm
+@pytest.mark.parametrize("values", documented_yaml_blocks(), ids=lambda values: ",".join(values))
+def test_every_documented_values_file_meets_the_schema(values, tmp_path):
+    if set(values) == {"storage"}:
+        pytest.skip("a HARP settings file, for the settings Secret, not chart values")
+    path = tmp_path / "values.yaml"
+    path.write_text(yaml.safe_dump(values))
+    helm_template("--values", str(path))
+
+
+def test_docs_say_the_schema_can_be_bypassed_and_pod_security_admission_is_then_the_only_check():
+    text = " ".join((ROOT / "docs" / "start" / "helm.rst").read_text().split())
+    assert "``--skip-schema-validation``" in text
+    assert "Pod Security Admission" in text and "only check left" in text
+
+
+def test_upgrade_notes_name_the_numeric_image_tag_break():
+    for path in ("docs/operate/upgrading.rst", "changelog.d/1973.important.rst"):
+        text = (ROOT / path).read_text()
+        assert "--set-string image.tag=1950" in text or "``--set-string``" in text, path
+        assert "``--set image.tag=1950``" in text, path

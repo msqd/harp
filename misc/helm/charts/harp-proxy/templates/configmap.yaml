@@ -33,11 +33,25 @@ data:
             {{ toYaml .remote | nindent 12 }}
           {{- end }}
         {{- end }}
+      {{- /* harp.settings.proxy joins the block above; the chart owns these three keys. */}}
+      {{- /* As the schema does, keep only plain identifiers: HARP expands a top-level key holding `.`, `:` or `__` (proxy.endpoints) and its YAML loader merges `<<`. */}}
+      {{- $plainKey := `^[a-z][a-z0-9]*(_[a-z0-9]+)*$` }}
+      {{- $proxy := dict }}
+      {{- range $key, $value := omit (default dict .Values.harp.settings.proxy) "endpoints" "max_request_body_size" "request_body_budget" }}
+      {{- if regexMatch $plainKey $key }}
+      {{- $_ := set $proxy $key $value }}
+      {{- end }}
+      {{- end }}
+      {{- if $proxy }}
+      {{ toYaml $proxy | nindent 6 }}
+      {{- end }}
 
-    {{- if .Values.settings }}
-    {{ toYaml .Values.settings | nindent 4 }}
+    {{- $settings := dict }}
+    {{- range $key, $value := omit (default dict .Values.harp.settings) "proxy" }}
+    {{- if regexMatch $plainKey $key }}
+    {{- $_ := set $settings $key $value }}
     {{- end }}
-
-    {{- if .Values.harp.settings }}
-    {{ toYaml .Values.harp.settings | nindent 4 }}
+    {{- end }}
+    {{- if $settings }}
+    {{ toYaml $settings | nindent 4 }}
     {{- end }}

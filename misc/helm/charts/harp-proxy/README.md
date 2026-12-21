@@ -55,7 +55,11 @@ across upgrades, or read from the Secret named in `postgresql.auth.existingSecre
 
 The default `podSecurityContext` and `securityContext` run the pod as uid and gid 1000, with a read-only root
 filesystem (an `emptyDir` at `/tmp`), no privilege escalation and every capability dropped. Override them in your values
-to change it.
+to change it, within the Pod Security Standards' restricted profile.
+
+The chart's `values.schema.json` checks your values: an unknown key, a value of the wrong type, a weakened security
+context, a key of `harp.settings` that is not a plain identifier (`proxy.max_request_body_size`, `<<`) or one of the
+proxy keys the chart owns under `harp.settings.proxy` fails rendering.
 
 ## Documentation
 

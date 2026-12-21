@@ -31,10 +31,10 @@ Helm chart
 - **The bundled PostgreSQL is the chart's own**: the Bitnami ``postgresql`` subchart is gone (its images are no longer
   published), and ``postgresql.enabled: true`` now deploys the official ``postgres`` image, which HARP uses for its
   storage with no other setting. The Bitnami values (``postgresql.auth.password``, ``postgresql.primary.*``,
-  ``postgresql.service.ports.postgresql`` and the rest) are ignored: the values are now ``postgresql.image``,
-  ``postgresql.auth`` (``username``, ``database``, ``existingSecret``, ``existingSecretPasswordKey``),
-  ``postgresql.persistence``, ``postgresql.resources``, ``postgresql.podSecurityContext`` and
-  ``postgresql.securityContext``. See :doc:`/start/helm`.
+  ``postgresql.service.ports.postgresql`` and the rest) are ignored, and refused with ``postgresql.enabled: true``: the
+  values are now ``postgresql.image``, ``postgresql.auth`` (``username``, ``database``, ``existingSecret``,
+  ``existingSecretPasswordKey``), ``postgresql.persistence``, ``postgresql.resources``,
+  ``postgresql.podSecurityContext`` and ``postgresql.securityContext``. See :doc:`/start/helm`.
 
   HARP never used the Bitnami database unless you pointed ``storage.url`` at it yourself. If you did, dump it with
   ``pg_dump`` before upgrading, upgrade, then restore the dump into the new database with ``pg_restore``, HARP stopped
@@ -86,6 +86,20 @@ Helm chart
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
   ``postgresql.enabled`` or an external ``storage.url``. See :doc:`/start/helm`.
+
+- **Values are checked against a schema**: an unknown key, which used to be ignored silently, a value of the wrong type
+  or outside its choices now fails ``helm upgrade``, ``helm template`` and ``helm lint``; the error names the value. So
+  does a security context weaker than the Pod Security Standards' restricted profile (``runAsNonRoot`` or
+  ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
+  The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
+  ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
+  ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
+  and ``requestBodyBudget``. A key of ``harp.settings`` or ``harp.settings.proxy`` must be a plain identifier: a dotted
+  key such as ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping
+  under ``harp.settings.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
+  a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
+  A null ``serviceAccount.automountServiceAccountToken``,
+  or one absent after ``--reuse-values``, now mounts no token.
 
 .. _upgrading-0-14:
 

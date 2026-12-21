@@ -34,7 +34,12 @@ has no init process: ``harp-proxy`` runs as PID 1 and stops cleanly on ``SIGTERM
 
 By default the pod runs as the image's unprivileged user (uid and gid 1000), with a read-only root filesystem, no
 privilege escalation and every capability dropped; an ``emptyDir`` is mounted at ``/tmp``. Override
-``podSecurityContext`` and ``securityContext`` in your values to change it.
+``podSecurityContext`` and ``securityContext`` in your values to change it, within the Pod Security Standards'
+`restricted profile <https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted>`_: the values
+schema refuses a context without ``runAsNonRoot: true``, a ``RuntimeDefault`` or ``Localhost`` seccomp profile,
+``allowPrivilegeEscalation: false`` and ``capabilities.drop: [ALL]``, or one that runs as uid 0, is privileged, or adds
+a capability other than ``NET_BIND_SERVICE``. The same holds for the bundled PostgreSQL's
+``postgresql.podSecurityContext`` and ``postgresql.securityContext``.
 
 HARP never calls the Kubernetes API, so no pod mounts a service account token: ``serviceAccount.automountServiceAccountToken``
 is ``false`` and applies to the service account, the HARP pod and the ``helm test`` pod (the bundled PostgreSQL pod never
@@ -84,7 +89,7 @@ own database there. The DNS rule allows UDP and TCP port 53 to the peers in ``ne
 ``namespaceSelector: {}``, that is any pod of the cluster. It does not cover a resolver outside the pod network:
 NodeLocal DNSCache, a ``hostNetwork`` resolver or an external one. Set ``networkPolicy.egress.dns.to`` to its pods or to
 an ``ipBlock``; an empty list allows port 53 to any destination. On the command line, ``--set
-'networkPolicy.egress.dns.to=[]'`` sets the string ``'[]'``, which renders an invalid policy: use a values file or
+'networkPolicy.egress.dns.to=[]'`` sets the string ``'[]'``, which the values schema refuses: use a values file or
 ``--set-json 'networkPolicy.egress.dns.to=[]'``.
 
 With ``postgresql.enabled``, a second policy lets only the HARP pod reach the bundled PostgreSQL, on port 5432.
@@ -177,9 +182,32 @@ A single value can also come from a Secret through an environment variable: an e
 
 With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself: leave ``storage.url`` out of the Secret.
 
+``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds: any proxy setting, such as
+``max_recorded_body_size``, can be set there. The chart owns three keys, ``endpoints``, ``max_request_body_size`` and
+``request_body_budget``: the values schema refuses them under ``harp.settings.proxy`` (and, with the schema bypassed,
+the chart's own values still win). Use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``.
+
+The keys of ``harp.settings`` and of ``harp.settings.proxy`` are plain identifiers, lowercase letters and digits in
+words joined by single underscores (``storage``, ``http_cache``, ``max_recorded_body_size``), which HARP takes
+literally. Any other key is refused by the values schema and, with the schema bypassed, dropped from the ConfigMap: a
+key holding ``.``, ``:`` or ``__``, which HARP expands into nested settings (``proxy.max_request_body_size``), one with a
+leading or trailing ``_``, which HARP strips (``proxy_``), and the YAML merge key ``<<``. Write nested settings as
+nested mappings: ``proxy.max_recorded_body_size`` goes under ``harp.settings.proxy``.
+
+``HARP_*`` variables set through ``harp.container.env``, like the settings Secret, still override the keys the chart
+owns: that is an explicit operator override, which the chart does not check.
+
 
 Values
 ::::::
+
+The chart ships a ``values.schema.json``: ``helm install``, ``helm upgrade``, ``helm template`` and ``helm lint`` check
+your values against it and fail on an unknown key (a typo), a value of the wrong type, a value outside its choices
+(``service.type``, ``image.pullPolicy``, an ingress ``pathType``) or a weakened security context. A size such as
+``maxRequestBodySize`` is a string (``32MiB``). A key may be absent, as after ``helm upgrade --reuse-values`` from an
+older release: the chart renders without it. The schema is the guard on the security contexts:
+``--skip-schema-validation``, or a Helm that ignores the schema, bypasses it, and Pod Security Admission (a ``restricted``
+namespace label) is then the only check left. The values and their defaults:
 
 .. literalinclude:: ../../misc/helm/charts/harp-proxy/values.yaml
     :language: yaml

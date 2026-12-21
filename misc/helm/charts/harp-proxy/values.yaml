@@ -1,4 +1,5 @@
-# Default values for harp-proxy.
+# Default values for harp-proxy. values.schema.json checks them: an unknown key, a value of the wrong type, or a
+# security context weaker than the Pod Security Standards' restricted profile fails rendering.
 
 replicaCount: 1
 
@@ -24,6 +25,9 @@ harp:
   #       algorithm: pbkdf2_sha256
   #       users:
   #         admin: { password: "<hash>" }
+  # Keys are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`, write nested mappings. `proxy` is
+  # merged into the block the chart builds, which owns `endpoints`, `max_request_body_size` and `request_body_budget`:
+  # set `endpoints`, `maxRequestBodySize` and `requestBodyBudget` instead.
   settings: {}
   # The name of a Secret of yours holding HARP settings under a `harp.yaml` key, for those that must stay out of the
   # ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `harp.settings`. The chart never
@@ -104,7 +108,9 @@ serviceAccount:
 
 podAnnotations: {}
 
-# The image runs as the unprivileged user `harp` (uid and gid 1000).
+# The image runs as the unprivileged user `harp` (uid and gid 1000). This and `securityContext` (and those of the
+# bundled PostgreSQL) must keep `runAsNonRoot: true`, a `RuntimeDefault` or `Localhost` seccomp profile,
+# `allowPrivilegeEscalation: false` and `drop: [ALL]`, adding back `NET_BIND_SERVICE` at most.
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
@@ -129,7 +135,6 @@ ingress:
   enabled: false
   className: ""
   annotations: {}
-  # kubernetes.io/ingress.class: nginx
   # kubernetes.io/tls-acme: "true"
   hosts:
     - host: chart-example.local
@@ -195,7 +200,7 @@ networkPolicy:
     dns:
       # NetworkPolicy peers of the DNS rule (UDP and TCP 53). The default is any pod of the cluster: set the pods of
       # NodeLocal DNSCache, or an `ipBlock` for a hostNetwork or external resolver. Empty: any destination on port 53.
-      # Set an empty list in a values file or with `--set-json`: `--set 'dns.to=[]'` sets the string '[]'.
+      # Set an empty list in a values file or with `--set-json`: `--set 'dns.to=[]'` sets the string '[]', refused.
       to:
         - namespaceSelector: {}
     # NetworkPolicy peers HARP may reach when egress is restricted, on any port.
