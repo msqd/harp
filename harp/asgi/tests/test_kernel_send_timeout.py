@@ -20,6 +20,7 @@ from harp.utils.network import Bind, get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
 
 SEND_TIMEOUT = 0.5
+MIN_SEND_RATE = 1024 * 1024
 CHUNK = b"x" * 65536
 FINITE_CHUNKS = 16
 
@@ -58,7 +59,7 @@ async def server():
     kernel = ASGIKernel(
         resolver=DefaultControllerResolver(default_controller=controller),
         send_timeout=SEND_TIMEOUT,
-        min_send_rate=1024 * 1024,  # a chunk gets 1/16 s more
+        min_send_rate=MIN_SEND_RATE,
     )
     await ASGICommunicator(kernel).asgi_lifespan_startup()
     port = get_available_network_port()
@@ -113,6 +114,26 @@ async def test_an_http1_client_that_never_reads_is_cut(server):
         assert SEND_TIMEOUT <= await _cut_after(streams) < 5
         reader._transport.resume_reading()
         await asyncio.wait_for(reader.read(), 5)  # what was sent before the cut, then the server hangs up
+    finally:
+        writer.close()
+
+
+async def test_an_http1_client_that_never_reads_is_given_the_kernel_allowance_over_default_buffers(server):
+    # default kernel buffers on both ends: the kernel holds megabytes ahead of the server, and a reader at the minimum
+    # rate is given the time 1 MiB of it takes on top of the server's own buffers, so the cut comes no sooner
+    port, streams = server
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    reader._transport.pause_reading()
+    writer.write(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+    await writer.drain()
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    try:
+        while not streams:
+            await asyncio.sleep(0.01)
+        await asyncio.wait_for(streams[0].closed.wait(), 10)
+        allowed = SEND_TIMEOUT + (len(CHUNK) + (64 + 32) * 1024 + 1024 * 1024) / MIN_SEND_RATE
+        assert allowed <= loop.time() - start < allowed + 2
     finally:
         writer.close()
 
