@@ -34,14 +34,14 @@ container:
 # - `dashboard.port` (HARP's default 4080): the dashboard Service, probes and `helm test`. `dashboard.enabled: false`
 #   fails rendering. `dashboard.metrics_port` gets no container port, Service or NetworkPolicy port.
 # - The request body sizes: rendering fails when twice a `max_request_body_size` (proxy, HARP's default 32MiB when
-#   unset, or an endpoint's; `unlimited`, in any case, passes) exceeds `proxy.request_body_budget` (HARP's default 128MiB when
-#   unset), as HARP would refuse to start, or when `resources.limits.memory` is under the budget plus 200Mi.
+#   unset, or an endpoint's; `unlimited`, in any case, passes) exceeds `proxy.request_body_budget` (HARP's default
+#   128MiB when unset), as HARP would refuse to start, or when `resources.limits.memory` is under the budget plus 200Mi.
 #
 # Keys of `config` and `config.proxy` are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`,
-# write nested mappings; no `<<` at any depth of `config` either. Leave secrets out (the ConfigMap is readable by anyone who can read ConfigMaps in the
-# namespace): put `storage.url` with its password or `dashboard.auth` in the Secret named in `configSecret`. The
-# dashboard requires a login: without `dashboard.auth`, a password is generated at each pod start and logged once for
-# the `admin` user.
+# write nested mappings; no `<<` at any depth of `config` either. Leave secrets out (the ConfigMap is readable by
+# anyone who can read ConfigMaps in the namespace): put `storage.url` with its password or `dashboard.auth` in the
+# Secret named in `configSecret`. The dashboard requires a login: without `dashboard.auth`, a password is generated at
+# each pod start and logged once for the `admin` user.
 config:
   proxy:
     endpoints:
@@ -178,7 +178,8 @@ ingress:
 # about twice the steady state. The memory limit holds HARP's default request body budget (128MiB, request bodies held
 # in memory at once, `config.proxy.request_body_budget`) with 384Mi to spare for the steady state and the rest of the
 # process: rendering fails when it is under the budget plus 200Mi, so raise it with the budget.
-# To run with no resources at all, set `resources: null`; to drop only the memory limit, `--set resources.limits.memory=null`.
+# To run with no resources at all, set `resources: null`; to drop only the memory limit,
+# `--set resources.limits.memory=null`.
 resources:
   requests:
     cpu: 250m

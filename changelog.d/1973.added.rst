@@ -1,1 +1,1 @@
-Helm chart: a ``values.schema.json`` checks the values: an unknown key, a wrong type, a value outside its choices, a security context weaker than the Pod Security Standards' restricted profile, or a numeric ``image.tag`` fails ``helm install``, ``upgrade``, ``template`` and ``lint``.
+Helm chart: a ``values.schema.json`` checks the values: a value of the wrong type or outside its choices fails ``helm install``, ``upgrade``, ``template`` and ``lint``.
