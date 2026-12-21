@@ -311,10 +311,10 @@ cleverness.
 
 ## Experiments
 
-- **Backport-only patch gate** ([msqd/skills#1101](https://github.com/msqd/skills/issues/1101), sprint 0 = 0.13.1): a
-  sprint whose issues are all backports of PRs merged on `main` replaces `/kickoff` with one gate: (1) the target
-  version line's latest CI run and dependency audits, a red one named in the GO question; (2) each item against
-  `docs/contribute/branching.rst` (stable: bugs and security; oldstable: security only), an item outside it leaving
-  the sprint; (3) one GO question carrying both, answered by the user. The rest of `/kickoff` is skipped; DoR labels and
-  `/sprint-lifecycle`'s gate rules still hold. A fix under a private advisory is out of scope: it follows
-  `branching-security-fixes`. Signal per patch: questions before the GO, blockers after it.
+- **Backport-only patch gate** (trial since the 0.13.1 patch): a patch sprint whose issues are all backports of PRs
+  already merged on `main` skips the full kickoff for one gate: (1) the target version line's latest CI run and
+  dependency audits, a red one named in the GO question; (2) each item against `docs/contribute/branching.rst`
+  (stable: bugs and security; oldstable: security only), an item outside it leaving the sprint; (3) one GO question
+  carrying both, answered by the user. The definition of ready and the usual sprint gate rules still hold. A fix under
+  a private advisory is out of scope: it follows `branching-security-fixes`. Signal per patch: questions before the
+  GO, blockers after it.
