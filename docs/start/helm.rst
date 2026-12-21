@@ -104,6 +104,11 @@ Database
 By default HARP stores its transactions in an in-memory SQLite database, one per pod: they are lost when the pod
 restarts, and two replicas do not share them.
 
+That database lives in the pod's memory and grows with the traffic recorded: the janitor deletes transactions older
+than ``janitor.old_after`` days (60 by default), far longer than a pod's memory limit lasts under steady traffic, so
+the pod reaches its limit and is restarted, losing what it recorded. Use PostgreSQL (below), or lower
+``janitor.old_after`` in ``harp.settings``.
+
 **Bundled PostgreSQL, for evaluation.** Set ``postgresql.enabled`` to ``true`` and the chart deploys a PostgreSQL next
 to HARP, which uses it with no other setting:
 
@@ -186,6 +191,11 @@ With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself
 ``max_recorded_body_size``, can be set there. The chart owns three keys, ``endpoints``, ``max_request_body_size`` and
 ``request_body_budget``: the values schema refuses them under ``harp.settings.proxy`` (and, with the schema bypassed,
 the chart's own values still win). Use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``.
+
+Behind an ingress controller or load balancer, HARP sees its address as the client's: all clients then share one
+``proxy.request_body_budget_client_share`` of the request body budget (see :ref:`request body budget
+<proxy-request-body-budget>`). List the ingress controller pods' address range in ``harp.settings.proxy.trusted_proxies``
+so each client gets its own share, or raise ``harp.settings.proxy.request_body_budget_client_share`` (up to ``100``).
 
 The keys of ``harp.settings`` and of ``harp.settings.proxy`` are plain identifiers, lowercase letters and digits in
 words joined by single underscores (``storage``, ``http_cache``, ``max_recorded_body_size``), which HARP takes
