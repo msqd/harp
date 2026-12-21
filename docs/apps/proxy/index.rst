@@ -138,7 +138,8 @@ is appended after it, so the upstream sees the whole chain.
         - fd00::/8
 
 ``trusted_proxies`` is a list of CIDR ranges (a single address works too) and is empty by default. Only list proxies you
-operate: anything in these ranges can set the client address your upstream sees.
+operate: anything in these ranges can set the client address your upstream sees, and the client each request body is
+counted for (see :ref:`proxy-request-body-budget`).
 
 An IPv4-mapped peer (``::ffff:127.0.0.1``, as a dual-stack listener sees IPv4 clients) is read as plain IPv4:
 ``127.0.0.0/8`` trusts it, and the upstream sees ``127.0.0.1``. The reverse no longer holds: a range written in mapped
@@ -201,22 +202,91 @@ to disable the check. The silence timeout above does not catch such a client, si
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
+.. _proxy-server-limits:
+
+**The server's connection limits are set.** Each open HTTP/2 stream can queue request data in memory before HARP reads
+it, so ``http2_max_concurrent_streams`` caps the streams a client keeps open at once on one connection: 32 by default,
+where Hypercorn's own default is 100. It is passed to Hypercorn, which announces it in the ``SETTINGS`` frame: a client
+honouring it waits for a free stream, one opening more than announced has its connection closed with a ``GOAWAY``
+(``PROTOCOL_ERROR``) and the extra stream is never served. Budget the memory of an instance with its expected
+connections times this value, and lower it (down to ``1``) for a small memory limit.
+
+Hypercorn has **no cap on the number of connections** it accepts: HARP cannot offer one, and this setting does not
+pretend to. The closest control it has is ``backlog`` (100 by default, Hypercorn's default), the length of the
+operating system's queue of connections waiting to be accepted: once full, new connections are refused or delayed by the
+system, which is no limit on the connections already accepted. Bound those from outside HARP: the container's or
+process's open files limit (``ulimit -n``), or the limits of the load balancer in front of it. Both settings apply to
+every port the server opens.
+
+.. code-block:: yaml
+
+    proxy:
+      http2_max_concurrent_streams: 32
+      backlog: 100
+
 .. _proxy-max-request-body-size:
 
-**An oversized request can be refused.** There is no limit on the request body size by default. Set
-``max_request_body_size`` and a request body larger than it is answered ``413``, and its request is never forwarded
-upstream. A declared ``Content-Length`` above the cap is refused before any of the body is read; a chunked body is
-refused as soon as it crosses the cap. Without a cap, the proxy holds the whole body in memory, so set one when HARP is
-exposed to untrusted clients. An endpoint may set its own cap, in place of the global one.
+**An oversized request is refused.** A request body larger than ``max_request_body_size`` (32 MiB by default) is
+answered ``413``, and its request is never forwarded upstream. A declared ``Content-Length`` above the cap is refused
+before any of the body is read; a chunked body is refused as soon as it crosses the cap. An endpoint may set its own
+cap, in place of the global one. A global ``null`` removes the cap; an endpoint's ``null`` (its default) keeps the
+global one.
 
 .. code-block:: yaml
 
     proxy:
       max_request_body_size: 100MiB
+      request_body_budget: 512MiB
       endpoints:
         - name: uploads
           url: http://uploads:8080
-          max_request_body_size: 1GiB
+          max_request_body_size: 200MiB
+
+.. _proxy-request-body-budget:
+
+.. versionadded:: 0.15
+
+**Request bodies share a memory budget.** The proxy holds each request body in memory, about twice its size, until
+its request is answered. ``request_body_budget`` (128 MiB by default) bounds the bytes all requests in flight hold
+together, every endpoint included. A body is charged twice its size as its bytes arrive (never on what its
+``Content-Length`` declares), and given back once its request is answered, whatever the outcome. A request whose body
+does not fit in what is left is answered ``503`` with ``Retry-After`` and ``Connection: close`` and never forwarded
+upstream: at once when its declared ``Content-Length`` does not fit, or as soon as its body crosses the budget. HARP
+never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker. A body
+whose two copies exceed the whole budget could never fit, even alone (possible only with the cap removed): it is
+answered ``413`` with ``Connection: close`` and no ``Retry-After``, in the same two places.
+
+The trade-off: under a burst of large uploads, some requests get ``503`` while others are in flight, even though each
+body is under the cap. Clients that retry after ``Retry-After`` go through once the burst is over. Size the budget for
+the uploads you expect at once, and keep it, plus the rest of HARP's memory, under the process's memory limit.
+
+Twice the largest cap, global or per endpoint, must fit in the budget, or HARP refuses to start: a body at the cap
+would otherwise never be accepted. Raise both together, as in the example above.
+
+**One client holds a share of the budget.** The request bodies of one client may hold together at most
+``request_body_budget_client_share`` percent of the budget (``25`` by default, up to ``100``), so one client sending
+many bodies at once, or many HTTP/2 streams on one connection, cannot leave nothing for the others. A request that would
+take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
+as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
+its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one. With
+``max_request_body_size`` set to ``null`` the share therefore protects no one: a single body may take the whole budget.
+
+The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
+``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2
+connection count for the same client.
+
+.. warning::
+
+    Behind a load balancer or gateway that is not listed in ``trusted_proxies``, every request comes from the balancer's
+    address: all clients count as one, and their share is that single client's. List the balancer's ranges in
+    ``trusted_proxies`` for each client to get its own share, or set the share to ``100`` to rely on the budget alone.
+
+.. code-block:: yaml
+
+    proxy:
+      request_body_budget_client_share: 10
+      trusted_proxies:
+        - 10.0.0.0/8
 
 The transaction ends once the body has been sent, so its duration, and the :doc:`TPDEX </user/performances>`
 computed from it, cover the whole exchange including the transfer to the client. When the client goes away before the

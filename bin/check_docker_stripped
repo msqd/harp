@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Fails if the image ships what its Dockerfile strips, or if what stays no longer links.
+# dpkg is gone from the image, so the check looks at the files the removed packages own. Usage: bin/check_docker_stripped <image>
+set -euo pipefail
+
+image="${1:?usage: check_docker_stripped <image>}"
+
+docker run --rm -u 0 --entrypoint sh "$image" -c '
+status=0
+
+# ldd is a bash script on Debian: it can be present and unable to run. Positive control: it must resolve python3.
+if ! ldd_out=$(ldd /usr/local/bin/python3 2>&1) || ! echo "$ldd_out" | grep -q "libc.so"; then
+    echo "failed: ldd cannot resolve /usr/local/bin/python3, the library check cannot run" >&2
+    exit 1
+fi
+
+# One path per removed package family: dpkg, apt, perl-base, util-linux and login, ncurses, systemd, udev.
+for path in \
+    /usr/bin/dpkg /usr/bin/dpkg-query /usr/bin/apt /usr/bin/apt-get /usr/bin/perl /usr/bin/mount /usr/bin/lsblk /usr/bin/uuidgen \
+    /usr/bin/login /usr/bin/su /usr/bin/tput /usr/bin/logger \
+    /usr/lib/*-linux-gnu/libblkid.so.1 /usr/lib/*-linux-gnu/libmount.so.1 /usr/lib/*-linux-gnu/libsmartcols.so.1 \
+    /usr/lib/*-linux-gnu/libuuid.so.1 /usr/lib/*-linux-gnu/libsystemd.so.0 /usr/lib/*-linux-gnu/libudev.so.1 \
+    /usr/lib/*-linux-gnu/libncursesw.so.6 /usr/lib/*-linux-gnu/libapt-pkg.so.7.0; do
+    if [ -e "$path" ]; then
+        echo "failed: $path is in the image, it must be stripped" >&2
+        status=1
+    fi
+done
+
+# Nothing left may need a library that was stripped. A clean ldd run without "not found" passes; static
+# binaries and scripts ("not a dynamic executable") pass; any other ldd failure fails.
+examined=0
+check_links() {
+    examined=$((examined + 1))
+    ldd_rc=0
+    ldd_out=$(ldd "$1" 2>&1) || ldd_rc=$?
+    case "$ldd_out" in
+        *"not a dynamic executable"*) return ;;
+        *"not found"*) echo "failed: $1 links a library missing from the image" >&2; status=1 ;;
+        *) if [ "$ldd_rc" -ne 0 ]; then echo "failed: ldd exited $ldd_rc on $1: $ldd_out" >&2; status=1; fi ;;
+    esac
+}
+# A group that examined no file checked nothing: fail.
+check_group() {
+    if [ "$examined" -eq 0 ]; then
+        echo "failed: no file examined for $1, the library check covered nothing" >&2
+        status=1
+    fi
+    examined=0
+}
+
+for file in /bin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /bin
+for file in /usr/bin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /usr/bin
+for file in /usr/sbin/*; do [ -f "$file" ] && check_links "$file"; done
+check_group /usr/sbin
+for file in /usr/local/bin/python3*; do [ -f "$file" ] && check_links "$file"; done
+check_group python3
+for file in /usr/local/lib/python3*/lib-dynload/*.so; do [ -f "$file" ] && check_links "$file"; done
+check_group lib-dynload
+for file in /usr/local/lib/libpython*.so*; do [ -f "$file" ] && check_links "$file"; done
+check_group libpython
+
+if [ ! -d /usr/local/lib/python3*/site-packages ]; then
+    echo "failed: site-packages is missing from the image" >&2
+    status=1
+else
+    for file in $(find /usr/local/lib/python3*/site-packages -name "*.so*" -type f); do check_links "$file"; done
+    check_group site-packages
+fi
+
+exit "$status"
+'
+echo "ok: $image is stripped, every remaining binary links"

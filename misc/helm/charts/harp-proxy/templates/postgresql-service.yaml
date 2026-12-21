@@ -1,0 +1,16 @@
+{{- if .Values.postgresql.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "harp-proxy.postgresql.fullname" . }}
+  labels:
+    {{- include "harp-proxy.postgresql.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+  selector:
+    {{- include "harp-proxy.postgresql.selectorLabels" . | nindent 4 }}
+{{- end }}

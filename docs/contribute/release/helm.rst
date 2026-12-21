@@ -1,25 +1,40 @@
 Helm
 ====
 
-Prerequisite: the docker image must have been pushed for the version (CICD is doing that,
-but it takes some time after `git push`).
+The release workflow publishes the Helm chart: nothing is packaged or pushed by hand.
 
-Update the version number in `misc/helm/charts/harp-proxy/Chart.yaml`. Do not need to be the same as the `appVersion`,
-but let's keep the x and y in x.y.z in sync.
+On a release tag, once the Docker image of the release is pushed, the *publish-helm-chart* job of
+``.github/workflows/cicd.yml``:
 
-.. code:: shell
+1. installs ``helm``, pinned by version and checksum (``bin/install_helm``);
+2. packages ``misc/helm/charts/harp-proxy`` with the tag as chart ``version`` and ``appVersion``
+   (``bin/package_helm_chart``), so the chart pulls the image of its release;
+3. pushes it to ``oci://ghcr.io/msqd/charts`` (``ghcr.io/msqd/charts/harp-proxy:<version>``);
+4. pushes a build provenance attestation of the pushed chart digest to the same registry
+   (``actions/attest-build-provenance``). Anyone can check it:
 
-    vi misc/helm/charts/harp-proxy/Chart.yaml
+   .. code-block:: bash
 
-Package...
+       gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:<version> -R msqd/harp
 
-.. code:: shell
+The same packaging runs earlier, in the *helm-chart* job that gates the release, with the tag as version: a stable
+tag (``X.Y.Z``) whose ``docs/changelogs/X.Y.Z.rst`` is missing fails there, before anything is published, as the
+chart's changes come from that file. Write the changelog before tagging. A pre-release tag (``X.Y.Z-rc1``, ``-beta1``,
+``-alpha1``) needs none: its chart carries no changes.
 
-    helm dependency build misc/helm/charts/harp-proxy
-    helm package misc/helm/charts/harp-proxy
+Before that, every pull request lints, renders, scans and packages the chart without pushing it, and starts the pod it
+renders on the candidate image (see :doc:`/contribute/testing/ci`).
 
-Then upload...
+The ``version`` and ``appVersion`` of ``Chart.yaml`` in the repository are placeholders: do not bump them.
 
-.. code:: shell
+After the first publication
+:::::::::::::::::::::::::::
 
-    helm push harp-proxy-x.y.z.tgz oci://europe-west1-docker.pkg.dev/makersquad/harp
+A new GHCR package is private. After the first release tag pushes the chart, a maintainer:
+
+1. sets the ``ghcr.io/msqd/charts/harp-proxy`` package public, in the package settings of the ``msqd`` organization
+   on GitHub (web interface only);
+2. points the Artifact Hub listing (``misc/helm/charts/artifacthub-repo.yml``) at
+   ``oci://ghcr.io/msqd/charts/harp-proxy``.
+
+Both are done once.

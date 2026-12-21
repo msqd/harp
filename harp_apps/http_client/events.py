@@ -5,6 +5,7 @@ from whistle import Event
 
 from harp import get_logger
 from harp.utils.types import typeof
+from harp_apps.http_client.extensions import HARP_EXTENSION
 
 logger = get_logger(__name__)
 
@@ -35,7 +36,7 @@ class HttpClientFilterEvent(Event):
 
     @property
     def endpoint(self):
-        return self.request.extensions.get("harp", {}).get("endpoint", "unknown")
+        return self.request.extensions.get(HARP_EXTENSION, {}).get("endpoint", "unknown")
 
     @property
     def fingerprint(self):

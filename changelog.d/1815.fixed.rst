@@ -1,0 +1,1 @@
+Update check failures log the exception type and a short message, never the response body.

@@ -60,3 +60,15 @@ def docs_version(package_version: str, tags: list[str], rtd_slug: str | None = N
 
     is_main = rtd_slug == "latest" or (rtd_slug is None and parsed.is_devrelease)
     return DocsVersion(f"{name} ({role})" if role else name, "main" if is_main else name)
+
+
+def chart_version(package_version: str, tags: list[str]) -> str:
+    """Helm chart version to document: the latest release tag of the line built, else the latest release."""
+    releases = [tag for tag in tags if RELEASE_TAG.match(tag)]
+    try:
+        parsed = Version(package_version)
+    except InvalidVersion:
+        return package_version
+    same_line = [tag for tag in releases if tuple(map(int, tag.split(".")[:2])) == (parsed.major, parsed.minor)]
+    candidates = same_line or releases
+    return str(max(map(Version, candidates))) if candidates else package_version

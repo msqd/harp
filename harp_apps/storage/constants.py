@@ -38,6 +38,9 @@ DEFAULT_MAX_RECORDED_BODY_SIZE = 1024 * 1024
 # Transaction marker set when the client went away before the end of the response body (#911)
 CLIENT_DISCONNECTED = "client-disconnected"
 
+# Transaction marker set when the request body was refused because request bodies held in memory filled the budget (#2006)
+OVER_BUDGET_REQUEST_BODY = "over-budget-request-body"
+
 # Transaction marker set when the upstream broke the connection after the response started (#1225)
 UPSTREAM_DISCONNECTED = "upstream-disconnected"
 
