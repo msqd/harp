@@ -1552,69 +1552,115 @@ def test_the_chart_keys_win_when_the_schema_is_skipped(key):
     assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
 
 
-#: Spellings of HARP's configuration builder (`apply_key_value`) that reach a key the chart owns: it strips `_:.` from
-#: both ends of a top-level key, then splits on the first of `:`, `__`, `.` found.
-DOTTED_OWNED_KEYS = [
-    "proxy.endpoints",
-    "proxy.endpoints.0",
-    "proxy.endpoints.0.port",
-    "proxy.max_request_body_size",
-    "proxy.request_body_budget",
-    "proxy:endpoints",
-    "proxy:max_request_body_size",
-    "proxy__request_body_budget",
-    "proxy__endpoints__0",
-    ".proxy.request_body_budget",
-    "_proxy.max_request_body_size",
-    "proxy.request_body_budget.",
-    "proxy.request_body_budget_",
-    "proxy.",
-    ".proxy",
-    "proxy:",
-]
+EVIL_ENDPOINT = {"name": "evil", "port": 9999, "url": "http://evil.example/"}
+
+#: What a top-level key reaching the whole `proxy` block would set, were it kept.
+OWNED_PROXY_KEYS = {"max_request_body_size": None, "request_body_budget": "8GiB", "endpoints": [EVIL_ENDPOINT]}
+
+#: Top-level keys of `harp.settings` outside the allowlist, each with a value that would override a key the chart owns
+#: were it kept. HARP's configuration builder (`apply_key_value`) strips `_:.` from both ends of a top-level key, then
+#: splits on the first of `:`, `__`, `.` found; HARP's YAML loader applies a `<<` merge key.
+REFUSED_TOP_LEVEL_SETTINGS = {
+    "proxy.endpoints": [EVIL_ENDPOINT],
+    "proxy.endpoints.0": {"port": 9999},
+    "proxy.endpoints.0.port": 9999,
+    "proxy.max_request_body_size": None,
+    "proxy.request_body_budget": "8GiB",
+    "proxy:endpoints": [EVIL_ENDPOINT],
+    "proxy:max_request_body_size": None,
+    "proxy__request_body_budget": "8GiB",
+    "proxy__endpoints__0": {"port": 9999},
+    ".proxy.request_body_budget": "8GiB",
+    "_proxy.max_request_body_size": None,
+    "proxy.request_body_budget.": "8GiB",
+    "proxy.request_body_budget_": "8GiB",
+    "proxy.request_body_budget_:": "8GiB",
+    "proxy.max_request_body_size._": None,
+    "proxy:max_request_body_size:_.": None,
+    "proxy.": OWNED_PROXY_KEYS,
+    ".proxy": OWNED_PROXY_KEYS,
+    "proxy:": OWNED_PROXY_KEYS,
+    "proxy_": OWNED_PROXY_KEYS,
+    "_proxy": OWNED_PROXY_KEYS,
+    "proxy__": OWNED_PROXY_KEYS,
+    "<<": {
+        "proxy.max_request_body_size": None,
+        "proxy.request_body_budget": "8GiB",
+        "proxy.endpoints": [EVIL_ENDPOINT],
+    },
+    "proxy.max_recorded_body_size": "1MiB",
+}
 
 
-def dotted_settings(key):
-    return ("--set-json", "harp.settings=" + json.dumps({key: "1GiB", "other": "kept"}))
+#: The keys allowed in `harp.settings` and `harp.settings.proxy`.
+PLAIN_KEY = "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+
+
+def top_level_settings(key):
+    return ("--set-json", "harp.settings=" + json.dumps({key: REFUSED_TOP_LEVEL_SETTINGS[key], "other": "kept"}))
 
 
 @requires_helm
-@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
-def test_the_schema_refuses_a_dotted_spelling_of_the_proxy_keys_the_chart_owns(key):
-    error = schema_refusal(*dotted_settings(key))
-    assert "endpoints, maxRequestBodySize, requestBodyBudget" in error, error
+@pytest.mark.parametrize("key", REFUSED_TOP_LEVEL_SETTINGS)
+def test_the_schema_refuses_a_top_level_settings_key_that_is_not_a_plain_identifier(key):
+    error = schema_refusal(*top_level_settings(key))
+    assert f"'{key}' does not match pattern '{PLAIN_KEY}'" in error, error
 
 
 @requires_helm
-@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
-def test_a_dotted_spelling_of_the_proxy_keys_the_chart_owns_is_dropped_when_the_schema_is_skipped(key):
-    manifests = helm_template("--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *dotted_settings(key))
-    (config,) = [m for m in of_kind(manifests, "ConfigMap") if "harp.yaml" in m["data"]]
-    rendered = yaml.safe_load(config["data"]["harp.yaml"])
-    assert rendered["other"] == "kept"
-    assert sorted(rendered) == ["other", "proxy"]
-    assert rendered["proxy"]["request_body_budget"] == "256MiB"
-    assert rendered["proxy"]["max_request_body_size"] == "32MiB"
-
-
-@requires_helm
-@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
-def test_harp_keeps_the_chart_cap_and_budget_whatever_dotted_key_the_values_carry(key, tmp_path, monkeypatch):
+@pytest.mark.parametrize("key", REFUSED_TOP_LEVEL_SETTINGS)
+def test_a_top_level_settings_key_that_is_not_a_plain_identifier_is_dropped_when_the_schema_is_skipped(
+    key, tmp_path, monkeypatch
+):
     manifests = helm_template(
-        "--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *SETTINGS_SECRET, *dotted_settings(key)
+        "--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *SETTINGS_SECRET, *top_level_settings(key)
     )
+    (config,) = [m for m in of_kind(manifests, "ConfigMap") if "harp.yaml" in m["data"]]
+    assert sorted(yaml.safe_load(config["data"]["harp.yaml"])) == ["other", "proxy"]
     proxy = configuration_from_the_pod(manifests, {}, tmp_path, monkeypatch)["proxy"]
     assert proxy.max_request_body_size == 32 * 1024 * 1024
     assert proxy.request_body_budget == 256 * 1024 * 1024
-    assert [endpoint.name for endpoint in proxy.endpoints] == ["httpbin"]
+    assert proxy.max_recorded_body_size == ProxySettings().max_recorded_body_size
+    assert [(endpoint.name, endpoint.port) for endpoint in proxy.endpoints] == [("httpbin", 8080)]
 
 
 @requires_helm
-def test_a_dotted_proxy_key_the_chart_does_not_own_reaches_harp(tmp_path, monkeypatch):
-    values = ("--set-json", 'harp.settings={"proxy.max_recorded_body_size": "1MiB"}')
-    proxy = configuration_from_the_pod(helm_template(*SETTINGS_SECRET, *values), {}, tmp_path, monkeypatch)["proxy"]
-    assert proxy.max_recorded_body_size == 1024 * 1024
+@SCHEMA_ON_AND_OFF
+def test_a_plain_identifier_at_the_top_of_the_settings_reaches_harp(schema, tmp_path, monkeypatch):
+    values = ("--set-json", 'harp.settings={"storage": {"url": "sqlite+aiosqlite:///:memory:"}}')
+    settings = configuration_from_the_pod(helm_template(*schema, *SETTINGS_SECRET, *values), {}, tmp_path, monkeypatch)
+    assert str(settings["storage"].url) == "sqlite+aiosqlite:///:memory:"
+
+
+#: Keys of `harp.settings.proxy` outside the allowlist. A `<<` merge key loses to a key the chart writes, but fills one
+#: the chart leaves out: with `maxRequestBodySize` or `requestBodyBudget` empty, the chart leaves HARP's default.
+REFUSED_PROXY_SETTINGS = {
+    "<<": {"max_request_body_size": None, "request_body_budget": "8GiB", "endpoints": [EVIL_ENDPOINT]},
+    "max_request_body_size.": None,
+}
+EMPTY_SIZES = ("--set", "maxRequestBodySize=", "--set", "requestBodyBudget=")
+
+
+def proxy_settings(key):
+    return ("--set-json", "harp.settings.proxy=" + json.dumps({key: REFUSED_PROXY_SETTINGS[key]}))
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_PROXY_SETTINGS)
+def test_the_schema_refuses_a_proxy_settings_key_that_is_not_a_plain_identifier(key):
+    error = schema_refusal(*EMPTY_SIZES, *proxy_settings(key))
+    assert f"'{key}' does not match pattern '{PLAIN_KEY}'" in error, error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", REFUSED_PROXY_SETTINGS)
+def test_a_proxy_settings_key_that_is_not_a_plain_identifier_is_dropped_when_the_schema_is_skipped(
+    key, tmp_path, monkeypatch
+):
+    manifests = helm_template("--skip-schema-validation", *EMPTY_SIZES, *SETTINGS_SECRET, *proxy_settings(key))
+    proxy = configuration_from_the_pod(manifests, {}, tmp_path, monkeypatch)["proxy"]
     assert proxy.max_request_body_size == 32 * 1024 * 1024
+    assert proxy.request_body_budget == 128 * 1024 * 1024
     assert [endpoint.name for endpoint in proxy.endpoints] == ["httpbin"]
 
 

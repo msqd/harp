@@ -25,8 +25,9 @@ harp:
   #       algorithm: pbkdf2_sha256
   #       users:
   #         admin: { password: "<hash>" }
-  # A `proxy` key is refused: it would replace the whole block the chart builds from `endpoints`, `maxRequestBodySize`
-  # and `requestBodyBudget`. Set other `proxy.*` settings in the Secret named in `existingSecret`, merged key by key.
+  # Keys are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`, write nested mappings. `proxy` is
+  # merged into the block the chart builds, which owns `endpoints`, `max_request_body_size` and `request_body_budget`:
+  # set `endpoints`, `maxRequestBodySize` and `requestBodyBudget` instead.
   settings: {}
   # The name of a Secret of yours holding HARP settings under a `harp.yaml` key, for those that must stay out of the
   # ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `harp.settings`. The chart never

@@ -58,7 +58,8 @@ filesystem (an `emptyDir` at `/tmp`), no privilege escalation and every capabili
 to change it, within the Pod Security Standards' restricted profile.
 
 The chart's `values.schema.json` checks your values: an unknown key, a value of the wrong type, a weakened security
-context or a `proxy` key in `harp.settings` (it would replace the block the chart builds) fails rendering.
+context, a key of `harp.settings` that is not a plain identifier (`proxy.max_request_body_size`, `<<`) or one of the
+proxy keys the chart owns under `harp.settings.proxy` fails rendering.
 
 ## Documentation
 

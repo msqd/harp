@@ -94,7 +94,9 @@ Helm chart
   The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
   ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
   ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
-  and ``requestBodyBudget``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
+  and ``requestBodyBudget``. A key of ``harp.settings`` or ``harp.settings.proxy`` must be a plain identifier: a dotted
+  key such as ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping
+  under ``harp.settings.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
   a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
   A null ``serviceAccount.automountServiceAccountToken``,
   or one absent after ``--reuse-values``, now mounts no token.

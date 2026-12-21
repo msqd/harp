@@ -215,14 +215,13 @@
     },
     "harpSettings": {
       "type": "object",
-      "description": "HARP settings, rendered into the ConfigMap; `proxy` joins the block the chart builds.",
-      "patternProperties": {
-        "^([_:.]+proxy[_:.]*|proxy[_:.]+|[_:.]*proxy(__|[:.])(endpoints|max_request_body_size|request_body_budget)(__|[:.]|_*$).*)$": {"$ref": "#/definitions/chartOwnedProxyKey"}
-      },
+      "description": "HARP settings, rendered into the ConfigMap; `proxy` joins the block the chart builds. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`.",
+      "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
       "properties": {
         "proxy": {
           "type": "object",
           "description": "Merged into the `proxy` block the chart builds. The chart owns `endpoints`, `max_request_body_size` and `request_body_budget`.",
+          "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
           "properties": {
             "endpoints": {"$ref": "#/definitions/chartOwnedProxyKey"},
             "max_request_body_size": {"$ref": "#/definitions/chartOwnedProxyKey"},
@@ -230,6 +229,11 @@
           }
         }
       }
+    },
+    "plainIdentifier": {
+      "description": "A key HARP takes literally: lowercase letters and digits, words joined by single underscores.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
     },
     "chartOwnedProxyKey": {
       "description": "Refused under harp.settings.proxy: set endpoints, maxRequestBodySize, requestBodyBudget",
