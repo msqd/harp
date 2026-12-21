@@ -87,15 +87,18 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
     request_body_grace_period: float = Field(DEFAULT_REQUEST_BODY_GRACE_PERIOD, ge=0)
 
-    #: Seconds a client may take to accept each part of a response (16 KiB at most), on top of the time the part and
-    #: what the server buffers ahead of it (96 KiB) take at ``min_response_body_rate``. A slower client is cut: the
+    #: Seconds a client may take to accept each part of a response (64 KiB at most), on top of the time the part, what
+    #: the server buffers ahead of it (96 KiB) and 1 MiB of the kernel's socket send buffer take at
+    #: ``min_response_body_rate``: a client that stops reading is cut after about 20 minutes with the defaults. A cut
     #: response ends there, the connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is
     #: recorded with the ``client-disconnected`` marker. Applies to every port, the dashboard's static files included.
     client_write_timeout: float = Field(DEFAULT_CLIENT_WRITE_TIMEOUT, gt=0)
 
     #: Bytes per second (or a size with its unit: ``"1KiB"``) at which a client must accept a response, see
-    #: ``client_write_timeout``: a client reading at this rate or faster is never cut. ``0`` gives each part
-    #: ``client_write_timeout`` alone.
+    #: ``client_write_timeout``. Over HTTP/2 a client reading at this rate gets the whole response. Over HTTP/1.1 the
+    #: kernel may hold more than the 1 MiB counted (Linux: up to ``net.ipv4.tcp_wmem``'s limit, 4 MiB by default), so a
+    #: client needs a little more, about 1.1 KiB/s with the defaults, and more where ``tcp_wmem`` was raised. ``0``
+    #: gives each part ``client_write_timeout`` alone.
     min_response_body_rate: ByteSize = Field(ByteSize(DEFAULT_MIN_RESPONSE_BODY_RATE), ge=0)
 
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
