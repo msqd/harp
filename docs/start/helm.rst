@@ -207,7 +207,7 @@ checkout (``unstable``) pulls by tag only. To pin another image, or to drop the 
 
 .. code-block:: shell
 
-    helm upgrade --install harp oci://ghcr.io/msqd/charts/harp-proxy --set-string image.digest=sha256:<64 hex characters>
+    helm upgrade --install harp oci://ghcr.io/msqd/charts/harp-proxy --set-string image.digest=sha256:abababababababababababababababababababababababababababababababab
     helm upgrade --install harp oci://ghcr.io/msqd/charts/harp-proxy --set-string image.digest=   # tag only
 
 Change ``image.tag`` and ``image.digest`` together: a digest keeps the image it names, whatever the tag says.
