@@ -1,7 +1,7 @@
 Changelogs & History
 ====================
 
-Upgrading from 0.11? Read :ref:`upgrading-0-12` first.
+Upgrading? :doc:`The upgrading page </operate/upgrading>` has a section per version line since 0.8.
 
 .. include:: _unreleased_toctree.inc
 

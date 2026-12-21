@@ -26,8 +26,10 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # HARP reads HARP_* variables as configuration: service links would inject HARP_<SERVICE>_* ones.
+      enableServiceLinks: false
       serviceAccountName: {{ include "harp-proxy.serviceAccountName" . }}
-      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken | default false }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.postgresql.enabled }}
@@ -49,10 +51,15 @@ spec:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
-            {{- toYaml (concat .Values.harp.container.command .Values.harp.container.subcommand .Values.harp.container.arguments) | nindent 12 }}
+            {{- $settingsFile := list }}
+            {{- if .Values.harp.existingSecret }}
+            {{- /* HARP merges this file over /etc/harp.yaml, the ConfigMap. */}}
+            {{- $settingsFile = list "--file" "/etc/harp-secret/harp.yaml" }}
+            {{- end }}
+            {{- toYaml (concat .Values.harp.container.command .Values.harp.container.subcommand $settingsFile .Values.harp.container.arguments) | nindent 12 }}
           env:
             {{- if .Values.postgresql.enabled }}
             # The pod spec holds a reference: Kubernetes expands $(POSTGRESQL_PASSWORD) when it starts the container.
@@ -65,7 +72,15 @@ spec:
             {{- end }}
             {{- range $k, $v := .Values.harp.container.env }}
             - name: {{ $k | quote }}
+              {{- if kindIs "map" $v }}
+              {{- if not $v.valueFrom }}
+              {{- fail (printf "harp.container.env.%s: a mapping must hold valueFrom" $k) }}
+              {{- end }}
+              valueFrom:
+                {{- toYaml $v.valueFrom | nindent 16 }}
+              {{- else }}
               value: {{ $v | quote }}
+              {{- end }}
             {{- end }}
           ports:
             - name: http
@@ -92,12 +107,26 @@ spec:
               subPath: harp.yaml
             - mountPath: /tmp
               name: tmp
+            {{- if .Values.harp.existingSecret }}
+            - mountPath: /etc/harp-secret
+              name: settings
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
             name: {{ include "harp-proxy.fullname" . }}
         - name: tmp
           emptyDir: {}
+        {{- with .Values.harp.existingSecret }}
+        # Not hashed into the pod annotations: the chart does not own this Secret.
+        - name: settings
+          secret:
+            secretName: {{ . | quote }}
+            items:
+              - key: harp.yaml
+                path: harp.yaml
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

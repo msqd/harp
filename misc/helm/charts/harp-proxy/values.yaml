@@ -1,9 +1,14 @@
-# Default values for harp-proxy.
+# Default values for harp-proxy. values.schema.json checks them: an unknown key, a value of the wrong type, or a
+# security context weaker than the Pod Security Standards' restricted profile fails rendering.
 
 replicaCount: 1
 
 image:
   repository: makersquad/harp-proxy
+  # Pins the image by content, `repository:tag@digest`: the tag then only documents it. Empty: tag only. The packaged
+  # chart of a release sets it to the digest of the image the release pushed (bin/package_helm_chart); override it
+  # with `--set-string image.digest=sha256:...`, and `--set-string image.digest=` to drop it.
+  digest: ""
   pullPolicy: IfNotPresent
 
 harp:
@@ -12,6 +17,9 @@ harp:
     command: ["harp-proxy"]
     subcommand: ["server"]
     arguments: []
+    # Environment variables, `NAME: value`, or `NAME: { valueFrom: ... }` to read one from a Secret, for example
+    # `HARP_STORAGE__URL: { valueFrom: { secretKeyRef: { name: harp-db, key: url } } }`. HARP_* variables override every
+    # configuration file.
     env: {}
   # Extra harp settings. The dashboard requires a login: without `dashboard.auth` here, a password is generated at
   # each pod start and logged once for the `admin` user. Example:
@@ -21,7 +29,14 @@ harp:
   #       algorithm: pbkdf2_sha256
   #       users:
   #         admin: { password: "<hash>" }
+  # Keys are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`, write nested mappings. `proxy` is
+  # merged into the block the chart builds, which owns `endpoints`, `max_request_body_size` and `request_body_budget`:
+  # set `endpoints`, `maxRequestBodySize` and `requestBodyBudget` instead.
   settings: {}
+  # The name of a Secret of yours holding HARP settings under a `harp.yaml` key, for those that must stay out of the
+  # ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `harp.settings`. The chart never
+  # reads it: after changing it, restart the pods (`kubectl rollout restart deployment/<name>`).
+  existingSecret: ""
 
 endpoints:
   - name: httpbin
@@ -38,8 +53,8 @@ endpoints:
         timeout: 10.0
 
 # A PostgreSQL deployed by the chart for HARP's storage, for evaluation: one pod, no backup, no replication. HARP uses
-# it with no other setting. In production, leave it disabled and set `storage.url` in `harp.settings` to your own
-# database.
+# it with no other setting. In production, leave it disabled and set `storage.url` to your own database in the Secret
+# named in `harp.existingSecret`.
 postgresql:
   enabled: false
   # The official image, pinned by tag and digest.
@@ -97,7 +112,9 @@ serviceAccount:
 
 podAnnotations: {}
 
-# The image runs as the unprivileged user `harp` (uid and gid 1000).
+# The image runs as the unprivileged user `harp` (uid and gid 1000). This and `securityContext` (and those of the
+# bundled PostgreSQL) must keep `runAsNonRoot: true`, a `RuntimeDefault` or `Localhost` seccomp profile,
+# `allowPrivilegeEscalation: false` and `drop: [ALL]`, adding back `NET_BIND_SERVICE` at most.
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
@@ -122,7 +139,6 @@ ingress:
   enabled: false
   className: ""
   annotations: {}
-  # kubernetes.io/ingress.class: nginx
   # kubernetes.io/tls-acme: "true"
   hosts:
     - host: chart-example.local
@@ -134,17 +150,29 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-resources: {}
-# We usually recommend not to specify default resources and to leave this as a conscious
-# choice for the user. This also increases chances charts run on environments with little
-# resources, such as Minikube. If you do want to specify resources, uncomment the following
-# lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-# limits:
-#   cpu: 100m
-#   memory: 128Mi
-# requests:
-#   cpu: 100m
-#   memory: 128Mi
+# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. It is
+# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: unlimited`
+# removes the cap (Helm drops a null value, so null cannot say it). A size is a string: `32MiB`, never a bare number
+# (rendering fails). Empty or absent (`--reuse-values` from an older release), HARP's own 32MiB default applies. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
+# start: raise `requestBodyBudget` with the cap, and `resources.limits.memory` with the budget.
+maxRequestBodySize: 32MiB
+
+# Bytes of request bodies held in memory at once by all requests together (`proxy.request_body_budget`), HARP's default.
+# A request that does not fit gets a 503. The 512Mi memory limit holds it with 384Mi to spare for the steady state
+# (about 110 MiB) and the rest of the process: keep the limit at least 200Mi above the budget.
+requestBodyBudget: 128MiB
+
+# Sized from a measured run of the image: about 100 MiB at idle, 110 MiB and one saturated core
+# under 30 s of 32 concurrent clients (about 175 requests per second).
+# There is deliberately no CPU limit: it throttles a proxy under bursts. The memory request is
+# about twice the steady state, and the memory limit leaves headroom for bodies up to `maxRequestBodySize`.
+# To run with no resources at all, set `resources: null`; to drop only the memory limit, `--set resources.limits.memory=null`.
+resources:
+  requests:
+    cpu: 250m
+    memory: 192Mi
+  limits:
+    memory: 512Mi
 
 autoscaling:
   enabled: false
@@ -158,3 +186,26 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
+
+# Network isolation (off by default; it needs a CNI that enforces NetworkPolicy). When enabled, only the dashboard and
+# proxy endpoint ports of the HARP pod accept traffic, and with the bundled PostgreSQL, only HARP reaches it on 5432.
+networkPolicy:
+  enabled: false
+  ingress:
+    # Who may reach the HARP ports: NetworkPolicy peers (podSelector, namespaceSelector, ipBlock). Empty: any source.
+    # When not empty, the chart appends a permanent peer for the `helm test` pod: its labels (name `<chart>-test`,
+    # instance, component `test`) in HARP's namespace only, rendered whether or not `helm test` runs. Any pod of the
+    # namespace carrying those labels reaches the HARP ports.
+    from: []
+  egress:
+    # Upstreams are arbitrary, so egress is open. `true` restricts it to DNS (port 53, to the peers in `dns.to`), the
+    # bundled PostgreSQL and the peers in `to`.
+    restrict: false
+    dns:
+      # NetworkPolicy peers of the DNS rule (UDP and TCP 53). The default is any pod of the cluster: set the pods of
+      # NodeLocal DNSCache, or an `ipBlock` for a hostNetwork or external resolver. Empty: any destination on port 53.
+      # Set an empty list in a values file or with `--set-json`: `--set 'dns.to=[]'` sets the string '[]', refused.
+      to:
+        - namespaceSelector: {}
+    # NetworkPolicy peers HARP may reach when egress is restricted, on any port.
+    to: []

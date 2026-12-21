@@ -3,16 +3,38 @@
 Upgrading to 0.15
 =================
 
+Proxy
+:::::
+
+- **Request bodies over 32 MiB are refused**: ``proxy.max_request_body_size`` now defaults to ``32MiB`` instead of no
+  limit, and a larger body is answered ``413`` and never forwarded. To accept larger bodies, set the cap (globally or
+  per endpoint), and raise ``proxy.request_body_budget`` to at least twice the largest cap, or HARP refuses to start.
+  ``proxy.max_request_body_size: null`` removes the cap; an endpoint's ``null`` keeps the global one.
+- **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
+  bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
+  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
+  carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
+  if your memory allows. A body whose two copies exceed the whole budget (possible only with the cap removed) gets
+  ``413`` instead. See :ref:`request body budget <proxy-request-body-budget>`.
+- **One client holds at most a quarter of the request body budget**: the new
+  ``proxy.request_body_budget_client_share`` (``25`` percent by default) caps what the bodies of one client hold
+  together; a request over it gets ``503`` with ``Retry-After`` while other clients are still admitted. A client's only
+  body in flight is not held to it. The client is the peer address, or the forwarded one when the peer is in
+  ``proxy.trusted_proxies``: behind a load balancer not listed there, all clients count as one. List the balancer, or
+  set the share to ``100`` to rely on the budget alone.
+- A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
+  already did.
+
 Helm chart
 ::::::::::
 
 - **The bundled PostgreSQL is the chart's own**: the Bitnami ``postgresql`` subchart is gone (its images are no longer
   published), and ``postgresql.enabled: true`` now deploys the official ``postgres`` image, which HARP uses for its
   storage with no other setting. The Bitnami values (``postgresql.auth.password``, ``postgresql.primary.*``,
-  ``postgresql.service.ports.postgresql`` and the rest) are ignored: the values are now ``postgresql.image``,
-  ``postgresql.auth`` (``username``, ``database``, ``existingSecret``, ``existingSecretPasswordKey``),
-  ``postgresql.persistence``, ``postgresql.resources``, ``postgresql.podSecurityContext`` and
-  ``postgresql.securityContext``. See :doc:`/start/helm`.
+  ``postgresql.service.ports.postgresql`` and the rest) are ignored, and refused with ``postgresql.enabled: true``: the
+  values are now ``postgresql.image``, ``postgresql.auth`` (``username``, ``database``, ``existingSecret``,
+  ``existingSecretPasswordKey``), ``postgresql.persistence``, ``postgresql.resources``,
+  ``postgresql.podSecurityContext`` and ``postgresql.securityContext``. See :doc:`/start/helm`.
 
   HARP never used the Bitnami database unless you pointed ``storage.url`` at it yourself. If you did, dump it with
   ``pg_dump`` before upgrading, upgrade, then restore the dump into the new database with ``pg_restore``, HARP stopped
@@ -42,6 +64,42 @@ Helm chart
   characters, a trailing ``-`` dropped, plus ``-database``), or a
   ``postgresql.fullnameOverride`` or ``nameOverride`` that makes the Bitnami name equal the new one. Then set another
   ``fullnameOverride`` on HARP itself before upgrading: the new names change with it.
+
+- **The HARP pod has default resources**: requests of ``250m`` CPU and ``192Mi`` memory, and a memory limit of
+  ``512Mi``, instead of none (a ``BestEffort`` pod, evicted first under pressure). There is no CPU limit on purpose, as
+  it throttles a proxy under bursts. Override ``resources`` as you need: values merge with the defaults, so set
+  ``resources.requests.cpu`` and the like one by one, or ``resources: null`` to remove them all. Check that your nodes
+  can schedule the requests (a pod over its memory limit is OOM-killed). To drop only the memory limit, keeping the
+  other defaults: ``--set resources.limits.memory=null``. The bundled PostgreSQL's ``postgresql.resources`` is
+  unchanged.
+
+- **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
+  ``maxRequestBodySize``) and ``proxy.request_body_budget`` to ``128MiB`` (new value ``requestBodyBudget``), the
+  defaults of HARP itself, and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
+  memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
+  limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
+  ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
+  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
+  fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
+  32 MiB default applies.
+
+- **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
+  restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
+  ``postgresql.enabled`` or an external ``storage.url``. See :doc:`/start/helm`.
+
+- **Values are checked against a schema**: an unknown key, which used to be ignored silently, a value of the wrong type
+  or outside its choices now fails ``helm upgrade``, ``helm template`` and ``helm lint``; the error names the value. So
+  does a security context weaker than the Pod Security Standards' restricted profile (``runAsNonRoot`` or
+  ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
+  The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
+  ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
+  ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
+  and ``requestBodyBudget``. A key of ``harp.settings`` or ``harp.settings.proxy`` must be a plain identifier: a dotted
+  key such as ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping
+  under ``harp.settings.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
+  a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
+  A null ``serviceAccount.automountServiceAccountToken``,
+  or one absent after ``--reuse-values``, now mounts no token.
 
 Slow clients
 ::::::::::::
@@ -172,6 +230,15 @@ Upstream requests
   by default) is now enforced on upstream requests, as it is without the cache. It bounds connecting and each wait for
   data, not the whole response: an upstream that takes longer than that to connect, or stays silent that long while
   answering, which worked since 0.10, now answers 504. Raise ``http_client.timeout`` if you rely on slower upstreams.
+
+Server limits
+:::::::::::::
+
+- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
+  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
+  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
+  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
+  :ref:`proxy-server-limits`.
 
 Logging
 :::::::
@@ -440,6 +507,305 @@ Logging
 
 - Event dispatches are logged at ``debug`` instead of ``info``: log filters or alerts built on those
   lines stop matching.
+
+.. _upgrading-0-11:
+
+Upgrading to 0.11
+=================
+
+From 0.10. The full list is in the :doc:`0.11.0 </changelogs/0.11.0>` and :doc:`0.11.1 </changelogs/0.11.1>` changelogs.
+Go to 0.11.1 rather than 0.11.0: it carries the security changes below.
+
+Configuration
+:::::::::::::
+
+- **The HTTP cache expires entries**: ``http_cache.storage.ttl`` did nothing before, and now expires entries, with a
+  default of ``86400`` (24 hours). Set it to ``null`` to disable expiry. ``check_ttl_every`` throttles the sweep, which
+  runs in the background.
+- **Cache options are configurable again**: ``http_cache.policy.options`` sets ``shared``, ``supported_methods`` and
+  ``allow_stale``. A ``cache_options`` mapping under ``http_cache.policy`` now fails at startup, naming
+  ``http_cache.policy.options``.
+- **The janitor has settings**: ``janitor.period``, ``janitor.old_after`` and ``janitor.enabled`` replace the hardcoded
+  sweep period and retention.
+- **The dashboard requires authentication by default** (0.11.1). Without ``dashboard.auth``, HARP generates a random
+  password for the ``admin`` user at each start and logs it once (the ``Dashboard login`` line, in ``docker logs`` for
+  a container). Configure ``dashboard.auth`` (``type: basic``) to choose your users, or set
+  ``dashboard.auth.type: none`` to keep the open dashboard (HARP then logs a warning at every start). Scripts calling
+  the dashboard port must send the credentials.
+
+CLI
+:::
+
+- No change.
+
+Storage
+:::::::
+
+- No schema change: the revision is still ``a1c7f3b52e04``, the one 0.10 recorded.
+- Storage urls holding ``%`` (unix socket ``host=``, encoded passwords) now migrate (0.11.1).
+
+Behaviour changes
+:::::::::::::::::
+
+- **The proxy refuses more path forms** (0.11.1, answered 400): dot segments written as ``..;``, double-encoded,
+  overlong UTF-8, NUL-terminated or fullwidth.
+- **Upstream cookies are never stored in the shared HTTP client** (0.11.1): a ``Set-Cookie`` from one client's upstream
+  session was replayed to other clients.
+- **The dashboard serves captured bodies as attachments** (0.11.1), and sends ``nosniff``, ``X-Frame-Options: DENY`` and
+  a ``Content-Security-Policy`` on every response.
+- **The TLS trust store changed** (0.11.1): ``certifi`` 2026.10.19 or later drops roots Mozilla removed since 2025.10
+  (DigiCert Global Root CA, DigiCert High Assurance EV, Entrust and AffirmTrust among them). An upstream whose chain
+  ends only at one of them now fails TLS verification.
+- **Importing** ``harp`` **no longer configures logging**: embedders configure it themselves. The ``harp-proxy``
+  command still does.
+
+Docker image
+::::::::::::
+
+- Python 3.13, as in 0.10, entrypoint and default ``CMD`` unchanged. The ``Dockerfile`` default moves from 3.14 to
+  3.13. See :ref:`upgrading-docker`.
+
+.. _upgrading-0-10:
+
+Upgrading to 0.10
+=================
+
+From 0.9. The full list is in the :doc:`0.10.0 </changelogs/0.10.0>` and :doc:`0.10.1 </changelogs/0.10.1>` changelogs.
+
+Configuration
+:::::::::::::
+
+- **HTTP caching moved to the** ``http_cache`` **application**, built on hishel 1.x. Move ``http_client.cache.*`` to
+  ``http_cache.*``: the :doc:`0.10.0 changelog </changelogs/0.10.0>` shows the old and the new layout side by side.
+  ``cacheable_status_codes``, ``cacheable_methods`` and ``allow_stale`` no longer exist, and 0.10 has no way to set
+  them (0.11 brings ``http_cache.policy.options`` back). ``allow_heuristics`` moved to
+  ``http_cache.storage.arguments.allow_heuristics``, and stays ``false`` by default.
+- **Cache entries written by 0.9 are not reused**: hishel 1.x derives another cache key, so the first request for each
+  resource goes to the origin. Old rows stay in place, unused.
+- **The dashboard** ``enable_ui`` **setting is removed**: use ``dashboard.enabled: false`` to disable the application.
+- **The** ``telemetry`` **application is removed**: HARP no longer sends anonymous usage statistics. A leftover
+  ``telemetry:`` block is reported as configuration for an unloaded application, and rejected under ``--strict``.
+- **A configuration block of an application that is not loaded is reported**, and rejected with the new ``--strict``
+  flag.
+
+CLI
+:::
+
+- **harp-proxy config is now** ``harp-proxy system config``, with the same options. ``harp-proxy system services``
+  is new. Both accept ``--set key=value`` from 0.10.1.
+
+Python API
+::::::::::
+
+- The ``harp.typing`` package is renamed ``harp.typedefs``: update your imports.
+
+Storage
+:::::::
+
+- **A migration widens** ``blobs.id`` **from 40 to 64 characters**, recorded as revision ``a1c7f3b52e04``. With the
+  default ``storage.migrate: true``, starting 0.10 applies it. With ``storage.migrate: false``, run
+  ``harp-proxy db:migrate up head`` before starting 0.10 on PostgreSQL or MySQL: until then, a response the cache
+  would store fails with a 500. SQLite needs nothing.
+- **0.9.1 does not start on the migrated schema** when ``storage.migrate`` is true. The way back is
+  ``harp-proxy db:migrate down 29d104241dae`` with 0.10, before reinstalling 0.9.1.
+
+Behaviour changes
+:::::::::::::::::
+
+- **The proxy refuses paths it must not forward**: any ``.`` or ``..`` segment (whatever the separator or the
+  encoding), control bytes and unparsable paths are answered before anything goes upstream.
+- **The shared cache keeps less**: a response marked ``private``, and a response to a request carrying
+  ``Authorization``, are no longer served to other callers, and a request sent with ``Cache-Control: no-store``
+  bypasses the cache.
+- **Credentials are masked** in ``harp-proxy system config`` and in the dashboard API urls.
+
+Docker image
+::::::::::::
+
+- Python 3.13, entrypoint and default ``CMD`` as in 0.9. The ``latest`` tag now follows every mainline stable release
+  (it was pinned to ``0.9.x``). See :ref:`upgrading-docker`.
+
+.. _upgrading-0-9:
+
+Upgrading to 0.9
+================
+
+From 0.8. The full list is in the :doc:`0.9.0 </changelogs/0.9.0>` and :doc:`0.9.1 </changelogs/0.9.1>` changelogs. The
+Docker image changed more in this release than anything else: read :ref:`upgrading-docker` before you upgrade it.
+
+Configuration
+:::::::::::::
+
+- **Python 3.13 is the minimum**: 3.12 is no longer supported.
+- **The event order changed**: transaction markers can now be modified before the storage is scheduled. Handlers that
+  relied on the previous order must be checked.
+- **Storage markers** give finer control over what is stored: ``skip-request-body-storage``,
+  ``skip-response-body-storage``, ``skip-request-headers-storage``, ``skip-response-headers-storage``,
+  ``skip-request-storage`` and ``skip-response-storage``.
+
+CLI
+:::
+
+- **The script is renamed from** ``harp`` **to** ``harp-proxy``. Update service files, scripts, ``docker run``
+  commands and Compose ``command:`` entries.
+
+Storage
+:::::::
+
+- **A migration makes the message headers column nullable** (revision ``29d104241dae``), so headers can be left out
+  of storage. On PostgreSQL and MySQL, starting 0.9 applies it with the default ``storage.migrate: true``. With
+  ``storage.migrate: false``, run ``harp-proxy db:migrate up head`` first.
+
+Docker image
+::::::::::::
+
+- Entrypoint, default ``CMD``, default storage url, working directory, configuration path, user and Python version all
+  changed. See :ref:`upgrading-docker`.
+
+.. _upgrading-0-8:
+
+Upgrading to 0.8
+================
+
+The oldest line this page covers, and the baseline of :ref:`upgrading-docker`. From 0.7. The full list is in the
+:doc:`0.8.0 </changelogs/0.8.0>` and :doc:`0.8.1 </changelogs/0.8.1>` changelogs.
+
+Configuration
+:::::::::::::
+
+- **The circuit breaker is disabled by default.**
+- **The rules application is loaded by default** with ``harp start`` and ``harp server``.
+- Endpoints can include a full path (``http://example.com/api/v1/endpoint1/``), and not exposed endpoints can be
+  declared.
+- Custom controller types with their own settings can be declared as services.
+
+CLI
+:::
+
+- ``harp version`` prints the version, and every command accepts ``--set x=y`` or ``--set x y``.
+
+Storage
+:::::::
+
+- No schema change. The storage engine is now a service built by dependency injection.
+
+Python API
+::::::::::
+
+- The ``EVENT_READY`` and ``EVENT_SHUTDOWN`` events take and provide an ``ASGIApplication`` instead of an
+  ``ASGIKernel``, and ``ProxyFilterEvent`` takes an optional ``transaction``.
+
+.. _upgrading-docker:
+
+Docker image since 0.8
+======================
+
+The image changed in 0.9, and again in 0.13, 0.14 and 0.15. The values below were read from the published
+``makersquad/harp-proxy`` images with ``docker image inspect`` and ``docker run``, and from the ``Dockerfile`` at each
+tag. The 0.15 column is the ``Dockerfile`` on ``main``, not an inspected image.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 16 22 22 20 20
+
+    - - Setting
+      - 0.8.1
+      - 0.9.0, 0.10.1, 0.11.1
+      - 0.14.1
+      - 0.15
+    - - Entrypoint
+      - ``/tini -- /opt/venv/bin/python3 -m harp``
+      - ``harp-proxy``
+      - ``harp-proxy``
+      - ``harp-proxy``
+    - - Default ``CMD``
+      - ``server``
+      - ``--help``
+      - ``--help``
+      - ``--help``
+    - - Init process
+      - ``tini``, as PID 1
+      - none: use ``docker run --init``
+      - none
+      - none
+    - - Default storage
+      - ``DEFAULT__HARP__STORAGE__URL=sqlite+aiosqlite:///data/harp.db``
+      - none: in memory
+      - none: in memory
+      - none: in memory
+    - - Working directory
+      - ``/opt/harp``
+      - ``/app``
+      - ``/app``
+      - ``/app``
+    - - Data directory
+      - ``/opt/harp/data``, a link to ``/var/lib/harp/data``
+      - none
+      - none
+      - ``/data``, owned by ``harp``
+    - - ``/etc/harp.yaml``
+      - shipped (``{}``), linked from ``/opt/harp/harp.yaml``
+      - not shipped, still read when present
+      - not shipped, still read when present
+      - not shipped, still read when present
+    - - User
+      - ``harp``, uid 500
+      - ``harp``, uid 1000
+      - ``harp``, uid 1000
+      - ``harp``, uid 1000
+    - - Python
+      - 3.12.10
+      - 3.13.9, 3.13.16, 3.13.17
+      - 3.14.10
+      - 3.14
+    - - Exposed ports
+      - 4080
+      - 4000 to 4999
+      - 4000 to 4999
+      - 4000 to 4999
+    - - Healthcheck
+      - none
+      - none
+      - ``/healthz`` on port 4000
+      - ``/healthz`` on port 4080
+    - - Package manager
+      - ``pip`` present
+      - ``pip`` present
+      - no ``pip``
+      - no ``pip``, ``apt``, ``dpkg`` or ``perl``
+    - - Log format
+      - default
+      - default
+      - ``LOGGING_FORMAT=json``
+      - ``LOGGING_FORMAT=json``
+
+What to check on a deployment moving from a 0.8 image to 0.9 or later:
+
+- **A command that overrides the entrypoint or the command**: ``/tini -- /opt/venv/bin/python3 -m harp`` no longer
+  exists. Use ``harp-proxy``. A deployment relying on the default ``CMD`` (``docker run makersquad/harp-proxy``) now
+  prints the help and exits: pass ``server``.
+- **Signal handling**: the 0.8 image ran ``tini`` as PID 1. Later images have no init process: add ``docker run
+  --init`` (``init: true`` in Compose) if you need orphaned child processes reaped.
+- **The SQLite database**: the 0.8 image set ``DEFAULT__HARP__STORAGE__URL`` to a file in ``/opt/harp/data``. Later
+  images do not, and without ``storage.url`` HARP stores in memory: the history is lost at every restart, with no
+  error. Set ``storage.url`` in your configuration. For SQLite, mount a volume on a directory of your choice (``/data``
+  from 0.15) and point the url at it. For production, use PostgreSQL.
+- **Mounted paths**: a volume on ``/var/lib/harp/data`` or ``/opt/harp/data`` is no longer used. The files 0.8 wrote
+  there belong to uid 500 and the user is uid 1000 from 0.9: change the owner of the directory you keep
+  (``chown 1000:1000``), or the database cannot be opened for writing.
+- **The configuration file**: HARP still reads ``/etc/harp.yaml`` and ``/etc/harp.yml`` when they exist, so a mount at
+  those paths keeps working. The image no longer ships an empty ``/etc/harp.yaml``.
+- **The Python version**: 3.12 becomes 3.13 in 0.9, and 3.14 in 0.14. A derived image that copies a virtual
+  environment or compiled extensions between Python versions must be rebuilt.
+- **Building the image yourself**: the ``Dockerfile`` of 0.9.0 and 0.10.1 defaults to ``PYTHON_VERSION=3.14``, while
+  the published images of those tags run 3.13. From 0.11 the default is 3.13. Pass ``--build-arg
+  PYTHON_VERSION=3.13`` to build the older tags as published.
+
+Other image changes are described in their release sections: no MySQL driver and no pip in 0.13
+(:ref:`upgrading-0-13`), JSON logs in 0.14 (:ref:`upgrading-0-14`). In 0.15 the ``Dockerfile`` also adds the ``/data``
+directory, moves the healthcheck to port 4080 (the dashboard port, bound even when no endpoint is configured, see
+:doc:`/start/docker`), and strips ``apt``, ``dpkg``, the util-linux tools, ``login`` and ``perl``: a derived image
+cannot install packages with ``apt``.
 
 .. _upgrading-replicas:
 

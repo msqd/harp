@@ -20,6 +20,7 @@ Submodules
     :maxdepth: 1
 
     .adapters <harp_apps.proxy.adapters>
+    .budget <harp_apps.proxy.budget>
     .constants <harp_apps.proxy.constants>
     .controllers <harp_apps.proxy.controllers>
     .events <harp_apps.proxy.events>

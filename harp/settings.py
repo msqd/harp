@@ -34,6 +34,12 @@ DEFAULT_CLIENT_WRITE_TIMEOUT = 30.0
 #: Bytes per second at which a client must accept a response.
 DEFAULT_MIN_RESPONSE_BODY_RATE = 1024
 
+#: Concurrent HTTP/2 streams a client may keep open on one connection. Hypercorn's own default is 100.
+DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS = 32
+
+#: Connections the operating system queues for the server to accept (the ``listen`` backlog), Hypercorn's default.
+DEFAULT_SERVER_BACKLOG = 100
+
 #: Force environment override (dev or prod)
 HARP_ENV = environ.pop("HARP_ENV", None)
 if HARP_ENV is not None:

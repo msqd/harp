@@ -1,0 +1,1 @@
+Proxy: ``proxy.max_request_body_size`` now defaults to ``32MiB``: a larger request body is answered ``413``; set the cap, and ``proxy.request_body_budget`` to at least twice it, to accept larger ones (see the upgrade guide).

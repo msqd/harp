@@ -3,11 +3,11 @@ kind: Pod
 metadata:
   name: "{{ include "harp-proxy.fullname" . }}-test-connection"
   labels:
-    {{- include "harp-proxy.labels" . | nindent 4 }}
+    {{- include "harp-proxy.test.labels" . | nindent 4 }}
   annotations:
     "helm.sh/hook": test
 spec:
-  automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken | default false }}
   securityContext:
     {{- toYaml .Values.podSecurityContext | nindent 4 }}
   containers:
