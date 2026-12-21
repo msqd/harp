@@ -5,10 +5,8 @@ from pydantic import ByteSize, Field, IPvAnyNetwork, model_validator
 
 from harp.settings import (
     DEFAULT_CLIENT_READ_TIMEOUT,
-    DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS,
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
-    DEFAULT_SERVER_BACKLOG,
 )
 from harp.config import ApplicationSettingsMixin, Configurable, Stateful
 from harp_apps.storage.constants import DEFAULT_MAX_RECORDED_BODY_SIZE, TAG_NAME_MAX_LENGTH, TAG_VALUE_MAX_LENGTH
@@ -115,17 +113,6 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
 
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
     request_body_grace_period: float = Field(DEFAULT_REQUEST_BODY_GRACE_PERIOD, ge=0)
-
-    #: Streams a client may keep open at once on one HTTP/2 connection. A compliant client honours the limit the server
-    #: announces and waits for a free stream; one that ignores it and opens more loses the whole connection (GOAWAY,
-    #: ``PROTOCOL_ERROR``). Each open stream may queue request data in memory before it is read, so a lower value
-    #: bounds the memory one connection can take.
-    http2_max_concurrent_streams: int = Field(DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS, gt=0)
-
-    #: Connections the operating system queues while the server has not accepted them yet (the ``listen`` backlog).
-    #: Hypercorn has no cap on accepted connections: this only bounds the queue of those waiting to be accepted, past
-    #: which the system refuses or delays new ones.
-    backlog: int = Field(DEFAULT_SERVER_BACKLOG, gt=0)
 
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
     #: ``X-Forwarded-For``, ``Forwarded`` and ``X-Real-IP`` headers of a peer outside these ranges are stripped, a

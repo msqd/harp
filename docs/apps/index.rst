@@ -13,6 +13,7 @@ package).
     dashboard/index
     http_cache/index
     http_client/index
+    http_server/index
     janitor/index
     metrics/index
     notifications/index
