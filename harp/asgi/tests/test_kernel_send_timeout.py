@@ -64,7 +64,7 @@ async def server():
     await ASGICommunicator(kernel).asgi_lifespan_startup()
     shutdown = asyncio.Event()
     port = get_available_network_port()
-    system = SimpleNamespace(binds=[Bind("127.0.0.1", port)], asgi_app=kernel)
+    system = SimpleNamespace(binds=[Bind("127.0.0.1", port)], asgi_app=kernel, config={})
     running = asyncio.ensure_future(HypercornAdapter(system).serve(shutdown_trigger=shutdown.wait))
     await asyncio.to_thread(wait_for_port, port, "127.0.0.1")
     try:
