@@ -198,6 +198,21 @@ nested mappings: ``proxy.max_recorded_body_size`` goes under ``harp.settings.pro
 owns: that is an explicit operator override, which the chart does not check.
 
 
+Pinning the image
+:::::::::::::::::
+
+The packaged chart of a release pins the image by the digest of the one the release pushed
+(``makersquad/harp-proxy:<version>@sha256:...``), so a moved tag cannot change what runs. The chart of a development
+checkout (``unstable``) pulls by tag only. To pin another image, or to drop the pin, set ``image.digest``:
+
+.. code-block:: shell
+
+    helm upgrade --install harp oci://ghcr.io/msqd/charts/harp-proxy --set-string image.digest=sha256:abababababababababababababababababababababababababababababababab
+    helm upgrade --install harp oci://ghcr.io/msqd/charts/harp-proxy --set-string image.digest=   # tag only
+
+Change ``image.tag`` and ``image.digest`` together: a digest keeps the image it names, whatever the tag says.
+
+
 Values
 ::::::
 

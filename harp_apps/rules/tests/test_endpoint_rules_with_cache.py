@@ -1,6 +1,7 @@
-"""Endpoint-scoped remote rules apply the same with the http cache in front of the http client or not (#1870).
+"""Remote rules apply the same with the http cache in front of the http client or not (#1870).
 
-A rule runs when a request actually leaves: on a miss and on a revalidation, never on a hit."""
+Complements test_remote_rules_behind_the_cache: ``*`` rules, response rules, and a cache hit, where a request rule
+never runs because no request leaves."""
 
 import httpx
 import pytest
@@ -63,9 +64,8 @@ async def _send(rules: dict, cached: bool, *replies: bytes, times: int = 2):
 
 
 @pytest.mark.parametrize("cached", [False, True], ids=["without-cache", "with-cache"])
-@pytest.mark.parametrize("rules", [ENDPOINT_REQUEST_RULES, GLOBAL_REQUEST_RULES], ids=["endpoint", "global"])
-async def test_on_remote_request_rule_applies_on_a_miss_and_a_revalidation(rules, cached):
-    sent, _ = await _send(rules, cached, VALIDATED, NOT_MODIFIED)
+async def test_global_on_remote_request_rule_applies_on_a_miss_and_a_revalidation(cached):
+    sent, _ = await _send(GLOBAL_REQUEST_RULES, cached, VALIDATED, NOT_MODIFIED)
 
     assert len(sent) == 2
     if cached:

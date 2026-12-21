@@ -14,6 +14,11 @@
       "properties": {
         "repository": {"type": "string", "minLength": 1},
         "tag": {"type": "string", "description": "Empty: the chart's appVersion. A number is refused: use --set-string."},
+        "digest": {
+          "type": "string",
+          "pattern": "^(sha256:[0-9a-f]{64})?$",
+          "description": "Empty: the image is pulled by tag only. Else `sha256:` and 64 lowercase hex digits."
+        },
         "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
       }
     },
