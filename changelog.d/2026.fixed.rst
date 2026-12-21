@@ -1,1 +1,0 @@
-Proxy: ``max_request_body_size`` accepts ``unlimited`` (YAML ``null`` keeps working), globally and per endpoint, from YAML, ``--set`` and ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``; it removes the per-request cap, bodies are still bounded by half of ``request_body_budget``.

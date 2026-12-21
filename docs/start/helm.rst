@@ -80,12 +80,14 @@ work:
   fail rendering.
 - **The dashboard port**, ``config.dashboard.port``, HARP's default ``4080`` when unset. The chart needs the dashboard
   (its port serves the probes, its Service the ingress and ``helm test``): ``dashboard.enabled: false``, or
-  ``--disable dashboard`` in ``container.arguments``, fails rendering.
+  ``--disable dashboard`` in ``container.arguments``, fails rendering. ``config.dashboard.metrics_port`` gets no
+  container port, Service or network policy port from the chart.
 - **The request body sizes**. A request body is held in memory about twice, so HARP refuses to start when twice a
   ``max_request_body_size`` (``config.proxy``'s, HARP's default ``32MiB`` when unset, or an endpoint's) exceeds
   ``config.proxy.request_body_budget`` (HARP's default ``128MiB`` when unset): the chart fails rendering instead of
-  rendering a pod that would crash. ``unlimited`` passes through untouched and passes the check: it removes the
-  per-request cap; bodies are still bounded by half of the budget. Rendering also fails when
+  rendering a pod that would crash. ``unlimited``, in any case and with spaces around as HARP reads it, passes
+  through untouched and passes the check: it removes the per-request cap; bodies are still bounded by half of the
+  budget. Rendering also fails when
   ``resources.limits.memory`` is under the budget plus ``200Mi``, the rest of HARP's memory. To accept larger bodies,
   raise the cap, the budget and the limit together:
   ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
@@ -96,6 +98,8 @@ single underscores (``storage``, ``http_cache``, ``max_recorded_body_size``), wh
 key fails rendering, refused by the values schema and, with the schema bypassed, by the chart: a key holding ``.``,
 ``:`` or ``__``, which HARP expands into nested settings (``proxy.max_request_body_size``), one with a leading or
 trailing ``_``, which HARP strips (``proxy_``), and the YAML merge key ``<<``. Write nested settings as nested mappings.
+The merge key ``<<`` is refused at any depth of ``config`` too (``config.dashboard``, an endpoint), as HARP's YAML
+loader merges it: write the keys themselves.
 
 The ConfigMap is readable by anyone who can read ConfigMaps in the namespace: keep passwords out of ``config``, in a
 :ref:`settings Secret <helm-settings-secret>`.
@@ -118,9 +122,14 @@ as the proxied endpoint. ``services.<endpoint name>`` sets its ``name``, its ``t
         annotations:
           service.beta.kubernetes.io/aws-load-balancer-internal: "true"
 
-A key of ``services`` that names no endpoint fails rendering. After an install, the chart notes give the ``kubectl
-port-forward`` commands for each service, and ``helm test <release>`` checks the dashboard service answers. Endpoints
-declared only in the settings Secret get no service: the chart never reads it.
+A key of ``services`` that names no endpoint fails rendering, as do two Services of one name: an endpoint named
+``dashboard`` (or ``database`` with the bundled PostgreSQL) whose Service would take the name of the chart's own, or a
+``services.<endpoint name>.name`` equal to another Service's name. Set ``services.<endpoint name>.name`` to another
+name: the dashboard Service's name follows only the release name, ``nameOverride`` and ``fullnameOverride``.
+
+After an install, the chart notes give the ``kubectl port-forward`` commands for each service, and ``helm test
+<release>`` checks the dashboard service answers. Endpoints declared only in the settings Secret get no service: the
+chart never reads it.
 
 
 Ingress

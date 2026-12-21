@@ -32,13 +32,13 @@ container:
 #   lowercase letters, digits and inner hyphens) and one Service (port 80) per endpoint, the NetworkPolicy ports and
 #   the install notes. Two endpoints, or an endpoint and the dashboard, on the same port fail rendering.
 # - `dashboard.port` (HARP's default 4080): the dashboard Service, probes and `helm test`. `dashboard.enabled: false`
-#   fails rendering.
+#   fails rendering. `dashboard.metrics_port` gets no container port, Service or NetworkPolicy port.
 # - The request body sizes: rendering fails when twice a `max_request_body_size` (proxy, HARP's default 32MiB when
-#   unset, or an endpoint's; `unlimited` passes) exceeds `proxy.request_body_budget` (HARP's default 128MiB when
+#   unset, or an endpoint's; `unlimited`, in any case, passes) exceeds `proxy.request_body_budget` (HARP's default 128MiB when
 #   unset), as HARP would refuse to start, or when `resources.limits.memory` is under the budget plus 200Mi.
 #
 # Keys of `config` and `config.proxy` are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`,
-# write nested mappings. Leave secrets out (the ConfigMap is readable by anyone who can read ConfigMaps in the
+# write nested mappings; no `<<` at any depth of `config` either. Leave secrets out (the ConfigMap is readable by anyone who can read ConfigMaps in the
 # namespace): put `storage.url` with its password or `dashboard.auth` in the Secret named in `configSecret`. The
 # dashboard requires a login: without `dashboard.auth`, a password is generated at each pod start and logged once for
 # the `admin` user.
@@ -66,7 +66,8 @@ configSecret: ""
 
 # Kubernetes settings of the Service of an endpoint of `config.proxy.endpoints`, by endpoint name: `name` (default
 # `<release>-harp-proxy-<endpoint name>`), `type` (`ClusterIP` by default, `NodePort`, `LoadBalancer`) and
-# `annotations`. A name matching no endpoint fails rendering. Example:
+# `annotations`. A key matching no endpoint, or two Services of one name (the dashboard's included), fail rendering.
+# Example:
 #   httpbin:
 #     type: LoadBalancer
 #     annotations:

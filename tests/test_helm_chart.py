@@ -1043,6 +1043,21 @@ def test_an_unlimited_cap_passes_the_check_untranslated(where):
 
 
 @requires_helm
+@pytest.mark.parametrize("spelling", ["UNLIMITED", "Unlimited", " unlimited "])
+@pytest.mark.parametrize("where", ["config.proxy", "config.proxy.endpoints[0]"])
+def test_unlimited_in_any_case_with_spaces_around_passes_the_check_as_harp_reads_it(where, spelling):
+    endpoint = {"name": "httpbin", "port": 8080, "url": "http://127.0.0.1:4080/"}
+    if where == "config.proxy":
+        args = ("--set-json", f"config.proxy.max_request_body_size={json.dumps(spelling)}")
+    else:
+        endpoint["max_request_body_size"] = spelling
+        args = ()
+    settings = harp_proxy_settings(*args, "--set-json", f"config.proxy.endpoints={json.dumps([endpoint])}")
+    holder = settings if where == "config.proxy" else settings.endpoints[0]
+    assert holder.max_request_body_size == "unlimited"
+
+
+@requires_helm
 def test_a_null_endpoint_cap_passes_the_check():
     endpoint = {"name": "httpbin", "port": 8080, "max_request_body_size": None}
     (rendered,) = harp_config("--set-json", f"config.proxy.endpoints={json.dumps([endpoint])}")["proxy"]["endpoints"]
@@ -1410,7 +1425,7 @@ def test_no_database_policy_without_the_bundled_postgresql():
 
 
 def without_network_policy_values(tmp_path):
-    """A copy of the chart whose values.yaml lacks the `networkPolicy` block, as in a `--reuse-values` upgrade."""
+    """A copy of the chart whose values.yaml lacks the `networkPolicy` block."""
     chart = tmp_path / "chart"
     shutil.copytree(CHART, chart)
     kept, skipping = [], False
@@ -1598,8 +1613,6 @@ def test_an_unknown_top_level_value_fails_lint_and_rendering():
         (["--set-json", 'container.env={"HARP_FOO": {"value": "bar"}}'], "'/container/env/HARP_FOO'"),
         # The bundled PostgreSQL's credentials go into a URL and a shell command.
         ([*POSTGRESQL, "--set", "postgresql.auth.username=o'hara"], "'/postgresql/auth/username'"),
-        # The undeclared alias of HARP's settings of 0.14 is gone.
-        (["--set", "settings.dashboard.auth.type=none"], "'settings'"),
     ],
 )
 def test_the_schema_refuses_a_bad_value(args, where):
@@ -1858,14 +1871,27 @@ def test_the_bundled_postgresql_url_goes_through_the_environment_not_the_config(
 
 #: Each value removed in 0.15, a value setting it, and where it moved.
 REMOVED_VALUES = {
-    "endpoints": (["--set-json", 'endpoints=[{"name": "a", "port": "8080"}]'], "config.proxy.endpoints"),
-    "maxRequestBodySize": (["--set", "maxRequestBodySize=32MiB"], "config.proxy.max_request_body_size"),
-    "requestBodyBudget": (["--set", "requestBodyBudget=128MiB"], "config.proxy.request_body_budget"),
+    "endpoints": (
+        ["--set-json", 'endpoints=[{"name": "a", "port": "8080"}]'],
+        "config.proxy.endpoints (serviceName: services.<endpoint name>.name)",
+    ),
     "harp.settings": (["--set", "harp.settings.storage.url=sqlite://"], "config"),
-    "harp.existingSecret": (["--set", "harp.existingSecret=harp-settings"], "configSecret"),
+    "settings": (["--set", "settings.storage.url=sqlite://"], "config"),
     "harp.container": (["--set", "harp.container.env.HARP_FOO=bar"], "container"),
     "service.port": (["--set", "service.port=4080"], "config.dashboard.port"),
 }
+
+#: Each value only a development version of 0.15 had, a value setting it, and where it moved.
+DEVELOPMENT_VALUES = {
+    "maxRequestBodySize": (["--set", "maxRequestBodySize=32MiB"], "config.proxy.max_request_body_size"),
+    "requestBodyBudget": (["--set", "requestBodyBudget=128MiB"], "config.proxy.request_body_budget"),
+    "harp.existingSecret": (["--set", "harp.existingSecret=harp-settings"], "configSecret"),
+}
+
+
+def error_lines(error):
+    """The lines of a render error, one per refused value."""
+    return [line.strip() for line in error.splitlines()]
 
 
 @requires_helm
@@ -1874,7 +1900,16 @@ REMOVED_VALUES = {
 def test_a_removed_value_fails_the_render_naming_its_new_place(key, schema):
     args, where = REMOVED_VALUES[key]
     error = helm_template_error(*schema, *args)
-    assert f"{key} was removed in 0.15: use {where}" in error, error
+    assert f"{key} was removed in 0.15: use {where}" in error_lines(error), error
+
+
+@requires_helm
+@SCHEMA_ON_AND_OFF
+@pytest.mark.parametrize("key", DEVELOPMENT_VALUES)
+def test_a_development_value_of_0_15_fails_the_render_naming_its_new_place(key, schema):
+    args, where = DEVELOPMENT_VALUES[key]
+    error = helm_template_error(*schema, *args)
+    assert f"{key} was a development value of 0.15: use {where}" in error_lines(error), error
 
 
 @requires_helm
@@ -1884,7 +1919,8 @@ def test_an_unknown_key_under_the_removed_harp_value_is_refused():
 
 
 @requires_helm
-def test_an_upgrade_reusing_the_values_of_0_14_1_fails_naming_every_moved_value(tmp_path):
+@pytest.mark.parametrize("settings", [False, True], ids=["defaults", "settings-alias"])
+def test_an_upgrade_reusing_the_values_of_0_14_1_fails_naming_every_moved_value(tmp_path, settings):
     # `helm upgrade --reuse-values` renders the new templates with the old release's values as the chart's defaults.
     old = yaml.safe_load(
         subprocess.run(
@@ -1896,13 +1932,18 @@ def test_an_upgrade_reusing_the_values_of_0_14_1_fails_naming_every_moved_value(
     )
     values = {key: value for key, value in VALUES.items() if key not in ("config", "container")}
     values.update(harp=old["harp"], endpoints=old["endpoints"], service=old["service"])
+    moved = ["endpoints", "harp.settings", "harp.container", "service.port"]
+    if settings:
+        # The undeclared alias of 0.14, set only by the user: no default of the 0.14.1 chart holds it.
+        values["settings"] = {"storage": {"url": "sqlite+aiosqlite:///:memory:"}}
+        moved.append("settings")
     chart = tmp_path / "chart"
     shutil.copytree(CHART, chart)
     (chart / "values.yaml").write_text(yaml.safe_dump(values))
     result = subprocess.run(["helm", "template", "my-harp", str(chart)], capture_output=True, text=True)
     assert result.returncode != 0
-    for key in ("endpoints", "harp.settings", "harp.container", "service.port"):
-        assert f"{key} was removed in 0.15" in result.stderr, key
+    refused = [line.split(" was removed in 0.15")[0] for line in error_lines(result.stderr) if "was removed" in line]
+    assert sorted(refused) == sorted(moved), result.stderr
 
 
 # The 0.14.1 release.
@@ -2000,6 +2041,100 @@ def test_the_schema_refuses_a_proxy_config_key_that_is_not_a_plain_identifier(ke
 def test_a_proxy_config_key_that_is_not_a_plain_identifier_fails_the_render_when_the_schema_is_skipped(key):
     error = helm_template_error("--skip-schema-validation", *proxy_settings(key))
     assert f"config.proxy: the key {json.dumps(key)} is not a plain identifier" in error, error
+
+
+#: A `<<` merge key below `config` and `config.proxy`, where HARP's YAML loader would merge it, by the mapping
+#: holding it.
+NESTED_MERGE_KEYS = {
+    "config.dashboard": {"dashboard": {"<<": {"port": 5000}}},
+    "config.storage": {"storage": {"<<": {"url": "sqlite+aiosqlite:///:memory:"}}},
+    "config.proxy.endpoints[0]": {"proxy": {"endpoints": [{"name": "httpbin", "port": 8080, "<<": {"port": 9999}}]}},
+    "config.proxy.endpoints[0].remote.endpoints[0]": {
+        "proxy": {
+            "endpoints": [
+                {
+                    "name": "httpbin",
+                    "port": 8080,
+                    "remote": {"endpoints": [{"url": "http://a/", "<<": {"url": "http://b/"}}]},
+                }
+            ]
+        }
+    },
+}
+
+
+def nested_merge_key(where):
+    return ("--set-json", "config=" + json.dumps(NESTED_MERGE_KEYS[where]))
+
+
+@requires_helm
+@pytest.mark.parametrize("where", NESTED_MERGE_KEYS)
+def test_the_schema_refuses_a_merge_key_at_any_depth_of_the_config(where):
+    path = "/" + where.replace(".", "/").replace("[", "/").replace("]", "")
+    error = schema_refusal(*nested_merge_key(where))
+    assert f"'{path}/<<': false schema" in error, error
+
+
+@requires_helm
+@pytest.mark.parametrize("where", NESTED_MERGE_KEYS)
+def test_a_merge_key_at_any_depth_of_the_config_fails_the_render_when_the_schema_is_skipped(where):
+    error = helm_template_error("--skip-schema-validation", *nested_merge_key(where))
+    assert f'{where}: the YAML merge key "<<" is refused' in error, error
+
+
+def endpoints(*names):
+    return (
+        "--set-json",
+        "config.proxy.endpoints=" + json.dumps([{"name": n, "port": 8080 + i} for i, n in enumerate(names)]),
+    )
+
+
+#: Values giving two Services one name, and the two the error names.
+SERVICE_NAME_COLLISIONS = {
+    "endpoint named like the dashboard Service": (
+        endpoints("dashboard"),
+        f"the dashboard Service and the Service of config.proxy.endpoints[0] (dashboard) are both named {FULLNAME}-dashboard",
+    ),
+    "two services names equal": (
+        (*endpoints("a", "b"), "--set", "services.a.name=shared", "--set", "services.b.name=shared"),
+        "the Service of config.proxy.endpoints[0] (a) and the Service of config.proxy.endpoints[1] (b) are both named shared",
+    ),
+    "a services name equal to the dashboard's": (
+        ("--set", f"services.httpbin.name={FULLNAME}-dashboard"),
+        f"the dashboard Service and the Service of config.proxy.endpoints[0] (httpbin) are both named {FULLNAME}-dashboard",
+    ),
+    "a services name equal to another endpoint's default": (
+        (*endpoints("a", "b"), "--set", f"services.b.name={FULLNAME}-a"),
+        f"the Service of config.proxy.endpoints[0] (a) and the Service of config.proxy.endpoints[1] (b) are both named {FULLNAME}-a",
+    ),
+    "endpoint named like the bundled PostgreSQL Service": (
+        (*POSTGRESQL, *endpoints("database")),
+        f"the bundled PostgreSQL Service and the Service of config.proxy.endpoints[0] (database) are both named {FULLNAME}-database",
+    ),
+}
+
+
+@requires_helm
+@SCHEMA_ON_AND_OFF
+@pytest.mark.parametrize("case", SERVICE_NAME_COLLISIONS)
+def test_two_services_of_one_name_fail_the_render_naming_both(case, schema):
+    args, message = SERVICE_NAME_COLLISIONS[case]
+    error = helm_template_error(*schema, *args)
+    assert message in error, error
+
+
+@requires_helm
+def test_an_endpoint_named_like_the_dashboard_renders_once_its_service_is_renamed():
+    manifests = helm_template(*endpoints("dashboard"), "--set", "services.dashboard.name=dashboard-endpoint")
+    names = [m["metadata"]["name"] for m in of_kind(manifests, "Service")]
+    assert names == [f"{FULLNAME}-dashboard", "dashboard-endpoint"]
+
+
+@requires_helm
+def test_the_dashboard_service_cannot_be_renamed_through_services():
+    # Only an endpoint's Service is renamed: `services.dashboard` names an endpoint, and there is none of that name.
+    error = helm_template_error("--set", "services.dashboard.name=other")
+    assert "services.dashboard matches no endpoint of config.proxy.endpoints (httpbin)" in error, error
 
 
 @requires_helm

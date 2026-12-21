@@ -1,0 +1,1 @@
+Proxy: ``unlimited`` for ``max_request_body_size``, globally or per endpoint, is read in any case and with spaces around, and also from ``--set`` and ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``, where YAML's ``null`` does not exist; the strings ``null``, ``None`` and an empty one are refused.

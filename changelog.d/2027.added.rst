@@ -1,1 +1,1 @@
-Helm chart: ``services.<endpoint>`` sets the name, type and annotations of an endpoint's Service, and rendering fails, naming the values to change, on request body sizes HARP would refuse or the memory limit cannot hold, two endpoints on one port, or a disabled dashboard.
+Helm chart: ``services.<endpoint>`` sets the name, type and annotations of an endpoint's Service, and rendering fails, naming the values to change, on request body sizes HARP would refuse or the memory limit cannot hold, two endpoints on one port, two Services of one name, or a disabled dashboard.

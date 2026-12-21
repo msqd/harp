@@ -237,7 +237,7 @@ together, every endpoint included. A body is charged twice its size as its bytes
 does not fit in what is left is answered ``503`` with ``Retry-After`` and ``Connection: close`` and never forwarded
 upstream: at once when its declared ``Content-Length`` does not fit, or as soon as its body crosses the budget. HARP
 never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker. A body
-whose two copies exceed the whole budget could never fit, even alone (possible only with the cap set to ``unlimited``): it is
+whose two copies exceed the whole budget could never fit, even alone (possible only with the cap removed): it is
 answered ``413`` with ``Connection: close`` and no ``Retry-After``, in the same two places.
 
 The trade-off: under a burst of large uploads, some requests get ``503`` while others are in flight, even though each
@@ -254,7 +254,8 @@ many bodies at once, or many HTTP/2 streams on one connection, cannot leave noth
 take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
 as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
 its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one. With
-``max_request_body_size`` set to ``unlimited`` the share therefore protects no one: a single body may take the whole budget.
+``max_request_body_size`` set to ``unlimited`` the share therefore protects no one: a single body may take the whole
+budget (charged twice).
 
 The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
 ``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2
