@@ -1,0 +1,4 @@
+http_server:
+  backlog: 100
+  enabled: true
+  http2_max_concurrent_streams: 32

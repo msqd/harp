@@ -107,11 +107,12 @@ Helm chart
 Server limits
 :::::::::::::
 
-- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
-  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
-  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
-  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
-  :ref:`proxy-server-limits`.
+- **HTTP/2 connections carry at most 32 concurrent streams**: ``http_server.http2_max_concurrent_streams``
+  (Hypercorn's default was 100) bounds the memory one connection can hold. A client that honours the limit announced
+  by the server queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one
+  connection. ``http_server.backlog`` sets the listen backlog (100, unchanged). Both live in the new ``http_server``
+  application, loaded by default, and apply to every port the server opens. Hypercorn cannot cap the number of
+  connections: see :ref:`http-server-limits`.
 
 .. _upgrading-0-14:
 
