@@ -5,6 +5,10 @@ replicaCount: 1
 
 image:
   repository: makersquad/harp-proxy
+  # Pins the image by content, `repository:tag@digest`: the tag then only documents it. Empty: tag only. The packaged
+  # chart of a release sets it to the digest of the image the release pushed (bin/package_helm_chart); override it
+  # with `--set-string image.digest=sha256:...`, and `--set-string image.digest=` to drop it.
+  digest: ""
   pullPolicy: IfNotPresent
 
 harp:
