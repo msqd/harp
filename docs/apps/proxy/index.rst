@@ -209,19 +209,19 @@ it keeps sending.
 each part within ``client_write_timeout`` seconds (30 by default), plus the time the part, the 96 KiB the server may hold
 ahead of it and 1 MiB of the kernel's socket send buffer take at ``min_response_body_rate`` bytes per second (1 KiB/s by
 default). A client that stops reading, or an HTTP/2 client that opens no flow control window, is cut after about 20
-minutes with the defaults (1214 seconds at most), whatever the size of the response: the response ends there, the
+minutes with the defaults (1214 seconds), whatever the size of the response: the response ends there, the
 connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is recorded with the
 ``client-disconnected`` marker. These settings apply to every response HARP sends, the dashboard's static files
 included.
 
 What a client reading slowly must keep up depends on the kernel. Over HTTP/2, flow control keeps the kernel's buffers
 small, and a client reading at ``min_response_body_rate`` gets the whole response. Over HTTP/1.1, Linux grows the send
-buffer of a connection up to the limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once about a
-third of it is drained, more than the 1 MiB counted: a client needs a little more than the rate, about 1.1 KiB/s with
-the defaults. On a host where ``tcp_wmem`` was raised, a slow reader can be cut above that rate: lower
-``min_response_body_rate`` there. A client reading slower than that may be cut. Set ``min_response_body_rate`` to ``0``
-to give each part ``client_write_timeout`` alone: over HTTP/1.1, a part may then wait for the kernel to drain a third of
-its buffer within that time.
+buffer of a connection up to the limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than
+the 1 MiB counted has drained from it: a client needs about one and a half times the rate, 1.5 KiB/s with the defaults
+(measured on Linux with that limit: readers at 1.5 KiB/s and faster were never cut, readers at 1.45 KiB/s and slower
+were). Where ``tcp_wmem`` was raised, a client needs more: lower ``min_response_body_rate`` there. Set
+``min_response_body_rate`` to ``0`` to give each part ``client_write_timeout`` alone: over HTTP/1.1, a client then
+needs about 64 KiB/s with the default ``client_write_timeout`` and kernel limits.
 
 .. code-block:: yaml
 
