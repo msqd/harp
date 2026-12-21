@@ -62,8 +62,9 @@ def timed_send(
 ) -> ASGISendCallable:
     """Wraps ``send`` so that the client takes each message within ``send_timeout`` seconds, plus the time its body,
     :data:`SERVER_BUFFERED_BYTES` and :data:`KERNEL_SEND_BUFFER_ALLOWANCE` take at ``min_send_rate`` bytes per second
-    (``0`` adds nothing), else :class:`SendTimedOut` is raised. A body is sent in slices of :data:`MAX_SEND_SLICE` bytes at most, each timed on
-    its own: a client that does not read is cut in a time that does not grow with the size of the body."""
+    (``0`` adds nothing), else :class:`SendTimedOut` is raised. A body is sent in slices of :data:`MAX_SEND_SLICE`
+    bytes at most, each timed on its own: a client that does not read is cut in a time that does not grow with the size
+    of the body."""
 
     async def send_in_time(message):
         for part in _slices(message):
