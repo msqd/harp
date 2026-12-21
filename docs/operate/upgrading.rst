@@ -9,7 +9,9 @@ Proxy
 - **Request bodies over 32 MiB are refused**: ``proxy.max_request_body_size`` now defaults to ``32MiB`` instead of no
   limit, and a larger body is answered ``413`` and never forwarded. To accept larger bodies, set the cap (globally or
   per endpoint), and raise ``proxy.request_body_budget`` to at least twice the largest cap, or HARP refuses to start.
-  ``proxy.max_request_body_size: null`` removes the cap; an endpoint's ``null`` keeps the global one.
+  ``proxy.max_request_body_size: unlimited`` (or ``null`` in YAML) removes the per-request cap, from YAML, ``--set`` and
+  ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``; bodies are still bounded by half of ``proxy.request_body_budget`` (``413``
+  above it). An endpoint's ``null`` keeps the global cap, an endpoint's ``unlimited`` lifts it.
 - **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
   bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
   is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
@@ -79,7 +81,8 @@ Helm chart
   memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
   limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
   ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
-  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
+  ``--set maxRequestBodySize=unlimited`` removes the per-request cap (Helm drops a null value); bodies are still bounded
+  by half of ``requestBodyBudget``. Sizes are strings: a bare number
   fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
   32 MiB default applies.
 

@@ -117,6 +117,7 @@
         "max_request_body_size": {
           "anyOf": [
             { "gt": 0, "minimum": 0, "type": "integer" },
+            { "const": "unlimited", "type": "string" },
             { "type": "null" }
           ],
           "default": null
@@ -267,6 +268,7 @@
         "max_request_body_size": {
           "anyOf": [
             { "gt": 0, "minimum": 0, "type": "integer" },
+            { "const": "unlimited", "type": "string" },
             { "type": "null" }
           ],
           "default": 33554432
