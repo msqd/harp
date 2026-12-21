@@ -94,11 +94,15 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: recorded with the ``client-disconnected`` marker. Applies to every port, the dashboard's static files included.
     client_write_timeout: float = Field(DEFAULT_CLIENT_WRITE_TIMEOUT, gt=0)
 
-    #: Bytes per second (or a size with its unit: ``"1KiB"``) at which a client must accept a response, see
-    #: ``client_write_timeout``. Over HTTP/2 a client reading at this rate gets the whole response. Over HTTP/1.1 the
-    #: kernel may hold more than the 1 MiB counted (Linux: up to ``net.ipv4.tcp_wmem``'s limit, 4 MiB by default), so a
-    #: client needs about 1.4 KiB/s with the defaults, up to one and a half times this rate with other settings, and
-    #: more where ``tcp_wmem`` was raised. ``0`` gives each part ``client_write_timeout`` alone.
+    #: Bytes per second (or a size with its unit: ``"1KiB"``) setting the deadline of each part of a response, see
+    #: ``client_write_timeout``: a client that stops reading is cut after about 20 minutes with the defaults. It is not
+    #: a floor on the rate a client reads at: an HTTP/2 client keeping a small flow control window is not cut at about
+    #: 54 bytes per second with the defaults. A client reading at this rate over HTTP/1.1, or over HTTP/2 with a large
+    #: window (browsers, curl and Go open several MiB), may be cut: the kernel may hold more than the 1 MiB counted
+    #: (Linux: up to ``net.ipv4.tcp_wmem``'s limit, 4 MiB by default), so such a client needs about 1.4 KiB/s with the
+    #: defaults, up to one and a half times this rate with other settings, and more where ``tcp_wmem`` was raised. What a
+    #: slow client holds in memory stays bounded per connection either way. ``0`` gives each part
+    #: ``client_write_timeout`` alone.
     min_response_body_rate: ByteSize = Field(ByteSize(DEFAULT_MIN_RESPONSE_BODY_RATE), ge=0)
 
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
