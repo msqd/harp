@@ -308,3 +308,13 @@ cleverness.
 
 - no commit unless explicitely asked
 - Always run "uv run ruff check --fix harp harp_apps tests" before considering anything done.
+
+## Experiments
+
+- **Backport-only patch gate** (trial since the 0.13.1 patch): a patch sprint whose issues are all backports of PRs
+  already merged on `main` skips the full kickoff for one gate: (1) the target version line's latest CI run and
+  dependency audits, a red one named in the GO question; (2) each item against `docs/contribute/branching.rst`
+  (stable: bugs and security; oldstable: security only), an item outside it leaving the sprint; (3) one GO question
+  carrying both, answered by the user. The definition of ready and the usual sprint gate rules still hold. A fix under
+  a private advisory is out of scope: it follows `branching-security-fixes`. Signal per patch: questions before the
+  GO, blockers after it.
