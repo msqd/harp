@@ -217,11 +217,12 @@ included.
 What a client reading slowly must keep up depends on the kernel. Over HTTP/2, flow control keeps the kernel's buffers
 small, and a client reading at ``min_response_body_rate`` gets the whole response. Over HTTP/1.1, Linux grows the send
 buffer of a connection up to the limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than
-the 1 MiB counted has drained from it: a client needs about one and a half times the rate, 1.5 KiB/s with the defaults
-(measured on Linux with that limit: readers at 1.5 KiB/s and faster were never cut, readers at 1.45 KiB/s and slower
-were). Where ``tcp_wmem`` was raised, a client needs more: lower ``min_response_body_rate`` there. Set
-``min_response_body_rate`` to ``0`` to give each part ``client_write_timeout`` alone: over HTTP/1.1, a client then
-needs about 64 KiB/s with the default ``client_write_timeout`` and kernel limits.
+the 1 MiB counted has drained from it: a client needs about 1.4 KiB/s with the defaults (measured on Linux with that
+limit: readers at 1.4 KiB/s and faster were not cut in 75 minutes, readers at 1.2 KiB/s and slower were), and up to one
+and a half times ``min_response_body_rate`` with other settings. Where ``tcp_wmem`` was raised, a client needs more:
+lower ``min_response_body_rate`` there. Set ``min_response_body_rate`` to ``0`` to give each part
+``client_write_timeout`` alone: over HTTP/1.1, a client then needs about 64 KiB/s with the default
+``client_write_timeout`` and kernel limits.
 
 .. code-block:: yaml
 
