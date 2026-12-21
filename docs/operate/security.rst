@@ -165,9 +165,9 @@ Callers and request handling
 - **Request framing.** A request carrying both ``Content-Length`` and ``Transfer-Encoding`` is refused with ``400`` and
   the connection is closed, before anything goes upstream.
 - **Slow clients.** A client silent for longer than ``proxy.client_read_timeout``, or uploading under
-  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. A client taking a response slower
-  than ``proxy.client_write_timeout`` and ``proxy.min_response_body_rate`` allow is cut. See
-  :doc:`/apps/proxy/index`.
+  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. A client that stops taking a
+  response is cut after about 20 minutes with the defaults of ``proxy.client_write_timeout`` and
+  ``proxy.min_response_body_rate``. See :doc:`/apps/proxy/index`.
 - **Request bodies.** A body over ``proxy.max_request_body_size`` (32 MiB by default) gets ``413``. The bodies held in
   memory by all requests in flight are bounded by ``proxy.request_body_budget`` (128 MiB by default): a request that
   does not fit gets ``503`` with ``Retry-After``, and one that could never fit, even alone, ``413``. One client holds at

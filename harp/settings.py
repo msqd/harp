@@ -31,7 +31,7 @@ DEFAULT_REQUEST_BODY_GRACE_PERIOD = 10.0
 #: and 1 MiB of the kernel's send buffer take at the minimum rate.
 DEFAULT_CLIENT_WRITE_TIMEOUT = 30.0
 
-#: Bytes per second at which a client must accept a response.
+#: Bytes per second setting the deadline of each part of a response, not a floor on the rate a client reads at.
 DEFAULT_MIN_RESPONSE_BODY_RATE = 1024
 
 #: Concurrent HTTP/2 streams a client may keep open on one connection. Hypercorn's own default is 100.
