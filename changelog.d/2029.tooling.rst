@@ -1,0 +1,1 @@
+Compact the contributor instruction file under 10 KB; refactoring, migration and frontend command detail moves to the contributor guide.
