@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Installs the pinned oras binary (linux amd64), checked against its published sha256. Usage: bin/install_oras <directory>
+# Not updated by Dependabot: bump both lines from the oras releases page (the checksum of oras_<version>_linux_amd64.tar.gz
+# in oras_<version>_checksums.txt).
+set -euo pipefail
+
+ORAS_VERSION="1.5.0"
+ORAS_SHA256="a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6" # pragma: allowlist secret (a checksum)
+
+directory="${1:?usage: install_oras <directory>}"
+archive="$(mktemp)"
+trap 'rm -f "$archive"' EXIT
+
+curl -fsSL --proto '=https' --tlsv1.2 -o "$archive" "https://github.com/oras-project/oras/releases/download/v$ORAS_VERSION/oras_${ORAS_VERSION}_linux_amd64.tar.gz"
+echo "$ORAS_SHA256  $archive" | sha256sum --check --strict
+mkdir -p "$directory"
+tar -xzf "$archive" -C "$directory" oras
+"$directory/oras" version

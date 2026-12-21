@@ -139,8 +139,13 @@ Build and release jobs
 **helm-chart**
   Checks the Helm chart (``misc/helm/charts/harp-proxy``)
 
-  * ``helm lint --strict``, then renders the chart with its default values, once with the ``postgresql`` subchart enabled
+  * ``helm lint --strict``, then renders the chart with its default values, once with the bundled PostgreSQL enabled
   * Scans the rendered manifests with Trivy (config scan): a high or critical misconfiguration fails the job
+  * Scans the PostgreSQL image the chart deploys with Trivy, as the HARP image is: a fixable high or critical
+    vulnerability fails the job. ``gosu`` and the snakeoil TLS key are skipped: the chart runs neither
+  * ``tests/test_helm_chart.py`` renders the chart with the same pinned ``helm`` in the *test-backend-e2e* job.
+    ``python bin/smoke_helm_chart.py --kind <context> <image>`` installs it with the bundled PostgreSQL on a kind
+    cluster, by hand, not in CI
   * Packages the chart as a release does (``bin/package_helm_chart``, version ``0.0.0-ci``) and checks the default image
     tag follows the version, without pushing
   * ``helm`` comes from ``bin/install_helm``, pinned by version and checksum

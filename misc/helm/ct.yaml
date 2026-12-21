@@ -1,0 +1,7 @@
+# chart-testing (`ct lint`, `ct install`) for the chart, run by the `helm-chart-cluster` job of the CI/CD workflow.
+chart-dirs:
+  - misc/helm/charts
+# The chart is versioned at release (0.0.0-dev in the tree), and its maintainer is not checked against GitHub.
+check-version-increment: false
+validate-maintainers: false
+helm-extra-args: --timeout 5m

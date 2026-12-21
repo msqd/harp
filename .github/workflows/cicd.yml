@@ -390,6 +390,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # tests/test_helm_chart.py renders the chart of an earlier commit.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -407,6 +409,12 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked
+
+      # The runner's helm is older: tests/test_helm_chart.py renders the chart with the pinned one.
+      - name: Install helm
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
       - name: Run e2e tests
         run: uv run pytest tests -n 1 -m 'not subprocess'
@@ -595,8 +603,9 @@ jobs:
           harp-proxy rules run --help
           harp-proxy rules run -f rules.yml api=http://127.0.0.1:9 GET /
 
-  # The Helm chart: linted, rendered with its default values and scanned (the postgresql subchart enabled too), then
-  # packaged as the release does, without pushing. The pod it renders is started in the Docker image jobs.
+  # The Helm chart: linted, rendered with its default values and scanned (the bundled PostgreSQL enabled too, its image
+  # scanned as well), validated against the Kubernetes schemas, then packaged as the release does, without pushing. The
+  # pod it renders is started in the Docker image jobs; the chart is installed on a cluster in `helm-chart-cluster`.
   helm-chart:
     name: Helm Chart
     runs-on: ubuntu-24.04
@@ -613,11 +622,26 @@ jobs:
           bin/install_helm "$RUNNER_TEMP/helm"
           echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
-      - name: Render the chart with its default values, with and without the postgresql subchart
+      - name: Render the chart with its default values, with and without the bundled PostgreSQL
         run: |
           mkdir -p "$RUNNER_TEMP/rendered"
           helm template harp misc/helm/charts/harp-proxy > "$RUNNER_TEMP/rendered/default.yaml"
           helm template harp misc/helm/charts/harp-proxy --set postgresql.enabled=true > "$RUNNER_TEMP/rendered/postgresql.yaml"
+
+      # A manifest of an apiVersion a supported Kubernetes no longer serves (or with a field it does not know) fails the
+      # job, at the oldest version the chart supports (Chart.yaml kubeVersion) and at the one the cluster job runs.
+      - name: Install the chart CI tools
+        run: |
+          bin/install_chart_ci_tools "$RUNNER_TEMP/chart-tools"
+          echo "$RUNNER_TEMP/chart-tools" >> "$GITHUB_PATH"
+
+      - name: Validate the rendered chart against the Kubernetes schemas
+        run: |
+          mkdir -p "$RUNNER_TEMP/optional"
+          helm template harp misc/helm/charts/harp-proxy --set autoscaling.enabled=true --set ingress.enabled=true --set postgresql.enabled=true --set networkPolicy.enabled=true > "$RUNNER_TEMP/optional/all.yaml"
+          for version in 1.23.0 1.37.0; do
+            kubeconform -strict -summary -kubernetes-version "$version" "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/optional"
+          done
 
       # A high or critical misconfiguration of the rendered manifests fails the job.
       - name: Scan the rendered chart
@@ -628,12 +652,105 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
 
+      - name: Read the PostgreSQL image the chart deploys
+        id: postgresql-image
+        run: |
+          IMAGE=$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].image' "$RUNNER_TEMP/rendered/postgresql.yaml")
+          test -n "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      # Same gate as the HARP image. Skipped files are never run: gosu (the chart starts PostgreSQL as its own user, so
+      # the entrypoint never switches user) and the snakeoil TLS key (the chart serves no TLS).
+      - name: Scan the PostgreSQL image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.postgresql-image.outputs.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-files: /usr/local/bin/gosu,/etc/ssl/private/ssl-cert-snakeoil.key
+
       # Dry run of the release: same script, a version no release uses, never pushed.
       - name: Package the chart as a release does (dry run)
         run: |
           bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart"
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'appVersion: 0.0.0-ci'
           helm template harp "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'image: "makersquad/harp-proxy:0.0.0-ci"'
+          digest="sha256:$(printf '%064d' 0)"
+          bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart-pinned" "$digest"
+          helm template harp "$RUNNER_TEMP/chart-pinned/harp-proxy-0.0.0-ci.tgz" | grep -F "image: \"makersquad/harp-proxy:0.0.0-ci@$digest\""
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/images:' | grep -F 'makersquad/harp-proxy:0.0.0-ci'
+          helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'icon: https://.*'
+          helm show readme "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/packages/helm/harp/harp-proxy'
+
+      # On a release tag, the same packaging with the tag version: a stable tag without its changelog stops the release
+      # here, before PyPI and the image are published.
+      - name: Package the chart with the release version
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: bin/package_helm_chart "$RELEASE_VERSION" "$RUNNER_TEMP/release-chart"
+
+  # The chart installed on a cluster (kind) in a namespace enforcing the `restricted` Pod Security Standard, once per
+  # `ci/*-values.yaml`, then `helm test`. The image is the published `unstable` one, not the commit under test (#2019). Runs on a pull request only when it
+  # changes the chart or what installs it, always on main, version lines, tags, nightly and manual runs. The job always
+  # succeeds when nothing is to test, so the gate below can need it.
+  helm-chart-cluster:
+    name: Helm Chart (kind)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      KIND_NODE_IMAGE: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Is the chart concerned
+        id: concerned
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          changed="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)" || { echo "Cannot list the changed files." >&2; exit 1; }
+          if grep -E '^(misc/helm/|bin/(install_helm|install_chart_ci_tools|smoke_helm_chart\.py)$|\.github/workflows/cicd\.yml$)' <<< "$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "The chart is not concerned by this pull request."
+          fi
+
+      - name: Install helm and the chart CI tools
+        if: steps.concerned.outputs.run == 'true'
+        run: |
+          bin/install_helm "$RUNNER_TEMP/helm"
+          bin/install_chart_ci_tools "$RUNNER_TEMP/chart-tools"
+          python3 -m venv "$RUNNER_TEMP/ct-venv"
+          "$RUNNER_TEMP/ct-venv/bin/pip" install --quiet --require-hashes -r misc/helm/ct-requirements.txt
+          echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/chart-tools" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/ct-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Lint the chart
+        if: steps.concerned.outputs.run == 'true'
+        run: ct lint --config misc/helm/ct.yaml --lint-conf "$RUNNER_TEMP/chart-tools/etc/lintconf.yaml" --chart-yaml-schema "$RUNNER_TEMP/chart-tools/etc/chart_schema.yaml" --all
+
+      - name: Create a cluster
+        if: steps.concerned.outputs.run == 'true'
+        run: |
+          kind create cluster --name harp-chart --image "$KIND_NODE_IMAGE" --wait 120s
+          kubectl create namespace harp-chart
+          kubectl label namespace harp-chart pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=latest
+
+      - name: Install the chart with each ci values file and test it
+        if: steps.concerned.outputs.run == 'true'
+        run: ct install --config misc/helm/ct.yaml --all --namespace harp-chart --helm-extra-set-args "--set=image.tag=unstable"
 
   # The one required status check: fails unless every job it needs succeeded.
   all-checks-passed:
@@ -651,6 +768,7 @@ jobs:
       - test-frontend-browser
       - test-frontend-visual
       - helm-chart
+      - helm-chart-cluster
     # always() so a failed need fails the gate instead of skipping it (a skipped required check passes)
     if: always()
     runs-on: ubuntu-24.04
@@ -725,6 +843,15 @@ jobs:
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
           echo "push=$PUSH" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -749,8 +876,20 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+
+      # The Dockerfile strips the package manager, util-linux, login and perl: none may come back, nothing left may lose a library.
+      - name: Image is stripped
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: bin/check_docker_stripped "${TAGS%%,*}"
 
       - name: Smoke test Docker image
         env:
@@ -847,6 +986,8 @@ jobs:
     name: Build Docker Image (Release)
     needs: publish-to-pypi
     runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -882,6 +1023,15 @@ jobs:
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
           echo "image=${TAGS%%,*}" >> $GITHUB_OUTPUT
 
+      - name: Compute the OCI labels
+        id: labels
+        run: |
+          {
+            echo "labels<<EOF"
+            python3 bin/docker_labels.py labels "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
@@ -905,6 +1055,18 @@ jobs:
           file: Dockerfile
           load: true
           tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.labels.outputs.labels }}
+
+      - name: Image carries the OCI labels
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: python3 bin/docker_labels.py check "${TAGS%%,*}" "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+
+      # The Dockerfile strips the package manager, util-linux, login and perl: none may come back, nothing left may lose a library.
+      - name: Image is stripped
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: bin/check_docker_stripped "${TAGS%%,*}"
 
       - name: Smoke test Docker image
         env:
@@ -959,8 +1121,12 @@ jobs:
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
-          DIGEST=$(docker inspect --format '{{json .RepoDigests}}' "$IMAGE" | jq -r --arg prefix "ghcr.io/$GITHUB_REPOSITORY@" '.[] | select(startswith($prefix)) | sub("^.*@"; "")')
+          REPO_DIGESTS=$(docker inspect --format '{{json .RepoDigests}}' "$IMAGE")
+          DIGEST=$(jq -r --arg prefix "ghcr.io/$GITHUB_REPOSITORY@" '.[] | select(startswith($prefix)) | sub("^.*@"; "")' <<< "$REPO_DIGESTS")
           test -n "$DIGEST"
+          # The chart pulls from Docker Hub: it must hold the very digest attested on GHCR.
+          HUB_DIGEST=$(jq -r '.[] | select(test("^(docker\\.io/)?makersquad/harp-proxy@")) | sub("^.*@"; "")' <<< "$REPO_DIGESTS")
+          test "$HUB_DIGEST" = "$DIGEST" || { echo "Docker Hub digest '$HUB_DIGEST' differs from the GHCR digest '$DIGEST'" >&2; exit 1; }
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Attest image build provenance
@@ -988,6 +1154,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      attestations: write
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -999,17 +1167,60 @@ jobs:
           bin/install_helm "$RUNNER_TEMP/helm"
           echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
+      # Pinned by the digest of the image the release pushed.
       - name: Package the chart for the release
-        run: bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart"
+        env:
+          IMAGE_DIGEST: ${{ needs.build-docker-image-release.outputs.digest }}
+        run: |
+          : "${IMAGE_DIGEST:?the release image digest is missing: refusing to package an unpinned chart}"
+          bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart" "$IMAGE_DIGEST"
 
       - name: Push the chart to oci://ghcr.io/msqd/charts
+        id: push
         env:
           REGISTRY_USER: ${{ github.actor }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
-          helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts
+          PUSHED=$(helm push "$RUNNER_TEMP/chart/harp-proxy-$GITHUB_REF_NAME.tgz" oci://ghcr.io/msqd/charts)
           helm registry logout ghcr.io
+          printf '%s\n' "$PUSHED"
+          DIGEST=$(printf '%s\n' "$PUSHED" | sed -n 's/^Digest: //p')
+          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}'
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Install oras
+        run: |
+          bin/install_oras "$RUNNER_TEMP/oras"
+          echo "$RUNNER_TEMP/oras" >> "$GITHUB_PATH"
+
+      # The Artifact Hub verified-publisher metadata, under the tag and the media types Artifact Hub reads.
+      - name: Push the Artifact Hub repository metadata
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: misc/helm/charts
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | oras login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          oras push ghcr.io/msqd/charts/harp-proxy:artifacthub.io \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+          oras logout ghcr.io
+
+      # The attestation is pushed with the Docker credentials, which helm and oras do not leave behind.
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest chart build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/msqd/charts/harp-proxy
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
 
   # Signed provenance and SBOM attestations for the wheel and the sdist, the ones PyPI serves.
   attest-python-package:
@@ -1178,9 +1389,15 @@ jobs:
           EOF
           envsubst '$VERSION' < verify.md >> changes.md
 
+      # Same rule as the Docker `latest` tag, see bin/docker_tags.py
+      - name: Is this the latest release
+        id: latest
+        run: echo "latest=$(python3 bin/docker_tags.py --latest "$GITHUB_REF_NAME" $(git tag))" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          make_latest: ${{ steps.latest.outputs.latest }}
           body_path: changes.md
           files: dist/*
           draft: false

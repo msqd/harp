@@ -1,0 +1,1 @@
+A Docker Hub README and short description live in `misc/docker/`, and the release steps say to paste them into Docker Hub when they change.

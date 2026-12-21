@@ -28,9 +28,13 @@ declare namespace Apps.Proxy {
     endpoints?: EndpointSettings[];
     max_recorded_body_size?: number;
     max_request_body_size?: number | null;
+    request_body_budget?: number;
+    request_body_budget_client_share?: number;
     client_read_timeout?: number;
     min_request_body_rate?: number;
     request_body_grace_period?: number;
+    http2_max_concurrent_streams?: number;
+    backlog?: number;
     trusted_proxies?: string[];
     tags?: TagsSettings;
   }
