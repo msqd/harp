@@ -85,9 +85,10 @@ Migrations (`harp-proxy db:migrate`, `db:create-migration`, `db:reset`) and fron
 ## Architecture
 
 - `/harp/` - Core framework (ASGI kernel, controllers, models, services)
-- `/harp_apps/` - Plugin applications, each independent: `dashboard/` (web UI, React
-  frontend in `harp_apps/dashboard/frontend/`, build artifacts in `harp_apps/dashboard/web/`),
-  `proxy/`, `http_client/` (with caching), `storage/` (database backends), `rules/`
+- `/harp_apps/` - Plugin applications, each independent, one directory each (`proxy/`,
+  `http_server/`, `http_client/`, `http_cache/`, `storage/`, `rules/`, `dashboard/`...), documented
+  in `docs/apps/`. The dashboard's React frontend is in `harp_apps/dashboard/frontend/`, its
+  build artifacts in `harp_apps/dashboard/web/`
 - `/tests/` - Test suites
 - `/docs/` - Sphinx documentation
 

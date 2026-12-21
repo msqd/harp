@@ -101,9 +101,10 @@ Helm chart
 
 - **HARP's configuration moves to** ``config``, **your** ``harp.yaml`` **as is**: the chart writes it unchanged into
   its ConfigMap, and reads the endpoints (container ports, Services, network policy ports, notes) and the dashboard port
-  (Service, probes, ``helm test``) from it. A value of 0.14 fails rendering, naming the value that replaces it, as does
-  ``helm upgrade --reuse-values`` from 0.14, which keeps them: move them as follows, then upgrade with your values file
-  (not ``--reuse-values``).
+  (Service, probes, ``helm test``) from it. A value of 0.14 fails rendering, naming the value that replaces it. So
+  ``helm upgrade --reuse-values`` from 0.14 always fails, as it keeps every value of 0.14, the chart's defaults
+  included; ``--reset-then-reuse-values`` fails when you had set one of the values below. Move them as follows, then
+  upgrade with your values file (not ``--reuse-values``).
 
   .. list-table::
       :header-rows: 1
@@ -148,10 +149,10 @@ Helm chart
   ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
   A key of ``config`` or ``config.proxy`` must be a plain identifier: a dotted key such as
   ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping under
-  ``config.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
-  a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
-  A null ``serviceAccount.automountServiceAccountToken``,
-  or one absent after ``--reuse-values``, now mounts no token.
+  ``config.proxy``; so is the YAML merge key ``<<`` at any depth of ``config``, which HARP's loader merges. A numeric
+  ``image.tag`` is refused too, as a number loses its leading zeros or turns into a float: ``--set image.tag=1950`` now
+  fails, use ``--set-string image.tag=1950``. A null ``serviceAccount.automountServiceAccountToken`` now mounts no
+  token.
 
 - **No service account token is mounted by default**: HARP never calls the Kubernetes API, so
   ``serviceAccount.automountServiceAccountToken`` is ``false`` for the service account, the HARP pod and the ``helm
@@ -165,8 +166,9 @@ Server limits
   (Hypercorn's default was 100) bounds the memory one connection can hold. A client that honours the limit announced
   by the server queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one
   connection. ``http_server.backlog`` sets the listen backlog (100, unchanged). Both live in the new ``http_server``
-  application, loaded by default, and apply to every port the server opens. Hypercorn cannot cap the number of
-  connections: see :ref:`http-server-limits`.
+  application, loaded by default, and apply to every port the server opens: a configuration with an
+  ``applications:`` list must add ``http_server`` to it to change them, as without the application its defaults apply.
+  Hypercorn cannot cap the number of connections: see :ref:`http-server-limits`.
 
 .. _upgrading-0-14:
 

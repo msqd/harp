@@ -1,20 +1,23 @@
 {{/*
-Fails rendering when the values still hold one removed in 0.15, naming the value that replaces it.
+Fails rendering when the values still hold one of 0.14, or of a development version of 0.15, naming the value that
+replaces it.
 */}}
 {{- define "harp-proxy.checkRemovedValues" -}}
 {{- $removed := list }}
-{{- $moves := dict "endpoints" "config.proxy.endpoints (serviceName: services.<endpoint name>.name)" "maxRequestBodySize" "config.proxy.max_request_body_size" "requestBodyBudget" "config.proxy.request_body_budget" }}
-{{- range $key, $where := $moves }}
+{{- $removedIn := "was removed in 0.15" }}
+{{- $development := "was a development value of 0.15" }}
+{{- $moves := dict "endpoints" (list $removedIn "config.proxy.endpoints (serviceName: services.<endpoint name>.name)") "settings" (list $removedIn "config") "maxRequestBodySize" (list $development "config.proxy.max_request_body_size") "requestBodyBudget" (list $development "config.proxy.request_body_budget") }}
+{{- range $key, $move := $moves }}
 {{- if hasKey $.Values $key }}
-{{- $removed = append $removed (printf "%s was removed in 0.15: use %s" $key $where) }}
+{{- $removed = append $removed (printf "%s %s: use %s" $key (first $move) (last $move)) }}
 {{- end }}
 {{- end }}
 {{- if hasKey .Values "harp" }}
 {{- $harp := .Values.harp }}
 {{- $known := 0 }}
-{{- range $key, $where := dict "settings" "config" "existingSecret" "configSecret" "container" "container" }}
+{{- range $key, $move := dict "settings" (list $removedIn "config") "existingSecret" (list $development "configSecret") "container" (list $removedIn "container") }}
 {{- if and (kindIs "map" $harp) (hasKey $harp $key) }}
-{{- $removed = append $removed (printf "harp.%s was removed in 0.15: use %s" $key $where) }}
+{{- $removed = append $removed (printf "harp.%s %s: use %s" $key (first $move) (last $move)) }}
 {{- $known = add1 $known }}
 {{- end }}
 {{- end }}
@@ -91,6 +94,25 @@ A port of HARP's configuration, a number or a string of digits, as a number. Tak
 {{- end }}
 
 {{/*
+Fails rendering on a YAML merge key `<<` at any depth of a value: HARP's YAML loader would merge it, reading a value
+other than the one the chart checked. Takes (dict "value" <value> "where" <its path>).
+*/}}
+{{- define "harp-proxy.checkMergeKeys" -}}
+{{- if kindIs "map" .value }}
+{{- range $key, $child := .value }}
+{{- if eq $key "<<" }}
+{{- fail (printf "%s: the YAML merge key \"<<\" is refused, as HARP would merge it: write the keys themselves" $.where) }}
+{{- end }}
+{{- include "harp-proxy.checkMergeKeys" (dict "value" $child "where" (printf "%s.%s" $.where $key)) }}
+{{- end }}
+{{- else if kindIs "slice" .value }}
+{{- range $i, $child := .value }}
+{{- include "harp-proxy.checkMergeKeys" (dict "value" $child "where" (printf "%s[%d]" $.where $i)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 What the chart reads from HARP's configuration (`config`), checked: the dashboard port, and each endpoint with its
 port and Service. As JSON: `include "harp-proxy.layout" . | fromJson`.
 */}}
@@ -113,6 +135,7 @@ port and Service. As JSON: `include "harp-proxy.layout" . | fromJson`.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- include "harp-proxy.checkMergeKeys" (dict "value" $config "where" "config") }}
 {{- $dashboard := $config.dashboard | default dict }}
 {{- $disabled := eq (toString (dig "enabled" true $dashboard)) "false" }}
 {{- $arguments := (.Values.container | default dict).arguments | default list }}
@@ -127,6 +150,11 @@ port and Service. As JSON: `include "harp-proxy.layout" . | fromJson`.
 {{- $dashboardPort := include "harp-proxy.port" (dict "value" (dig "port" 4080 $dashboard) "where" "config.dashboard.port") | atoi }}
 {{- $ports := dict (toString $dashboardPort) "the dashboard" }}
 {{- $services := .Values.services | default dict }}
+{{- /* Two Services of one name render, and Helm keeps the last: each name is taken once. */}}
+{{- $serviceNames := dict (printf "%s-dashboard" (include "harp-proxy.fullname" .)) "the dashboard Service" }}
+{{- if (.Values.postgresql | default dict).enabled }}
+{{- $_ := set $serviceNames (include "harp-proxy.postgresql.fullname" .) "the bundled PostgreSQL Service" }}
+{{- end }}
 {{- $endpoints := list }}
 {{- range $i, $endpoint := $proxy.endpoints | default list }}
 {{- $where := printf "config.proxy.endpoints[%d]" $i }}
@@ -147,6 +175,11 @@ port and Service. As JSON: `include "harp-proxy.layout" . | fromJson`.
 {{- $_ := set $ports (toString $port) $endpoint.name }}
 {{- $service := get $services $endpoint.name | default dict }}
 {{- $serviceName := $service.name | default (printf "%s-%s" (include "harp-proxy.fullname" $) $endpoint.name) }}
+{{- $owner := printf "the Service of %s" $where }}
+{{- with get $serviceNames $serviceName }}
+{{- fail (printf "%s and %s are both named %s, and Helm would keep only one: set services.%s.name to another name" . $owner $serviceName $endpoint.name) }}
+{{- end }}
+{{- $_ := set $serviceNames $serviceName $owner }}
 {{- $endpoints = append $endpoints (dict "name" $endpoint.name "port" $port "service" (dict "name" $serviceName "type" ($service.type | default "ClusterIP") "annotations" ($service.annotations | default dict))) }}
 {{- end }}
 {{- $names := list }}
@@ -188,8 +221,8 @@ fit in the budget, and the memory limit must hold the budget plus 200Mi. Takes (
 {{- end }}
 {{- end }}
 {{- range $caps }}
-{{- /* No cap (`unlimited`, null): a body is bounded by half the budget, which HARP checks as it arrives. */}}
-{{- if and (not (kindIs "invalid" .value)) (ne (toString .value) "unlimited") }}
+{{- /* `unlimited` (any case, spaces around, as HARP reads it) or the proxy's null removes the cap: a body is then bounded by half the budget, which HARP checks as it arrives. An endpoint's null keeps the proxy's cap, the first of the list. */}}
+{{- if and (not (kindIs "invalid" .value)) (ne (toString .value | trim | lower) "unlimited") }}
 {{- $twice := mul (include "harp-proxy.bytes" . | int64) 2 }}
 {{- if gt $twice $budget }}
 {{- $needed := ternary (printf "%dMiB" (div $twice $mi)) (printf "%d bytes" $twice) (eq (mod $twice $mi) 0) }}

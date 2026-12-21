@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "harp-proxy chart values",
-  "description": "An unknown key or a security context weaker than the Pod Security Standards' restricted profile fails rendering. A key may be absent: `helm upgrade --reuse-values` renders the values of an older release.",
+  "description": "An unknown key or a security context weaker than the Pod Security Standards' restricted profile fails rendering. A key may be absent: from 0.15 on, `helm upgrade --reuse-values` renders the values of an older release, which may lack a key added since (a reuse of the values of 0.14 fails rendering, naming the moved values).",
   "type": "object",
   "additionalProperties": false,
   "required": ["podSecurityContext", "securityContext"],
@@ -67,6 +67,7 @@
       }
     },
     "harp": {"$ref": "#/definitions/removed"},
+    "settings": {"$ref": "#/definitions/removed"},
     "endpoints": {"$ref": "#/definitions/removed"},
     "maxRequestBodySize": {"$ref": "#/definitions/removed"},
     "requestBodyBudget": {"$ref": "#/definitions/removed"},
@@ -201,7 +202,7 @@
       "items": {"type": "object"}
     },
     "serviceType": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
-    "removed": {"description": "Removed in 0.15: rendering fails, naming the value that replaces it."},
+    "removed": {"description": "A value of 0.14, or of a development version of 0.15: rendering fails, naming the value that replaces it."},
     "port": {
       "anyOf": [
         {"type": "string", "pattern": "^[0-9]+$"},
@@ -210,7 +211,8 @@
     },
     "harpConfig": {
       "type": "object",
-      "description": "HARP's configuration (harp.yaml), written unchanged into the ConfigMap. HARP checks it at start; the chart reads the endpoints, the dashboard port and the request body sizes. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`.",
+      "description": "HARP's configuration (harp.yaml), written unchanged into the ConfigMap. HARP checks it at start; the chart reads the endpoints, the dashboard port and the request body sizes. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`; no `<<` at any depth.",
+      "allOf": [{"$ref": "#/definitions/noMergeKey"}],
       "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
       "properties": {
         "proxy": {
@@ -243,6 +245,12 @@
           }
         }
       }
+    },
+    "noMergeKey": {
+      "description": "No YAML merge key `<<` at any depth: HARP's YAML loader would merge it.",
+      "properties": {"<<": false},
+      "additionalProperties": {"$ref": "#/definitions/noMergeKey"},
+      "items": {"$ref": "#/definitions/noMergeKey"}
     },
     "plainIdentifier": {
       "description": "A key HARP takes literally: lowercase letters and digits, words joined by single underscores.",

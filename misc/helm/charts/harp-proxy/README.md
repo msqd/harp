@@ -84,9 +84,10 @@ filesystem (an `emptyDir` at `/tmp`), no privilege escalation and every capabili
 to change it, within the Pod Security Standards' restricted profile.
 
 The chart's `values.schema.json` checks your values: an unknown key, a value of the wrong type, a weakened security
-context, or a key of `config` or `config.proxy` that is not a plain identifier (`proxy.max_request_body_size`, `<<`)
-fails rendering. The values of 0.14 (`harp.settings`, `harp.container`, `endpoints`, `service.port`) fail rendering
-with the name of the value that replaces each.
+context, a key of `config` or `config.proxy` that is not a plain identifier (`proxy.max_request_body_size`), or the YAML
+merge key `<<` at any depth of `config` fails rendering. So do two Services of one name, an endpoint's and the
+dashboard's for instance. The values of 0.14 (`harp.settings`, `settings`, `harp.container`, `endpoints`,
+`service.port`) fail rendering with the name of the value that replaces each.
 
 ## Documentation
 
