@@ -46,14 +46,81 @@ is ``false`` and applies to the service account, the HARP pod and the ``helm tes
 mounts one). Set it to ``true`` only if you need the token.
 
 
+Configuration
+:::::::::::::
+
+``config`` holds HARP's configuration, your ``harp.yaml`` as is (see :doc:`/config/index`): the chart writes it
+unchanged into its ConfigMap, which the pod reads at ``/etc/harp.yaml``. For example:
+
+.. code:: yaml
+
+    config:
+      proxy:
+        endpoints:
+          - name: api
+            port: 8080
+            url: https://api.example.com/
+          - name: upload
+            port: 8081
+            url: https://upload.example.com/
+            max_request_body_size: 64MiB
+        request_body_budget: 256MiB
+      dashboard:
+        port: 4080
+
+Helm merges ``config`` with the chart's defaults, which hold one ``httpbin`` endpoint: a mapping merges into the
+default one, a list replaces it. Your ``config.proxy.endpoints`` replaces the ``httpbin`` endpoint, an empty list
+removes it, and a ``config`` without endpoints keeps it.
+
+The chart reads three things from ``config``, and fails rendering, naming the values to change, when they would not
+work:
+
+- **The endpoints**, ``config.proxy.endpoints``: each needs a ``name`` (at most 15 lowercase letters, digits and inner
+  hyphens: it names a container port) and a ``port``. Two endpoints on the same port, or one on the dashboard port,
+  fail rendering.
+- **The dashboard port**, ``config.dashboard.port``, HARP's default ``4080`` when unset. The chart needs the dashboard
+  (its port serves the probes, its Service the ingress and ``helm test``): ``dashboard.enabled: false``, or
+  ``--disable dashboard`` in ``container.arguments``, fails rendering.
+- **The request body sizes**. A request body is held in memory about twice, so HARP refuses to start when twice a
+  ``max_request_body_size`` (``config.proxy``'s, HARP's default ``32MiB`` when unset, or an endpoint's) exceeds
+  ``config.proxy.request_body_budget`` (HARP's default ``128MiB`` when unset): the chart fails rendering instead of
+  rendering a pod that would crash. ``unlimited`` passes through untouched and passes the check: it removes the
+  per-request cap; bodies are still bounded by half of the budget. Rendering also fails when
+  ``resources.limits.memory`` is under the budget plus ``200Mi``, the rest of HARP's memory. To accept larger bodies,
+  raise the cap, the budget and the limit together:
+  ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
+  resources.limits.memory=1Gi``.
+
+The keys of ``config`` and of ``config.proxy`` are plain identifiers, lowercase letters and digits in words joined by
+single underscores (``storage``, ``http_cache``, ``max_recorded_body_size``), which HARP takes literally. Any other
+key fails rendering, refused by the values schema and, with the schema bypassed, by the chart: a key holding ``.``,
+``:`` or ``__``, which HARP expands into nested settings (``proxy.max_request_body_size``), one with a leading or
+trailing ``_``, which HARP strips (``proxy_``), and the YAML merge key ``<<``. Write nested settings as nested mappings.
+
+The ConfigMap is readable by anyone who can read ConfigMaps in the namespace: keep passwords out of ``config``, in a
+:ref:`settings Secret <helm-settings-secret>`.
+
+
 Services
 ::::::::
 
-The dashboard gets a ``<release>-harp-proxy-dashboard`` service (port 4080, ``service.port``). Services are also defined
-for each of the endpoints configured in your values. If you define a ``foobar`` endpoint, you will get an internal
-``<release>-harp-proxy-foobar`` service in your cluster (or the name you set in the endpoint's ``serviceName``), on port
-80, that your applications can use as the proxied endpoint. After an install, the chart notes give the ``kubectl
-port-forward`` commands for each of them, and ``helm test <release>`` checks the dashboard service answers.
+The dashboard gets a ``<release>-harp-proxy-dashboard`` service, of type ``service.type``, on the dashboard port
+(``config.dashboard.port``). Each endpoint of ``config.proxy.endpoints`` gets a service too: a ``foobar`` endpoint
+gets an internal ``<release>-harp-proxy-foobar`` service in your cluster, on port 80, that your applications can use
+as the proxied endpoint. ``services.<endpoint name>`` sets its ``name``, its ``type`` (``ClusterIP`` by default,
+``NodePort`` or ``LoadBalancer``) and its ``annotations``, here for the default ``httpbin`` endpoint:
+
+.. code:: yaml
+
+    services:
+      httpbin:
+        type: LoadBalancer
+        annotations:
+          service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+
+A key of ``services`` that names no endpoint fails rendering. After an install, the chart notes give the ``kubectl
+port-forward`` commands for each service, and ``helm test <release>`` checks the dashboard service answers. Endpoints
+declared only in the settings Secret get no service: the chart never reads it.
 
 
 Ingress
@@ -64,7 +131,7 @@ You can enable the dashboard ingress by setting ``ingress.enabled`` to ``true`` 
 The dashboard requires a login. Without ``dashboard.auth``, HARP generates a password for the ``admin`` user at each pod
 start and prints it once in the pod logs (``kubectl logs <pod> | grep "Dashboard login"``), so it changes whenever the
 pod restarts. To choose your own users, set ``dashboard.auth`` (see :doc:`/apps/dashboard/index`) in a :ref:`settings
-Secret <helm-settings-secret>`, with password hashes (``pbkdf2_sha256``), never plain passwords. ``harp.settings`` works
+Secret <helm-settings-secret>`, with password hashes (``pbkdf2_sha256``), never plain passwords. ``config`` works
 too, but is rendered into the chart's ConfigMap, readable by anyone who can read ConfigMaps in the namespace.
 ``dashboard.auth.type: none`` serves the dashboard unauthenticated and logs a warning at every start: do not use it with
 a public ingress.
@@ -74,14 +141,14 @@ Network policy
 ::::::::::::::
 
 By default every pod of the cluster reaches HARP's ports. Set ``networkPolicy.enabled`` to ``true`` and the chart renders
-a ``NetworkPolicy`` selecting the HARP pod: only the dashboard port and the ports of your ``endpoints`` accept traffic,
-from the peers listed in ``networkPolicy.ingress.from`` (``podSelector``, ``namespaceSelector`` or ``ipBlock`` entries;
-empty means any source). Your ingress controller and client applications must match one of them. When the list is not
-empty, the chart appends a peer for the ``helm test`` pod, which carries its own labels (``app.kubernetes.io/name:
-<chart>-test``, ``app.kubernetes.io/instance: <release>``, ``app.kubernetes.io/component: test``) so the policy neither
-restricts its egress nor blocks it from the dashboard: ``helm test`` passes with the policy on. The peer is a permanent
-label match, in HARP's namespace only, rendered whether or not ``helm test`` runs: any pod of that namespace carrying
-those labels reaches HARP's ports.
+a ``NetworkPolicy`` selecting the HARP pod: only the dashboard port and the ports of your ``config.proxy.endpoints``
+accept traffic, from the peers listed in ``networkPolicy.ingress.from`` (``podSelector``, ``namespaceSelector`` or
+``ipBlock`` entries; empty means any source). Your ingress controller and client applications must match one of them.
+When the list is not empty, the chart appends a peer for the ``helm test`` pod, which carries its own labels
+(``app.kubernetes.io/name: <chart>-test``, ``app.kubernetes.io/instance: <release>``, ``app.kubernetes.io/component:
+test``) so the policy neither restricts its egress nor blocks it from the dashboard: ``helm test`` passes with the
+policy on. The peer is a permanent label match, in HARP's namespace only, rendered whether or not ``helm test`` runs:
+any pod of that namespace carrying those labels reaches HARP's ports.
 
 Egress is open by default, as upstreams are arbitrary. Set ``networkPolicy.egress.restrict`` to ``true`` to restrict it
 to DNS, the bundled PostgreSQL if enabled, and the peers in ``networkPolicy.egress.to``: list your upstreams and your
@@ -129,7 +196,7 @@ is: keep it to letters, digits and ``-._~``. Use one too when a tool renders the
 each render, which the existing database refuses.
 
 **Your own PostgreSQL, for production.** Leave ``postgresql.enabled`` off and set ``storage.url`` (see
-:doc:`/apps/storage/index`) in a settings Secret, below: in ``harp.settings``, its password would be rendered into the
+:doc:`/apps/storage/index`) in a settings Secret, below: in ``config``, its password would be rendered into the
 chart's ConfigMap, readable by anyone who can read ConfigMaps in the namespace.
 
 .. _helm-settings-secret:
@@ -138,7 +205,7 @@ Settings from a Secret
 ::::::::::::::::::::::
 
 Settings that hold a secret, such as ``storage.url`` with its password or the ``dashboard.auth`` hashes, go into a
-Secret of yours under a ``harp.yaml`` key, named in ``harp.existingSecret``. With a ``harp.yaml`` file such as:
+Secret of yours under a ``harp.yaml`` key, named in ``configSecret``. With a ``harp.yaml`` file such as:
 
 .. code:: yaml
 
@@ -153,49 +220,37 @@ create the Secret from it, then name it in your values:
 
 .. code:: yaml
 
-    harp:
-      existingSecret: harp-settings
+    configSecret: harp-settings
 
 The chart mounts that key read-only at ``/etc/harp-secret/harp.yaml`` and starts ``harp-proxy server --file
-/etc/harp-secret/harp.yaml``. HARP reads ``/etc/harp.yaml`` (the ConfigMap, from ``harp.settings`` and the chart
-values), then each ``--file``, then the ``HARP_*`` environment variables, each merged over the previous ones: a key of
-the Secret overrides the same key of ``harp.settings``, and the other keys of both apply. The chart only names the
-Secret, never reads it: its content is in no ConfigMap, no pod spec and no Helm release. The pod does not start until
-the Secret exists.
+/etc/harp-secret/harp.yaml``. HARP reads ``/etc/harp.yaml`` (the ConfigMap, from ``config``), then each ``--file``,
+then the ``HARP_*`` environment variables, each merged over the previous ones: a key of the Secret overrides the same
+key of ``config``, and the other keys of both apply. The chart only names the Secret, never reads it: its content is
+in no ConfigMap, no pod spec and no Helm release, and the chart cannot check it. Endpoints declared there get no
+container port and no Service, and their sizes escape the render checks: declare endpoints in ``config``. The pod does
+not start until the Secret exists.
 
 Pods roll when the ConfigMap changes, not when this Secret does, since the chart does not own it: after changing it,
 restart them with ``kubectl rollout restart deployment/<release>-harp-proxy``.
 
-A single value can also come from a Secret through an environment variable: an entry of ``harp.container.env`` takes a
+A single value can also come from a Secret through an environment variable: an entry of ``container.env`` takes a
 ``valueFrom`` as Kubernetes defines it, and ``HARP_*`` variables override every file (``__`` separates the levels):
 
 .. code:: yaml
 
-    harp:
-      container:
-        env:
-          HARP_STORAGE__URL:
-            valueFrom:
-              secretKeyRef:
-                name: harp-db
-                key: url
+    container:
+      env:
+        HARP_STORAGE__URL:
+          valueFrom:
+            secretKeyRef:
+              name: harp-db
+              key: url
 
-With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself: leave ``storage.url`` out of the Secret.
+With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself: leave ``storage.url`` out of the
+Secret and of ``config``.
 
-``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds: any proxy setting, such as
-``max_recorded_body_size``, can be set there. The chart owns three keys, ``endpoints``, ``max_request_body_size`` and
-``request_body_budget``: the values schema refuses them under ``harp.settings.proxy`` (and, with the schema bypassed,
-the chart's own values still win). Use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``.
-
-The keys of ``harp.settings`` and of ``harp.settings.proxy`` are plain identifiers, lowercase letters and digits in
-words joined by single underscores (``storage``, ``http_cache``, ``max_recorded_body_size``), which HARP takes
-literally. Any other key is refused by the values schema and, with the schema bypassed, dropped from the ConfigMap: a
-key holding ``.``, ``:`` or ``__``, which HARP expands into nested settings (``proxy.max_request_body_size``), one with a
-leading or trailing ``_``, which HARP strips (``proxy_``), and the YAML merge key ``<<``. Write nested settings as
-nested mappings: ``proxy.max_recorded_body_size`` goes under ``harp.settings.proxy``.
-
-``HARP_*`` variables set through ``harp.container.env``, like the settings Secret, still override the keys the chart
-owns: that is an explicit operator override, which the chart does not check.
+``HARP_*`` variables set through ``container.env``, like the settings Secret, override ``config`` without the chart
+checking them: an endpoint's port or a request body size changed there escapes the render checks.
 
 
 Pinning the image
@@ -218,9 +273,11 @@ Values
 
 The chart ships a ``values.schema.json``: ``helm install``, ``helm upgrade``, ``helm template`` and ``helm lint`` check
 your values against it and fail on an unknown key (a typo), a value of the wrong type, a value outside its choices
-(``service.type``, ``image.pullPolicy``, an ingress ``pathType``) or a weakened security context. A size such as
-``maxRequestBodySize`` is a string (``32MiB``). A key may be absent, as after ``helm upgrade --reuse-values`` from an
-older release: the chart renders without it. The schema is the guard on the security contexts:
+(``service.type``, ``image.pullPolicy``, an ingress ``pathType``) or a weakened security context. In ``config``, it
+checks only what the chart reads (the endpoints' names and ports, the dashboard port) and the plain keys: HARP checks
+the rest when it starts. A value of an older chart (``harp.settings``, ``harp.container``, ``endpoints``,
+``service.port``, see :ref:`the upgrade notes <upgrading-0-15>`) fails rendering, naming the value that replaces it.
+The schema is the guard on the security contexts:
 ``--skip-schema-validation``, or a Helm that ignores the schema, bypasses it, and Pod Security Admission (a ``restricted``
 namespace label) is then the only check left. The values and their defaults:
 
