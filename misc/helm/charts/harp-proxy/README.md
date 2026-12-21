@@ -31,6 +31,7 @@ Requires Kubernetes 1.23 or later.
 | Value                       | Default                  | Purpose                                                                  |
 | --------------------------- | ------------------------ | ------------------------------------------------------------------------ |
 | `image.repository`          | `makersquad/harp-proxy`  | The image; its tag is the chart's `appVersion`                           |
+| `image.digest`              | `""`                     | Pins the image, `repository:tag@sha256:...`; a release's packaged chart sets it |
 | `service.port`              | `4080`                   | Port of the dashboard service                                            |
 | `endpoints`                 | one `httpbin` on `8080`  | The proxied endpoints, one container port and one service each           |
 | `harp.settings`             | `{}`                     | Extra HARP settings, rendered into the ConfigMap                         |

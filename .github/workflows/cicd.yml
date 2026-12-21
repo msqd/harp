@@ -676,6 +676,9 @@ jobs:
           bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart"
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'appVersion: 0.0.0-ci'
           helm template harp "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'image: "makersquad/harp-proxy:0.0.0-ci"'
+          digest="sha256:$(printf '%064d' 0)"
+          bin/package_helm_chart 0.0.0-ci "$RUNNER_TEMP/chart-pinned" "$digest"
+          helm template harp "$RUNNER_TEMP/chart-pinned/harp-proxy-0.0.0-ci.tgz" | grep -F "image: \"makersquad/harp-proxy:0.0.0-ci@$digest\""
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/images:' | grep -F 'makersquad/harp-proxy:0.0.0-ci'
           helm show chart "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -x 'icon: https://.*'
           helm show readme "$RUNNER_TEMP/chart/harp-proxy-0.0.0-ci.tgz" | grep -F 'artifacthub.io/packages/helm/harp/harp-proxy'
@@ -983,6 +986,8 @@ jobs:
     name: Build Docker Image (Release)
     needs: publish-to-pypi
     runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -1116,8 +1121,12 @@ jobs:
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
-          DIGEST=$(docker inspect --format '{{json .RepoDigests}}' "$IMAGE" | jq -r --arg prefix "ghcr.io/$GITHUB_REPOSITORY@" '.[] | select(startswith($prefix)) | sub("^.*@"; "")')
+          REPO_DIGESTS=$(docker inspect --format '{{json .RepoDigests}}' "$IMAGE")
+          DIGEST=$(jq -r --arg prefix "ghcr.io/$GITHUB_REPOSITORY@" '.[] | select(startswith($prefix)) | sub("^.*@"; "")' <<< "$REPO_DIGESTS")
           test -n "$DIGEST"
+          # The chart pulls from Docker Hub: it must hold the very digest attested on GHCR.
+          HUB_DIGEST=$(jq -r '.[] | select(test("^(docker\\.io/)?makersquad/harp-proxy@")) | sub("^.*@"; "")' <<< "$REPO_DIGESTS")
+          test "$HUB_DIGEST" = "$DIGEST" || { echo "Docker Hub digest '$HUB_DIGEST' differs from the GHCR digest '$DIGEST'" >&2; exit 1; }
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Attest image build provenance
@@ -1158,8 +1167,13 @@ jobs:
           bin/install_helm "$RUNNER_TEMP/helm"
           echo "$RUNNER_TEMP/helm" >> "$GITHUB_PATH"
 
+      # Pinned by the digest of the image the release pushed.
       - name: Package the chart for the release
-        run: bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart"
+        env:
+          IMAGE_DIGEST: ${{ needs.build-docker-image-release.outputs.digest }}
+        run: |
+          : "${IMAGE_DIGEST:?the release image digest is missing: refusing to package an unpinned chart}"
+          bin/package_helm_chart "$GITHUB_REF_NAME" "$RUNNER_TEMP/chart" "$IMAGE_DIGEST"
 
       - name: Push the chart to oci://ghcr.io/msqd/charts
         id: push

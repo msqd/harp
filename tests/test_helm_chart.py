@@ -3,6 +3,7 @@
 import base64
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -219,6 +220,67 @@ def test_chart_is_pushed_on_release_tags_only_after_the_image():
     assert '"$GITHUB_REF_NAME"' in package["run"]
     (push,) = steps_running("publish-helm-chart", "helm push")
     assert "oci://ghcr.io/msqd/charts" in push["run"]
+
+
+def test_chart_of_a_release_is_packaged_with_the_digest_of_the_image_the_release_pushed():
+    build = JOBS["build-docker-image-release"]
+    assert build["outputs"]["digest"] == "${{ steps.digest.outputs.digest }}"
+    (package,) = steps_running("publish-helm-chart", "bin/package_helm_chart")
+    assert package["env"]["IMAGE_DIGEST"] == "${{ needs.build-docker-image-release.outputs.digest }}"
+    assert '"$IMAGE_DIGEST"' in package["run"]
+
+
+def test_release_packaging_fails_closed_without_an_image_digest():
+    (package,) = steps_running("publish-helm-chart", "bin/package_helm_chart")
+    guard = ': "${IMAGE_DIGEST:?'
+    assert guard in package["run"]
+    assert package["run"].index(guard) < package["run"].index("bin/package_helm_chart")
+
+
+GHCR_DIGEST = "sha256:" + "a" * 64
+HUB_DIGEST = "sha256:" + "b" * 64
+
+
+def run_digest_step(tmp_path, repo_digests):
+    """Run the release job's digest step with a `docker inspect` that answers `repo_digests`."""
+    (step,) = [step for step in JOBS["build-docker-image-release"]["steps"] if step.get("id") == "digest"]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(f"#!/bin/sh\necho '{json.dumps(repo_digests)}'\n")
+    docker.chmod(0o755)
+    output = tmp_path / "output"
+    env = {
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "IMAGE": "ghcr.io/msqd/harp:0.14.1",
+        "GITHUB_REPOSITORY": "msqd/harp",
+        "GITHUB_OUTPUT": str(output),
+    }
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+    return result, output
+
+
+def test_image_digest_step_outputs_the_digest_both_registries_agree_on(tmp_path):
+    result, output = run_digest_step(
+        tmp_path,
+        [f"ghcr.io/msqd/harp@{GHCR_DIGEST}", f"makersquad/harp-proxy@{GHCR_DIGEST}"],
+    )
+    assert result.returncode == 0, result.stderr
+    assert output.read_text() == f"digest={GHCR_DIGEST}\n"
+
+
+@pytest.mark.parametrize(
+    "repo_digests",
+    [
+        [f"ghcr.io/msqd/harp@{GHCR_DIGEST}", f"makersquad/harp-proxy@{HUB_DIGEST}"],
+        [f"ghcr.io/msqd/harp@{GHCR_DIGEST}"],
+    ],
+    ids=["digests differ", "no Docker Hub entry"],
+)
+def test_image_digest_step_fails_unless_docker_hub_holds_the_same_digest(tmp_path, repo_digests):
+    result, output = run_digest_step(tmp_path, repo_digests)
+    assert result.returncode != 0
+    assert not output.exists() or output.read_text() == ""
 
 
 def test_no_other_job_pushes_a_chart():
@@ -1423,6 +1485,35 @@ def lint(*args):
 def test_default_values_pass_the_schema_lint():
     result = lint()
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+DIGEST = "sha256:" + "ab" * 32
+
+
+def harp_image(*args):
+    (deployment,) = of_kind(helm_template(*args), "Deployment")
+    (container,) = [c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "harp-proxy"]
+    return container["image"]
+
+
+@requires_helm
+def test_the_image_is_pinned_by_digest_when_one_is_given():
+    assert harp_image("--set", f"image.digest={DIGEST}") == f"makersquad/harp-proxy:unstable@{DIGEST}"
+    assert harp_image("--set", "image.tag=1.2.3", "--set", f"image.digest={DIGEST}") == (
+        f"makersquad/harp-proxy:1.2.3@{DIGEST}"
+    )
+
+
+@requires_helm
+@pytest.mark.parametrize("args", [[], ["--set-string", "image.digest="]], ids=["default", "empty"])
+def test_the_image_is_tag_only_without_a_digest(args):
+    assert harp_image(*args) == "makersquad/harp-proxy:unstable"
+
+
+@requires_helm
+@pytest.mark.parametrize("digest", ["latest", "sha256:abc", "sha256:" + "AB" * 32, "sha512:" + "ab" * 32])
+def test_the_schema_refuses_a_malformed_image_digest(digest):
+    assert "'/image/digest'" in schema_refusal("--set", f"image.digest={digest}")
 
 
 @requires_helm

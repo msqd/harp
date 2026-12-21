@@ -156,3 +156,43 @@ def test_packaging_leaves_the_source_chart_untouched(tmp_path):
     before = chart.read_text()
     package("0.14.1", tmp_path)
     assert chart.read_text() == before
+
+
+DIGEST = "sha256:" + "cd" * 32
+
+
+def packaged_image(version, tmp_path, *arguments):
+    result = subprocess.run([PACKAGE, version, tmp_path, *arguments], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    rendered = subprocess.run(
+        ["helm", "template", "harp", tmp_path / f"harp-proxy-{version}.tgz"], capture_output=True, text=True, check=True
+    )
+    return next(line.split("image:")[1].strip(' "') for line in rendered.stdout.splitlines() if "makersquad/" in line)
+
+
+@requires_helm
+def test_packaged_chart_pins_the_image_by_the_digest_it_is_given(tmp_path):
+    assert packaged_image("0.14.1", tmp_path, DIGEST) == f"makersquad/harp-proxy:0.14.1@{DIGEST}"
+
+
+@requires_helm
+@pytest.mark.parametrize("arguments", [[], [""]], ids=["absent", "empty"])
+def test_packaged_chart_without_a_digest_is_tag_only(arguments, tmp_path):
+    assert packaged_image("0.0.0-ci", tmp_path, *arguments) == "makersquad/harp-proxy:0.0.0-ci"
+
+
+@requires_helm
+@pytest.mark.parametrize("digest", ["latest", "sha256:abc", "sha256:" + "CD" * 32])
+def test_a_malformed_digest_fails_packaging(digest, tmp_path):
+    result = subprocess.run([PACKAGE, "0.0.0-ci", tmp_path, digest], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "digest" in result.stderr
+    assert not list(tmp_path.glob("*.tgz"))
+
+
+@requires_helm
+def test_packaging_with_a_digest_leaves_the_source_values_untouched(tmp_path):
+    values = ROOT / "misc/helm/charts/harp-proxy/values.yaml"
+    before = values.read_text()
+    packaged_image("0.14.1", tmp_path, DIGEST)
+    assert values.read_text() == before
