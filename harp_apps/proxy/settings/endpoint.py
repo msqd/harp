@@ -1,8 +1,9 @@
 from typing import Optional
 
-from pydantic import ByteSize, Field, model_validator
+from pydantic import Field, model_validator
 
 from harp.config import Configurable, LazyService, Service, Stateful
+from harp_apps.proxy.settings.limits import ByteSizeOrUnlimited
 from harp_apps.proxy.settings.remote import Remote, RemoteEndpointSettings, RemoteSettings
 
 
@@ -53,8 +54,9 @@ class EndpointSettings(BaseEndpointSettings):
 
     """
 
-    #: largest request body this endpoint accepts, instead of ``proxy.max_request_body_size``
-    max_request_body_size: Optional[ByteSize] = Field(None, gt=0)
+    #: largest request body this endpoint accepts, instead of ``proxy.max_request_body_size``; ``unlimited`` removes the
+    #: cap for this endpoint (bodies are still bounded by half of ``proxy.request_body_budget``), unset follows the proxy
+    max_request_body_size: Optional[ByteSizeOrUnlimited] = None
 
     #: remote definition, with url pools, probes, etc.
     remote: Optional[RemoteSettings] = Field(None, repr=False)
