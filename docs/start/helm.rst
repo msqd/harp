@@ -182,9 +182,10 @@ A single value can also come from a Secret through an environment variable: an e
 
 With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself: leave ``storage.url`` out of the Secret.
 
-``harp.settings`` cannot hold a ``proxy`` key: it would replace the whole ``proxy`` block the chart builds, endpoints
-and body limits included, so the values schema refuses it. Use ``endpoints``, ``maxRequestBodySize`` and
-``requestBodyBudget``, and put any other ``proxy`` setting in the settings Secret, which HARP merges key by key.
+``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds: any proxy setting, such as
+``max_recorded_body_size``, can be set there. The chart owns three keys, ``endpoints``, ``max_request_body_size`` and
+``request_body_budget``: the values schema refuses them under ``harp.settings.proxy`` (and, with the schema bypassed,
+the chart's own values still win). Use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``.
 
 
 Values
@@ -194,7 +195,9 @@ The chart ships a ``values.schema.json``: ``helm install``, ``helm upgrade``, ``
 your values against it and fail on an unknown key (a typo), a value of the wrong type, a value outside its choices
 (``service.type``, ``image.pullPolicy``, an ingress ``pathType``) or a weakened security context. A size such as
 ``maxRequestBodySize`` is a string (``32MiB``). A key may be absent, as after ``helm upgrade --reuse-values`` from an
-older release: the chart renders without it. The values and their defaults:
+older release: the chart renders without it. The schema is the guard on the security contexts:
+``--skip-schema-validation``, or a Helm that ignores the schema, bypasses it, and Pod Security Admission (a ``restricted``
+namespace label) is then the only check left. The values and their defaults:
 
 .. literalinclude:: ../../misc/helm/charts/harp-proxy/values.yaml
     :language: yaml

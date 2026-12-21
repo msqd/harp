@@ -92,9 +92,11 @@ Helm chart
   does a security context weaker than the Pod Security Standards' restricted profile (``runAsNonRoot`` or
   ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
   The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
-  ``harp.settings``. A ``proxy`` key in ``harp.settings`` is refused, as it replaced the whole ``proxy`` block the chart
-  builds, endpoints included: use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``, and the settings
-  Secret (``harp.existingSecret``) for other ``proxy`` settings. A null ``serviceAccount.automountServiceAccountToken``,
+  ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
+  ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
+  and ``requestBodyBudget``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
+  a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
+  A null ``serviceAccount.automountServiceAccountToken``,
   or one absent after ``--reuse-values``, now mounts no token.
 
 .. _upgrading-0-14:

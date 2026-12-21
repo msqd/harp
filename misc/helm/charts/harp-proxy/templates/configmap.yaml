@@ -33,7 +33,13 @@ data:
             {{ toYaml .remote | nindent 12 }}
           {{- end }}
         {{- end }}
+      {{- /* harp.settings.proxy joins the block above; the chart owns these three keys. */}}
+      {{- $proxy := omit (default dict .Values.harp.settings.proxy) "endpoints" "max_request_body_size" "request_body_budget" }}
+      {{- if $proxy }}
+      {{ toYaml $proxy | nindent 6 }}
+      {{- end }}
 
-    {{- if .Values.harp.settings }}
-    {{ toYaml .Values.harp.settings | nindent 4 }}
+    {{- $settings := omit (default dict .Values.harp.settings) "proxy" }}
+    {{- if $settings }}
+    {{ toYaml $settings | nindent 4 }}
     {{- end }}

@@ -13,7 +13,7 @@
       "additionalProperties": false,
       "properties": {
         "repository": {"type": "string", "minLength": 1},
-        "tag": {"type": "string", "description": "Empty: the chart's appVersion."},
+        "tag": {"type": "string", "description": "Empty: the chart's appVersion. A number is refused: use --set-string."},
         "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
       }
     },
@@ -215,16 +215,25 @@
     },
     "harpSettings": {
       "type": "object",
-      "description": "HARP settings, rendered into the ConfigMap after the `proxy` block the chart builds.",
+      "description": "HARP settings, rendered into the ConfigMap; `proxy` joins the block the chart builds.",
       "properties": {
         "proxy": {
-          "description": "Refused: a second `proxy` key would replace the whole block the chart builds.",
-          "allOf": [
-            {"const": "harp.settings.proxy is refused: set endpoints, maxRequestBodySize, requestBodyBudget"},
-            {"not": {}}
-          ]
+          "type": "object",
+          "description": "Merged into the `proxy` block the chart builds. The chart owns `endpoints`, `max_request_body_size` and `request_body_budget`.",
+          "properties": {
+            "endpoints": {"$ref": "#/definitions/chartOwnedProxyKey"},
+            "max_request_body_size": {"$ref": "#/definitions/chartOwnedProxyKey"},
+            "request_body_budget": {"$ref": "#/definitions/chartOwnedProxyKey"}
+          }
         }
       }
+    },
+    "chartOwnedProxyKey": {
+      "description": "Refused under harp.settings.proxy: set endpoints, maxRequestBodySize, requestBodyBudget",
+      "allOf": [
+        {"const": "harp.settings.proxy: set endpoints, maxRequestBodySize, requestBodyBudget instead"},
+        {"not": {}}
+      ]
     },
     "resources": {
       "type": "object",

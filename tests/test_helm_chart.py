@@ -1515,10 +1515,52 @@ def test_the_security_contexts_accept_what_the_restricted_profile_allows():
 
 
 @requires_helm
-def test_settings_cannot_replace_the_proxy_block_the_chart_builds():
-    error = schema_refusal("--set", "harp.settings.proxy.max_recorded_body_size=1MiB")
-    assert "'/harp/settings/proxy'" in error
+def test_a_proxy_setting_of_the_values_reaches_the_config_map_beside_the_chart_keys():
+    config = harp_proxy_config(
+        "--set", "harp.settings.proxy.max_recorded_body_size=1MiB", "--set", "requestBodyBudget=256MiB"
+    )
+    assert config["max_recorded_body_size"] == "1MiB"
+    assert config["request_body_budget"] == "256MiB"
+    assert config["max_request_body_size"] == "32MiB"
+    assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
+
+
+@requires_helm
+def test_a_proxy_setting_of_the_values_leaves_the_other_settings_alone():
+    settings = harp_proxy_settings(*("--set", "harp.settings.proxy.max_recorded_body_size=1MiB"))
+    assert settings.max_recorded_body_size == 1024 * 1024
+    (config,) = [m for m in of_kind(helm_template(*SETTINGS_SECRET), "ConfigMap") if "harp.yaml" in m["data"]]
+    assert list(yaml.safe_load(config["data"]["harp.yaml"])) == ["proxy"]
+
+
+@requires_helm
+@pytest.mark.parametrize("key", ["endpoints", "max_request_body_size", "request_body_budget"])
+def test_the_schema_refuses_the_proxy_keys_the_chart_owns(key):
+    error = schema_refusal("--set-json", f'harp.settings.proxy.{key}="x"')
+    assert f"'/harp/settings/proxy/{key}'" in error or "'/harp/settings/proxy'" in error, error
     assert "endpoints, maxRequestBodySize, requestBodyBudget" in error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", ["endpoints", "max_request_body_size", "request_body_budget"])
+def test_the_chart_keys_win_when_the_schema_is_skipped(key):
+    config = harp_proxy_config(
+        "--skip-schema-validation", "--set-json", f'harp.settings.proxy.{key}="x"', "--set", "requestBodyBudget=256MiB"
+    )
+    assert config["max_request_body_size"] == "32MiB"
+    assert config["request_body_budget"] == "256MiB"
+    assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
+
+
+@requires_helm
+def test_a_numeric_image_tag_is_refused():
+    error = schema_refusal("--set", "image.tag=1950")
+    assert "'/image/tag'" in error
+
+
+@requires_helm
+def test_an_image_tag_set_as_a_string_is_accepted():
+    helm_template("--set-string", "image.tag=1950")
 
 
 @requires_helm
@@ -1575,7 +1617,7 @@ HELM_DOCS = {
     .split("\n.. _")[0],
 }
 # The examples the docs give as wrong.
-DOCUMENTED_REFUSALS = ["--set 'networkPolicy.egress.dns.to=[]'"]
+DOCUMENTED_REFUSALS = ["--set 'networkPolicy.egress.dns.to=[]'", "--set image.tag=1950"]
 
 
 def documented_set_options():
@@ -1617,3 +1659,16 @@ def test_every_documented_values_file_meets_the_schema(values, tmp_path):
     path = tmp_path / "values.yaml"
     path.write_text(yaml.safe_dump(values))
     helm_template("--values", str(path))
+
+
+def test_docs_say_the_schema_can_be_bypassed_and_pod_security_admission_is_then_the_only_check():
+    text = " ".join((ROOT / "docs" / "start" / "helm.rst").read_text().split())
+    assert "``--skip-schema-validation``" in text
+    assert "Pod Security Admission" in text and "only check left" in text
+
+
+def test_upgrade_notes_name_the_numeric_image_tag_break():
+    for path in ("docs/operate/upgrading.rst", "changelog.d/1973.important.rst"):
+        text = (ROOT / path).read_text()
+        assert "--set-string image.tag=1950" in text or "``--set-string``" in text, path
+        assert "``--set image.tag=1950``" in text, path
