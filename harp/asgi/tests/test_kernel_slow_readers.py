@@ -1,6 +1,10 @@
 """A client reading a response steadily at the minimum rate, or just above it, gets the whole body over HTTP/1.1 and
 HTTP/2, through the server HARP runs, whatever the size of the chunks the body comes in. A blocked send waits for what
-the server buffered ahead of it too, so a reader at the rate must not be held to one message's time alone."""
+the server buffered ahead of it too, so a reader at the rate must not be held to one message's time alone.
+
+The server's kernel send buffer is kept small here. With the kernel's default buffers, an HTTP/1.1 reader needs more
+than the rate (see the proxy documentation): too long to measure in the suite, the allowance made for it is tested in
+test_kernel_send_timeout."""
 
 import asyncio
 import socket
