@@ -1552,6 +1552,72 @@ def test_the_chart_keys_win_when_the_schema_is_skipped(key):
     assert [endpoint["name"] for endpoint in config["endpoints"]] == ["httpbin"]
 
 
+#: Spellings of HARP's configuration builder (`apply_key_value`) that reach a key the chart owns: it strips `_:.` from
+#: both ends of a top-level key, then splits on the first of `:`, `__`, `.` found.
+DOTTED_OWNED_KEYS = [
+    "proxy.endpoints",
+    "proxy.endpoints.0",
+    "proxy.endpoints.0.port",
+    "proxy.max_request_body_size",
+    "proxy.request_body_budget",
+    "proxy:endpoints",
+    "proxy:max_request_body_size",
+    "proxy__request_body_budget",
+    "proxy__endpoints__0",
+    ".proxy.request_body_budget",
+    "_proxy.max_request_body_size",
+    "proxy.request_body_budget.",
+    "proxy.request_body_budget_",
+    "proxy.",
+    ".proxy",
+    "proxy:",
+]
+
+
+def dotted_settings(key):
+    return ("--set-json", "harp.settings=" + json.dumps({key: "1GiB", "other": "kept"}))
+
+
+@requires_helm
+@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
+def test_the_schema_refuses_a_dotted_spelling_of_the_proxy_keys_the_chart_owns(key):
+    error = schema_refusal(*dotted_settings(key))
+    assert "endpoints, maxRequestBodySize, requestBodyBudget" in error, error
+
+
+@requires_helm
+@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
+def test_a_dotted_spelling_of_the_proxy_keys_the_chart_owns_is_dropped_when_the_schema_is_skipped(key):
+    manifests = helm_template("--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *dotted_settings(key))
+    (config,) = [m for m in of_kind(manifests, "ConfigMap") if "harp.yaml" in m["data"]]
+    rendered = yaml.safe_load(config["data"]["harp.yaml"])
+    assert rendered["other"] == "kept"
+    assert sorted(rendered) == ["other", "proxy"]
+    assert rendered["proxy"]["request_body_budget"] == "256MiB"
+    assert rendered["proxy"]["max_request_body_size"] == "32MiB"
+
+
+@requires_helm
+@pytest.mark.parametrize("key", DOTTED_OWNED_KEYS)
+def test_harp_keeps_the_chart_cap_and_budget_whatever_dotted_key_the_values_carry(key, tmp_path, monkeypatch):
+    manifests = helm_template(
+        "--skip-schema-validation", "--set", "requestBodyBudget=256MiB", *SETTINGS_SECRET, *dotted_settings(key)
+    )
+    proxy = configuration_from_the_pod(manifests, {}, tmp_path, monkeypatch)["proxy"]
+    assert proxy.max_request_body_size == 32 * 1024 * 1024
+    assert proxy.request_body_budget == 256 * 1024 * 1024
+    assert [endpoint.name for endpoint in proxy.endpoints] == ["httpbin"]
+
+
+@requires_helm
+def test_a_dotted_proxy_key_the_chart_does_not_own_reaches_harp(tmp_path, monkeypatch):
+    values = ("--set-json", 'harp.settings={"proxy.max_recorded_body_size": "1MiB"}')
+    proxy = configuration_from_the_pod(helm_template(*SETTINGS_SECRET, *values), {}, tmp_path, monkeypatch)["proxy"]
+    assert proxy.max_recorded_body_size == 1024 * 1024
+    assert proxy.max_request_body_size == 32 * 1024 * 1024
+    assert [endpoint.name for endpoint in proxy.endpoints] == ["httpbin"]
+
+
 @requires_helm
 def test_a_numeric_image_tag_is_refused():
     error = schema_refusal("--set", "image.tag=1950")

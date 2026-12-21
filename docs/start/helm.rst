@@ -187,6 +187,12 @@ With the bundled PostgreSQL enabled, the chart sets ``HARP_STORAGE__URL`` itself
 ``request_body_budget``: the values schema refuses them under ``harp.settings.proxy`` (and, with the schema bypassed,
 the chart's own values still win). Use ``endpoints``, ``maxRequestBodySize`` and ``requestBodyBudget``.
 
+The same holds for the dotted spellings HARP expands at the top of ``harp.settings``: ``proxy.endpoints`` (or
+``proxy.endpoints.0``), ``proxy.max_request_body_size`` and ``proxy.request_body_budget``, also written with ``:`` or
+``__`` as separators or with leading or trailing ``_``, ``:`` or ``.``, are refused by the schema and, with the schema
+bypassed, dropped from the ConfigMap. Other dotted keys, such as ``proxy.max_recorded_body_size``, are kept and HARP
+expands them into the ``proxy`` block.
+
 
 Values
 ::::::

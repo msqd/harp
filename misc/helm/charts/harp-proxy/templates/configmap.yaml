@@ -39,7 +39,13 @@ data:
       {{ toYaml $proxy | nindent 6 }}
       {{- end }}
 
-    {{- $settings := omit (default dict .Values.harp.settings) "proxy" }}
+    {{- /* HARP expands a dotted top-level key (proxy.endpoints, proxy:endpoints, proxy__endpoints, ...) into the proxy block: drop those reaching the chart's keys, as the schema refuses them. */}}
+    {{- $settings := dict }}
+    {{- range $key, $value := omit (default dict .Values.harp.settings) "proxy" }}
+    {{- if not (regexMatch `^([_:.]+proxy[_:.]*|proxy[_:.]+|[_:.]*proxy(__|[:.])(endpoints|max_request_body_size|request_body_budget)(__|[:.]|_*$).*)$` $key) }}
+    {{- $_ := set $settings $key $value }}
+    {{- end }}
+    {{- end }}
     {{- if $settings }}
     {{ toYaml $settings | nindent 4 }}
     {{- end }}
