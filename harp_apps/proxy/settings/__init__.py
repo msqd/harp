@@ -140,8 +140,8 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: Bytes per second (or a size with its unit: ``"1KiB"``) at which a client must accept a response, see
     #: ``client_write_timeout``. Over HTTP/2 a client reading at this rate gets the whole response. Over HTTP/1.1 the
     #: kernel may hold more than the 1 MiB counted (Linux: up to ``net.ipv4.tcp_wmem``'s limit, 4 MiB by default), so a
-    #: client needs a little more, about 1.1 KiB/s with the defaults, and more where ``tcp_wmem`` was raised. ``0``
-    #: gives each part ``client_write_timeout`` alone.
+    #: client needs about one and a half times the rate, 1.5 KiB/s with the defaults, and more where ``tcp_wmem`` was
+    #: raised. ``0`` gives each part ``client_write_timeout`` alone.
     min_response_body_rate: ByteSize = Field(ByteSize(DEFAULT_MIN_RESPONSE_BODY_RATE), ge=0)
 
     #: CIDR ranges (``"10.0.0.0/8"``, ``"fd00::/8"``, or a single address) of the proxies in front of HARP. The
