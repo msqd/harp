@@ -30,8 +30,9 @@ from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 logger = get_logger(__name__)
 
 
-#: The request extensions the upstream transport reads: ``on_forward`` fires on a miss only, the others shape the call.
-UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, "timeout", "sni_hostname")
+#: The request extensions the upstream transport reads: ``on_forward`` fires on a miss only, ``harp`` tells the filters
+#: the endpoint (#1870), the others shape the call.
+UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, "harp", "timeout", "sni_hostname")
 
 
 def _httpx_to_internal(value):

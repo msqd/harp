@@ -1,0 +1,1 @@
+With the HTTP cache on, endpoint-scoped ``on_remote_request`` and ``on_remote_response`` rules now run on a cache miss and on a revalidation, as ``*`` rules do: the cache no longer drops the endpoint from the request it sends upstream.
