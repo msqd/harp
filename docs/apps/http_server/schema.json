@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "HttpServerSettings": {
+      "additionalProperties": false,
+      "description": "Limits of the server, applied to every port it binds (the proxy ones and the dashboard's).",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Whether the application is enabled",
+          "type": "boolean"
+        },
+        "http2_max_concurrent_streams": {
+          "default": 32,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "backlog": { "default": 100, "exclusiveMinimum": 0, "type": "integer" }
+      },
+      "title": "HttpServerSettings",
+      "type": "object"
+    }
+  },
+  "title": "__ROOT__",
+  "anyOf": [{ "$ref": "#/$defs/HttpServerSettings" }]
+}

@@ -20,5 +20,6 @@ Submodules
     :maxdepth: 1
 
     .endpoint <harp_apps.proxy.settings.endpoint>
+    .limits <harp_apps.proxy.settings.limits>
     .liveness <harp_apps.proxy.settings.liveness>
     .remote <harp_apps.proxy.settings.remote>

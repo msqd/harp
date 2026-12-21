@@ -5,6 +5,7 @@ DEFAULT_SYSTEM_CONFIG_FILENAMES = (
 
 DEFAULT_APPLICATIONS = (
     "http_client",
+    "http_server",
     "http_cache",
     "proxy",
     "storage",

@@ -202,35 +202,19 @@ to disable the check. The silence timeout above does not catch such a client, si
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
-.. _proxy-server-limits:
-
-**The server's connection limits are set.** Each open HTTP/2 stream can queue request data in memory before HARP reads
-it, so ``http2_max_concurrent_streams`` caps the streams a client keeps open at once on one connection: 32 by default,
-where Hypercorn's own default is 100. It is passed to Hypercorn, which announces it in the ``SETTINGS`` frame: a client
-honouring it waits for a free stream, one opening more than announced has its connection closed with a ``GOAWAY``
-(``PROTOCOL_ERROR``) and the extra stream is never served. Budget the memory of an instance with its expected
-connections times this value, and lower it (down to ``1``) for a small memory limit.
-
-Hypercorn has **no cap on the number of connections** it accepts: HARP cannot offer one, and this setting does not
-pretend to. The closest control it has is ``backlog`` (100 by default, Hypercorn's default), the length of the
-operating system's queue of connections waiting to be accepted: once full, new connections are refused or delayed by the
-system, which is no limit on the connections already accepted. Bound those from outside HARP: the container's or
-process's open files limit (``ulimit -n``), or the limits of the load balancer in front of it. Both settings apply to
-every port the server opens.
-
-.. code-block:: yaml
-
-    proxy:
-      http2_max_concurrent_streams: 32
-      backlog: 100
-
 .. _proxy-max-request-body-size:
 
 **An oversized request is refused.** A request body larger than ``max_request_body_size`` (32 MiB by default) is
 answered ``413``, and its request is never forwarded upstream. A declared ``Content-Length`` above the cap is refused
 before any of the body is read; a chunked body is refused as soon as it crosses the cap. An endpoint may set its own
-cap, in place of the global one. A global ``null`` removes the cap; an endpoint's ``null`` (its default) keeps the
-global one.
+cap, in place of the global one.
+
+``unlimited`` removes the per-request cap: it is accepted globally and per endpoint, from YAML, ``--set`` and the
+environment (``HARP_PROXY__MAX_REQUEST_BODY_SIZE=unlimited``), in any case. YAML ``null`` does the same for the global
+cap; an endpoint's ``null`` (its default) keeps the global one, so an endpoint sets ``unlimited`` to lift a global cap.
+The strings ``null``, ``None`` and ``""`` from the environment or ``--set`` are not YAML ``null``: they are refused.
+Removing the cap does not unbound the bodies: a body is still bounded by half of ``request_body_budget``, and answered
+``413`` above it. ``request_body_budget`` itself refuses ``unlimited``.
 
 .. code-block:: yaml
 
@@ -253,7 +237,7 @@ together, every endpoint included. A body is charged twice its size as its bytes
 does not fit in what is left is answered ``503`` with ``Retry-After`` and ``Connection: close`` and never forwarded
 upstream: at once when its declared ``Content-Length`` does not fit, or as soon as its body crosses the budget. HARP
 never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker. A body
-whose two copies exceed the whole budget could never fit, even alone (possible only with the cap removed): it is
+whose two copies exceed the whole budget could never fit, even alone (possible only with the cap set to ``unlimited``): it is
 answered ``413`` with ``Connection: close`` and no ``Retry-After``, in the same two places.
 
 The trade-off: under a burst of large uploads, some requests get ``503`` while others are in flight, even though each
@@ -261,7 +245,8 @@ body is under the cap. Clients that retry after ``Retry-After`` go through once 
 the uploads you expect at once, and keep it, plus the rest of HARP's memory, under the process's memory limit.
 
 Twice the largest cap, global or per endpoint, must fit in the budget, or HARP refuses to start: a body at the cap
-would otherwise never be accepted. Raise both together, as in the example above.
+would otherwise never be accepted. Raise both together, as in the example above. A cap set to ``unlimited`` is not
+checked: it is bounded by half of the budget, at runtime.
 
 **One client holds a share of the budget.** The request bodies of one client may hold together at most
 ``request_body_budget_client_share`` percent of the budget (``25`` by default, up to ``100``), so one client sending
@@ -269,7 +254,7 @@ many bodies at once, or many HTTP/2 streams on one connection, cannot leave noth
 take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
 as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
 its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one. With
-``max_request_body_size`` set to ``null`` the share therefore protects no one: a single body may take the whole budget.
+``max_request_body_size`` set to ``unlimited`` the share therefore protects no one: a single body may take the whole budget.
 
 The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
 ``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2
