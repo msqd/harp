@@ -8,7 +8,7 @@ Slow clients (0.14.2)
 
 - **A client too slow to take a response is cut**: a client that stops reading is cut after about 20 minutes with the
   defaults (``proxy.client_write_timeout``, 30 s, and ``proxy.min_response_body_rate``, 1 KiB/s), whatever the size of
-  the response, and one reading slower than about 1.5 KiB/s over HTTP/1.1 may be cut too: the connection is closed
+  the response, and one reading slower than about 1.4 KiB/s over HTTP/1.1 may be cut too: the connection is closed
   (HTTP/1.1) or the stream reset (HTTP/2) and the transaction is marked ``client-disconnected``. This applies to the
   dashboard too. Lower ``proxy.min_response_body_rate`` if your clients read responses slower than that, or if you
   raised the kernel's ``net.ipv4.tcp_wmem``. See :ref:`proxy-client-write-timeout`.
