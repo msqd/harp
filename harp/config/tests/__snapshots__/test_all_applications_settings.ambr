@@ -67,6 +67,14 @@
     ''',
   })
 # ---
+# name: test_all_applications_default_settings[harp_apps.http_server]
+  dict({
+    'harp_apps.http_server.settings.HttpServerSettings': '''
+      {}
+  
+    ''',
+  })
+# ---
 # name: test_all_applications_default_settings[harp_apps.janitor]
   dict({
     'harp_apps.janitor.settings.JanitorSettings': '''

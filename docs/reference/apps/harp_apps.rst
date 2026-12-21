@@ -24,6 +24,7 @@ Submodules
     .dashboard <harp_apps.dashboard>
     .http_cache <harp_apps.http_cache>
     .http_client <harp_apps.http_client>
+    .http_server <harp_apps.http_server>
     .janitor <harp_apps.janitor>
     .metrics <harp_apps.metrics>
     .notifications <harp_apps.notifications>

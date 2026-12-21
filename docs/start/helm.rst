@@ -84,9 +84,10 @@ work:
 - **The request body sizes**. A request body is held in memory about twice, so HARP refuses to start when twice a
   ``max_request_body_size`` (``config.proxy``'s, HARP's default ``32MiB`` when unset, or an endpoint's) exceeds
   ``config.proxy.request_body_budget`` (HARP's default ``128MiB`` when unset): the chart fails rendering instead of
-  rendering a pod that would crash. ``unlimited`` passes through untouched and passes the check. Rendering also fails
-  when ``resources.limits.memory`` is under the budget plus ``200Mi``, the rest of HARP's memory. To accept larger
-  bodies, raise the cap, the budget and the limit together:
+  rendering a pod that would crash. ``unlimited`` passes through untouched and passes the check: it removes the
+  per-request cap; bodies are still bounded by half of the budget. Rendering also fails when
+  ``resources.limits.memory`` is under the budget plus ``200Mi``, the rest of HARP's memory. To accept larger bodies,
+  raise the cap, the budget and the limit together:
   ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
   resources.limits.memory=1Gi``.
 

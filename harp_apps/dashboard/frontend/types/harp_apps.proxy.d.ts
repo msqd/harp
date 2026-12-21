@@ -27,14 +27,12 @@ declare namespace Apps.Proxy {
     enabled?: boolean;
     endpoints?: EndpointSettings[];
     max_recorded_body_size?: number;
-    max_request_body_size?: number | null;
+    max_request_body_size?: number | "unlimited" | null;
     request_body_budget?: number;
     request_body_budget_client_share?: number;
     client_read_timeout?: number;
     min_request_body_rate?: number;
     request_body_grace_period?: number;
-    http2_max_concurrent_streams?: number;
-    backlog?: number;
     trusted_proxies?: string[];
     tags?: TagsSettings;
   }
@@ -65,7 +63,7 @@ declare namespace Apps.Proxy {
     name: string;
     port?: number | null;
     description?: string | null;
-    max_request_body_size?: number | null;
+    max_request_body_size?: number | "unlimited" | null;
     remote?: RemoteSettings | null;
     controller?: Service | string | null;
   }

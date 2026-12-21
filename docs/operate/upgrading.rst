@@ -9,7 +9,9 @@ Proxy
 - **Request bodies over 32 MiB are refused**: ``proxy.max_request_body_size`` now defaults to ``32MiB`` instead of no
   limit, and a larger body is answered ``413`` and never forwarded. To accept larger bodies, set the cap (globally or
   per endpoint), and raise ``proxy.request_body_budget`` to at least twice the largest cap, or HARP refuses to start.
-  ``proxy.max_request_body_size: null`` removes the cap; an endpoint's ``null`` keeps the global one.
+  ``proxy.max_request_body_size: unlimited`` (or ``null`` in YAML) removes the per-request cap, from YAML, ``--set`` and
+  ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``; bodies are still bounded by half of ``proxy.request_body_budget`` (``413``
+  above it). An endpoint's ``null`` keeps the global cap, an endpoint's ``unlimited`` lifts it.
 - **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
   bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
   is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
@@ -109,7 +111,8 @@ Helm chart
   exceeds the budget, which HARP would refuse at start, or when ``resources.limits.memory`` is under the budget plus
   ``200Mi``. To accept larger bodies, raise the three together:
   ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
-  resources.limits.memory=1Gi``. ``unlimited`` passes through to HARP unchanged.
+  resources.limits.memory=1Gi``. ``unlimited`` passes through to HARP unchanged: it removes the per-request cap;
+  bodies are still bounded by half of ``config.proxy.request_body_budget``.
 
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
@@ -129,11 +132,12 @@ Helm chart
 Server limits
 :::::::::::::
 
-- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
-  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
-  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
-  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
-  :ref:`proxy-server-limits`.
+- **HTTP/2 connections carry at most 32 concurrent streams**: ``http_server.http2_max_concurrent_streams``
+  (Hypercorn's default was 100) bounds the memory one connection can hold. A client that honours the limit announced
+  by the server queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one
+  connection. ``http_server.backlog`` sets the listen backlog (100, unchanged). Both live in the new ``http_server``
+  application, loaded by default, and apply to every port the server opens. Hypercorn cannot cap the number of
+  connections: see :ref:`http-server-limits`.
 
 .. _upgrading-0-14:
 
