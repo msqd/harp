@@ -101,6 +101,15 @@ Helm chart
   A null ``serviceAccount.automountServiceAccountToken``,
   or one absent after ``--reuse-values``, now mounts no token.
 
+Server limits
+:::::::::::::
+
+- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
+  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
+  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
+  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
+  :ref:`proxy-server-limits`.
+
 .. _upgrading-0-14:
 
 Upgrading to 0.14
@@ -217,15 +226,6 @@ Upstream requests
   by default) is now enforced on upstream requests, as it is without the cache. It bounds connecting and each wait for
   data, not the whole response: an upstream that takes longer than that to connect, or stays silent that long while
   answering, which worked since 0.10, now answers 504. Raise ``http_client.timeout`` if you rely on slower upstreams.
-
-Server limits
-:::::::::::::
-
-- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
-  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
-  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
-  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
-  :ref:`proxy-server-limits`.
 
 Logging
 :::::::
