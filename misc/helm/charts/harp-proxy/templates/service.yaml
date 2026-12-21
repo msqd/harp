@@ -1,31 +1,35 @@
-{{- $fullName := include "harp-proxy.fullname" . -}}
+{{- $layout := include "harp-proxy.layout" . | fromJson -}}
 {{- $labels := include "harp-proxy.labels" . -}}
 {{- $selectorLabels := include "harp-proxy.selectorLabels" . -}}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ $fullName }}-dashboard
+  name: {{ include "harp-proxy.fullname" . }}-dashboard
   labels:
-    {{- include "harp-proxy.labels" . | nindent 4 }}
+    {{- $labels | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   ports:
-    - port: {{ .Values.service.port }}
+    - port: {{ $layout.dashboardPort | int }}
       targetPort: http
       protocol: TCP
       name: http
   selector:
-    {{- include "harp-proxy.selectorLabels" . | nindent 4 }}
-{{- range .Values.endpoints }}
+    {{- $selectorLabels | nindent 4 }}
+{{- range $layout.endpoints }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ .serviceName | default (printf "%s-%s" $fullName .name) }}
+  name: {{ .service.name }}
   labels:
     {{- $labels | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  type: ClusterIP
+  type: {{ .service.type }}
   ports:
     - port: 80
       targetPort: {{ .name }}
