@@ -1,1 +1,1 @@
-The Helm chart has a full Artifact Hub listing: README, icon, keywords, maintainers, ``kubeVersion``, licence and links, plus the images (HARP and the bundled PostgreSQL) and the changes of each release, and each release pushes the repository metadata of the verified-publisher badge. (#1956)
+The Helm chart has a full Artifact Hub listing: README, icon, keywords, maintainers, ``kubeVersion``, licence and links, plus the images (HARP and the bundled PostgreSQL) and the changes of each release, and each release pushes the repository metadata of the verified-publisher badge.

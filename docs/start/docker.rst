@@ -278,6 +278,8 @@ Before using it in production:
 - Set resource limits (``deploy.resources.limits``) on both services.
 - Configure ``dashboard.auth`` (see :ref:`docker-dashboard-login`) and publish only the ports you need.
 
+.. _docker-health-check:
+
 Health check
 ::::::::::::
 

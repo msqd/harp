@@ -14,18 +14,42 @@ Proxy
   above it). An endpoint's ``null`` keeps the global cap, an endpoint's ``unlimited`` lifts it.
 - **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
   bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
-  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
-  carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
+  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``. When its declared ``Content-Length``
+  does not fit, the answer is immediate and nothing is recorded; when the body runs over the budget while it is read,
+  its transaction is recorded with the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
   if your memory allows. A body whose two copies exceed the whole budget (possible only with the cap removed) gets
   ``413`` instead. See :ref:`request body budget <proxy-request-body-budget>`.
-- **One client holds at most a quarter of the request body budget**: the new
-  ``proxy.request_body_budget_client_share`` (``25`` percent by default) caps what the bodies of one client hold
-  together; a request over it gets ``503`` with ``Retry-After`` while other clients are still admitted. A client's only
-  body in flight is not held to it. The client is the peer address, or the forwarded one when the peer is in
-  ``proxy.trusted_proxies``: behind a load balancer not listed there, all clients count as one. List the balancer, or
-  set the share to ``100`` to rely on the budget alone.
+- **One client holds a share of the request body budget**: the new ``proxy.request_body_budget_client_share`` (``25``
+  percent by default) caps what the bodies of one client hold together; a request that takes its client over it gets
+  ``503`` with ``Retry-After`` while other clients are still admitted. A client's only body in flight is not held to the
+  share, only to the cap and the budget: with the defaults, one client's single 32 MiB body is held twice in memory,
+  64 MiB, half of the 128 MiB budget, and a second body of that client is refused while it lasts. The client is the peer
+  address, or the forwarded one when the peer is in ``proxy.trusted_proxies``: behind an ingress or load balancer not
+  listed there, all clients count as one. List its addresses in ``proxy.trusted_proxies`` (on Kubernetes, the ingress
+  controller pods' address range), or set the share to ``100`` to rely on the budget alone.
 - A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
   already did.
+
+Rules
+:::::
+
+- **Endpoint-scoped remote rules now run with the HTTP cache on** (the default). ``on_remote_request`` and
+  ``on_remote_response`` rules under an endpoint never ran when the cache was on, as the request sent upstream lost its
+  endpoint; they now run on a cache miss and on a revalidation, never on a hit. Behind the cache, headers such a rule
+  adds now reach the upstream, and a response it changes (``Cache-Control`` for instance) is stored with the change and
+  served on later hits: cached responses may differ from what you saw before. Rule metrics and logs name the
+  endpoint instead of ``unknown``.
+
+Docker image
+::::::::::::
+
+- **The image has no package manager**: ``apt``, ``dpkg``, ``perl``, the ``util-linux`` tools (``mount``, ``su``,
+  ``uuidgen``...) and ``login`` are removed, as are the ``curses`` and ``tkinter`` Python modules. A derived image with
+  ``RUN apt-get install ...`` fails to build: install what you need in a build stage and copy it, or build on another
+  base. See :doc:`/start/docker`.
+- **The health check probes the dashboard port**: it fetches ``/healthz`` on ``4080``, so a container started with
+  ``--disable dashboard`` is reported ``unhealthy`` until you override the check to probe an endpoint port. See
+  :ref:`docker-health-check`.
 
 Helm chart
 ::::::::::
@@ -128,6 +152,11 @@ Helm chart
   a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
   A null ``serviceAccount.automountServiceAccountToken``,
   or one absent after ``--reuse-values``, now mounts no token.
+
+- **No service account token is mounted by default**: HARP never calls the Kubernetes API, so
+  ``serviceAccount.automountServiceAccountToken`` is ``false`` for the service account, the HARP pod and the ``helm
+  test`` pod. A sidecar or init container you add that reads the token (to call the Kubernetes API) loses it: set
+  ``--set serviceAccount.automountServiceAccountToken=true`` to restore it.
 
 Server limits
 :::::::::::::
