@@ -165,7 +165,7 @@ Callers and request handling
 - **Slow clients.** A client silent for longer than ``proxy.client_read_timeout``, or uploading under
   ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. A client that stops taking a
   response is cut after about 20 minutes with the defaults of ``proxy.client_write_timeout`` and
-  ``proxy.min_response_body_rate``. See :doc:`/apps/proxy/index`.
+  ``proxy.min_response_body_rate``, and its connection released. See :doc:`/apps/proxy/index`.
 - **Paths.** A path that could leave the subtree of the endpoint URL (dot segments in any encoding, control bytes)
   gets ``400`` and nothing is sent upstream. See the path guard in :doc:`/apps/proxy/index`.
 

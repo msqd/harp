@@ -209,10 +209,26 @@ it keeps sending.
 each part within ``client_write_timeout`` seconds (30 by default), plus the time the part, the 96 KiB the server may hold
 ahead of it and 1 MiB of the kernel's socket send buffer take at ``min_response_body_rate`` bytes per second (1 KiB/s by
 default). A client that stops reading, or an HTTP/2 client that opens no flow control window, is cut after about 20
-minutes with the defaults (1214 seconds), whatever the size of the response: the response ends there, the
-connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is recorded with the
-``client-disconnected`` marker. These settings apply to every response HARP sends, the dashboard's static files
-included.
+minutes with the defaults (1214 seconds), whatever the size of the response: the response ends there, and the
+transaction is recorded with the ``client-disconnected`` marker. Over HTTP/1.1 the connection is reset at once: what
+HARP and the kernel still held for the client is dropped and the socket released, without waiting for the client to
+read again. Over HTTP/2 the stream is reset. These settings apply to every response HARP sends, the dashboard's static
+files included.
+
+**A client that reads nothing holds no connection for long.** When HARP closes a connection (the client asked for it,
+or it stayed idle for hypercorn's keep-alive timeout of 5 seconds) while it still holds bytes the client did not take,
+it gives the client as long as a part, without the part: ``client_write_timeout`` plus the time 1120 KiB take at
+``min_response_body_rate``, about 19 minutes with the defaults (1150 seconds). The connection is reset then. An HTTP/2
+connection whose client reads nothing gets the same time to send the reset of a cut stream, then is reset.
+
+**A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
+limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
+one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it,
+though its average rate is above ``min_response_body_rate``. With the defaults, a client limited to less than about 4
+KiB/s can be cut on a large body (5 MiB of kernel buffers take more than 19 minutes at that rate), where 0.13.1 served
+it. Measured on Linux with curl 8.5 and both settings scaled 64 times: limits of 1.5 to 4 times
+``min_response_body_rate`` were cut after 27 to 47 seconds, 16 times was not. Raise ``client_write_timeout`` above the
+longest pause of such clients, or lower ``min_response_body_rate``.
 
 What a client reading slowly must keep up depends on the kernel. Linux grows the send buffer of a connection up to the
 limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than the 1 MiB counted has drained from
