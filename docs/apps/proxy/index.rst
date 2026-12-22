@@ -224,12 +224,11 @@ connection whose client reads nothing gets the same time to send the reset of a 
 **A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
 limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
 one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it,
-though its average rate is above ``min_response_body_rate``. With the defaults, a client limited to less than about
-4 KiB/s can be cut on a large body (5 MiB of kernel buffers take more than 19 minutes at that rate), where 0.14.1
-served it. Measured on
-Linux with curl 8.5 and both settings scaled 64 times: limits of 1.5 to 4 times ``min_response_body_rate`` were cut
-after 27 to 47 seconds, 16 times was not. Raise ``client_write_timeout`` above the longest pause of such clients, or
-lower ``min_response_body_rate``.
+though its average rate is above ``min_response_body_rate``. With the defaults, a client limited to less than about 4
+KiB/s can be cut on a large body (5 MiB of kernel buffers take more than 19 minutes at that rate), where 0.14.1 served
+it. Measured on Linux with curl 8.5 and both settings scaled 64 times: limits of 1.5 to 4 times
+``min_response_body_rate`` were cut after 27 to 47 seconds, 16 times was not. Raise ``client_write_timeout`` above the
+longest pause of such clients, or lower ``min_response_body_rate``.
 
 What a client reading slowly must keep up depends on the kernel. Linux grows the send buffer of a connection up to the
 limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than the 1 MiB counted has drained from
