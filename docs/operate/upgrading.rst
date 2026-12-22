@@ -9,21 +9,47 @@ Proxy
 - **Request bodies over 32 MiB are refused**: ``proxy.max_request_body_size`` now defaults to ``32MiB`` instead of no
   limit, and a larger body is answered ``413`` and never forwarded. To accept larger bodies, set the cap (globally or
   per endpoint), and raise ``proxy.request_body_budget`` to at least twice the largest cap, or HARP refuses to start.
-  ``proxy.max_request_body_size: null`` removes the cap; an endpoint's ``null`` keeps the global one.
+  ``proxy.max_request_body_size: unlimited`` (or ``null`` in YAML) removes the per-request cap, from YAML, ``--set`` and
+  ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``; bodies are still bounded by half of ``proxy.request_body_budget`` (``413``
+  above it). An endpoint's ``null`` keeps the global cap, an endpoint's ``unlimited`` lifts it.
 - **Request bodies share a memory budget**: the bytes of request bodies held in memory by all requests in flight are
   bounded by the new ``proxy.request_body_budget`` (``128MiB`` by default). A request whose body does not fit in what
-  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``, and its transaction, when recorded,
-  carries the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
+  is left is answered ``503`` with ``Retry-After`` and ``Connection: close``. When its declared ``Content-Length``
+  does not fit, the answer is immediate and nothing is recorded; when the body runs over the budget while it is read,
+  its transaction is recorded with the ``over-budget-request-body`` marker. Under bursts of large uploads, expect some ``503``; raise the budget
   if your memory allows. A body whose two copies exceed the whole budget (possible only with the cap removed) gets
   ``413`` instead. See :ref:`request body budget <proxy-request-body-budget>`.
-- **One client holds at most a quarter of the request body budget**: the new
-  ``proxy.request_body_budget_client_share`` (``25`` percent by default) caps what the bodies of one client hold
-  together; a request over it gets ``503`` with ``Retry-After`` while other clients are still admitted. A client's only
-  body in flight is not held to it. The client is the peer address, or the forwarded one when the peer is in
-  ``proxy.trusted_proxies``: behind a load balancer not listed there, all clients count as one. List the balancer, or
-  set the share to ``100`` to rely on the budget alone.
+- **One client holds a share of the request body budget**: the new ``proxy.request_body_budget_client_share`` (``25``
+  percent by default) caps what the bodies of one client hold together; a request that takes its client over it gets
+  ``503`` with ``Retry-After`` while other clients are still admitted. A client's only body in flight is not held to the
+  share, only to the cap and the budget: with the defaults, one client's single 32 MiB body is held twice in memory,
+  64 MiB, half of the 128 MiB budget, and a second body of that client is refused while it lasts. The client is the peer
+  address, or the forwarded one when the peer is in ``proxy.trusted_proxies``: behind an ingress or load balancer not
+  listed there, all clients count as one. List its addresses in ``proxy.trusted_proxies`` (on Kubernetes, the ingress
+  controller pods' address range), or set the share to ``100`` to rely on the budget alone.
 - A request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length
   already did.
+
+Rules
+:::::
+
+- **Endpoint-scoped remote rules now run with the HTTP cache on** (the default). ``on_remote_request`` and
+  ``on_remote_response`` rules under an endpoint never ran when the cache was on, as the request sent upstream lost its
+  endpoint; they now run on a cache miss and on a revalidation, never on a hit. Behind the cache, headers such a rule
+  adds now reach the upstream, and a response it changes (``Cache-Control`` for instance) is stored with the change and
+  served on later hits: cached responses may differ from what you saw before. Rule metrics and logs name the
+  endpoint instead of ``unknown``.
+
+Docker image
+::::::::::::
+
+- **The image has no package manager**: ``apt``, ``dpkg``, ``perl``, the ``util-linux`` tools (``mount``, ``su``,
+  ``uuidgen``...) and ``login`` are removed, as are the ``curses`` and ``tkinter`` Python modules. A derived image with
+  ``RUN apt-get install ...`` fails to build: install what you need in a build stage and copy it, or build on another
+  base. See :doc:`/start/docker`.
+- **The health check probes the dashboard port**: it fetches ``/healthz`` on ``4080``, so a container started with
+  ``--disable dashboard`` is reported ``unhealthy`` until you override the check to probe an endpoint port. See
+  :ref:`docker-health-check`.
 
 Helm chart
 ::::::::::
@@ -73,15 +99,47 @@ Helm chart
   other defaults: ``--set resources.limits.memory=null``. The bundled PostgreSQL's ``postgresql.resources`` is
   unchanged.
 
-- **Request bodies over 32 MiB are refused**: the chart sets ``proxy.max_request_body_size`` to ``32MiB`` (new value
-  ``maxRequestBodySize``) and ``proxy.request_body_budget`` to ``128MiB`` (new value ``requestBodyBudget``), the
-  defaults of HARP itself, and a larger body is answered ``413`` and never forwarded. The proxy holds a whole body in
-  memory, about twice its size, so the budget must be at least twice the cap or HARP refuses to start, and the memory
-  limit must hold the budget plus about ``200Mi``. To accept larger bodies, raise the three together:
-  ``--set maxRequestBodySize=100MiB --set requestBodyBudget=256MiB --set resources.limits.memory=1Gi``.
-  ``--set maxRequestBodySize=unlimited`` removes the cap (Helm drops a null value). Sizes are strings: a bare number
-  fails rendering. With ``--reuse-values`` from a release made before this chart, the value is absent and HARP's own
-  32 MiB default applies.
+- **HARP's configuration moves to** ``config``, **your** ``harp.yaml`` **as is**: the chart writes it unchanged into
+  its ConfigMap, and reads the endpoints (container ports, Services, network policy ports, notes) and the dashboard port
+  (Service, probes, ``helm test``) from it. A value of 0.14 fails rendering, naming the value that replaces it. So
+  ``helm upgrade --reuse-values`` from 0.14 always fails, as it keeps every value of 0.14, the chart's defaults
+  included; ``--reset-then-reuse-values`` fails when you had set one of the values below. Move them as follows, then
+  upgrade with your values file (not ``--reuse-values``).
+
+  .. list-table::
+      :header-rows: 1
+
+      * - 0.14
+        - 0.15
+      * - ``harp.settings``
+        - ``config``
+      * - ``settings`` (undeclared alias)
+        - ``config``
+      * - ``endpoints[]`` (``name``, ``port``, ``url``, ``remote``)
+        - ``config.proxy.endpoints[]``, the same keys (any of HARP's endpoint settings is accepted)
+      * - ``endpoints[].serviceName``
+        - ``services.<endpoint name>.name``
+      * - ``service.port``
+        - ``config.dashboard.port`` (the dashboard Service follows HARP's port)
+      * - ``service.type``
+        - ``service.type``, unchanged; ``services.<endpoint name>.type`` for an endpoint's Service
+      * - ``harp.container`` (``command``, ``subcommand``, ``arguments``, ``env``)
+        - ``container``, the same keys
+
+  In 0.14, a ``harp.settings.proxy`` (or ``settings.proxy``) block replaced the ``proxy`` block the chart built from
+  ``endpoints``: the ConfigMap held two ``proxy:`` keys and the YAML loader kept the last, so HARP served none of those
+  endpoints, although the chart rendered their container ports and Services. In 0.15, ``config.proxy`` holds both, so
+  the endpoints listed there are served. Helm merges ``config`` with the chart's default ``httpbin`` endpoint: a
+  ``config`` without ``proxy.endpoints`` keeps it, ``config.proxy.endpoints: []`` removes it.
+
+- **Request bodies over 32 MiB are refused**, HARP's new default (see above): the chart sets no size, so HARP's
+  ``proxy.max_request_body_size`` (``32MiB``) and ``proxy.request_body_budget`` (``128MiB``) apply under the new
+  ``512Mi`` memory limit. Rendering fails when twice a cap (``config.proxy.max_request_body_size`` or an endpoint's)
+  exceeds the budget, which HARP would refuse at start, or when ``resources.limits.memory`` is under the budget plus
+  ``200Mi``. To accept larger bodies, raise the three together:
+  ``--set config.proxy.max_request_body_size=100MiB --set config.proxy.request_body_budget=256MiB --set
+  resources.limits.memory=1Gi``. ``unlimited`` passes through to HARP unchanged: it removes the per-request cap;
+  bodies are still bounded by half of ``config.proxy.request_body_budget``.
 
 - **The default in-memory storage grows under steady traffic** until the pod reaches its memory limit and is
   restarted, losing what it recorded. It is for evaluation: use PostgreSQL for anything else, with
@@ -91,15 +149,17 @@ Helm chart
   or outside its choices now fails ``helm upgrade``, ``helm template`` and ``helm lint``; the error names the value. So
   does a security context weaker than the Pod Security Standards' restricted profile (``runAsNonRoot`` or
   ``allowPrivilegeEscalation: false`` removed, uid 0, a capability added back), for HARP and the bundled PostgreSQL.
-  The undeclared top-level ``settings``, an alias of ``harp.settings``, is gone: move its content under
-  ``harp.settings``. ``harp.settings.proxy`` is merged into the ``proxy`` block the chart builds, but ``endpoints``,
-  ``max_request_body_size`` and ``request_body_budget`` are refused there: use ``endpoints``, ``maxRequestBodySize``
-  and ``requestBodyBudget``. A key of ``harp.settings`` or ``harp.settings.proxy`` must be a plain identifier: a dotted
-  key such as ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping
-  under ``harp.settings.proxy``. A numeric ``image.tag`` is refused too, as a number loses its leading zeros or turns into
-  a float: ``--set image.tag=1950`` now fails, use ``--set-string image.tag=1950``.
-  A null ``serviceAccount.automountServiceAccountToken``,
-  or one absent after ``--reuse-values``, now mounts no token.
+  A key of ``config`` or ``config.proxy`` must be a plain identifier: a dotted key such as
+  ``proxy.max_recorded_body_size``, which HARP used to expand, is refused, write it as a nested mapping under
+  ``config.proxy``; so is the YAML merge key ``<<`` at any depth of ``config``, which HARP's loader merges. A numeric
+  ``image.tag`` is refused too, as a number loses its leading zeros or turns into a float: ``--set image.tag=1950`` now
+  fails, use ``--set-string image.tag=1950``. A null ``serviceAccount.automountServiceAccountToken`` now mounts no
+  token.
+
+- **No service account token is mounted by default**: HARP never calls the Kubernetes API, so
+  ``serviceAccount.automountServiceAccountToken`` is ``false`` for the service account, the HARP pod and the ``helm
+  test`` pod. A sidecar or init container you add that reads the token (to call the Kubernetes API) loses it: set
+  ``--set serviceAccount.automountServiceAccountToken=true`` to restore it.
 
 Slow clients
 ::::::::::::
@@ -118,11 +178,13 @@ Slow clients
 Server limits
 :::::::::::::
 
-- **HTTP/2 connections carry at most 32 concurrent streams**: ``proxy.http2_max_concurrent_streams`` (Hypercorn's
-  default was 100) bounds the memory one connection can hold. A client that honours the limit announced by the server
-  queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one connection.
-  ``proxy.backlog`` sets the listen backlog (100, unchanged). Hypercorn cannot cap the number of connections: see
-  :ref:`proxy-server-limits`.
+- **HTTP/2 connections carry at most 32 concurrent streams**: ``http_server.http2_max_concurrent_streams``
+  (Hypercorn's default was 100) bounds the memory one connection can hold. A client that honours the limit announced
+  by the server queues its extra requests; raise the setting if a client multiplexes more than 32 requests on one
+  connection. ``http_server.backlog`` sets the listen backlog (100, unchanged). Both live in the new ``http_server``
+  application, loaded by default, and apply to every port the server opens: a configuration with an
+  ``applications:`` list must add ``http_server`` to it to change them, as without the application its defaults apply.
+  Hypercorn cannot cap the number of connections: see :ref:`http-server-limits`.
 
 .. _upgrading-0-14:
 

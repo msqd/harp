@@ -1,6 +1,8 @@
+{{- $layout := include "harp-proxy.layout" . | fromJson -}}
+{{- $port := $layout.dashboardPort | int -}}
 {{- $fullName := include "harp-proxy.fullname" . -}}
 {{- $namespace := .Release.Namespace -}}
-1. Open the dashboard (port {{ .Values.service.port }}):
+1. Open the dashboard (port {{ $port }}):
 {{- if .Values.ingress.enabled }}
 {{- range $host := .Values.ingress.hosts }}
   {{- range .paths }}
@@ -15,28 +17,28 @@
   NOTE: It may take a few minutes for the LoadBalancer address to be available.
         You can watch it with 'kubectl --namespace {{ $namespace }} get svc {{ $fullName }}-dashboard --watch'
   export SERVICE_HOST=$(kubectl --namespace {{ $namespace }} get svc {{ $fullName }}-dashboard -o jsonpath="{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}")
-  echo http://$SERVICE_HOST:{{ .Values.service.port }}
+  echo http://$SERVICE_HOST:{{ $port }}
 {{- else }}
-  kubectl --namespace {{ $namespace }} port-forward svc/{{ $fullName }}-dashboard {{ .Values.service.port }}:{{ .Values.service.port }}
-  Then visit http://127.0.0.1:{{ .Values.service.port }}
+  kubectl --namespace {{ $namespace }} port-forward svc/{{ $fullName }}-dashboard {{ $port }}:{{ $port }}
+  Then visit http://127.0.0.1:{{ $port }}
 {{- end }}
 
 2. Log in to the dashboard:
-{{- if dig "dashboard" "auth" "" .Values.harp.settings }}
-  The login is the one set in harp.settings, under dashboard.auth.
-{{- else if .Values.harp.existingSecret }}
-  Unless the Secret {{ .Values.harp.existingSecret }} sets dashboard.auth, a password is generated for the user admin at
+{{- if dig "dashboard" "auth" "" (.Values.config | default dict) }}
+  The login is the one set in config, under dashboard.auth.
+{{- else if .Values.configSecret }}
+  Unless the Secret {{ .Values.configSecret }} sets dashboard.auth, a password is generated for the user admin at
   each pod start and logged once.
   kubectl --namespace {{ $namespace }} logs deploy/{{ $fullName }} | grep "Dashboard login"
 {{- else }}
   No dashboard.auth is set: a password is generated for the user admin at each pod start and logged once.
   kubectl --namespace {{ $namespace }} logs deploy/{{ $fullName }} | grep "Dashboard login"
 {{- end }}
-{{- if .Values.endpoints }}
+{{- if $layout.endpoints }}
 
 3. Reach the proxied endpoints (each Service listens on port 80):
-{{- range .Values.endpoints }}
-  {{ .name }}: kubectl --namespace {{ $namespace }} port-forward svc/{{ .serviceName | default (printf "%s-%s" $fullName .name) }} {{ .port }}:80
-{{ printf "%*s" (add (len .name) 4 | int) "" }}then http://127.0.0.1:{{ .port }}
+{{- range $layout.endpoints }}
+  {{ .name }}: kubectl --namespace {{ $namespace }} port-forward svc/{{ .service.name }} {{ .port | int }}:80
+{{ printf "%*s" (add (len .name) 4 | int) "" }}then http://127.0.0.1:{{ .port | int }}
 {{- end }}
 {{- end }}

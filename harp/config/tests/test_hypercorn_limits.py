@@ -1,4 +1,4 @@
-"""The server's limits come from the proxy settings and reach Hypercorn: HTTP/2 streams per connection, and the
+"""The server's limits come from the http_server settings and reach Hypercorn: HTTP/2 streams per connection, and the
 listen backlog, the only connection bound Hypercorn offers (#2008)."""
 
 import select
@@ -14,14 +14,16 @@ import h2.errors
 import h2.events
 import h2.exceptions
 import pytest
+from pydantic import ValidationError
 
 from harp.config.adapters.hypercorn import HypercornAdapter
+from harp_apps.http_server.settings import HttpServerSettings
 from harp_apps.proxy.settings import ProxySettings
 
 
-def hypercorn_config(**proxy):
-    system = SimpleNamespace(config={"proxy": ProxySettings(**proxy)})
-    return HypercornAdapter(system=system)._create_hypercorn_config([])
+def hypercorn_config(binds=(), **settings):
+    system = SimpleNamespace(config={"http_server": HttpServerSettings(**settings)})
+    return HypercornAdapter(system=system)._create_hypercorn_config(binds)
 
 
 def test_defaults_cap_http2_streams_at_32_and_keep_the_backlog():
@@ -38,16 +40,31 @@ def test_the_settings_reach_hypercorn():
     assert config.backlog == 20
 
 
-def test_without_the_proxy_app_the_defaults_apply():
+def test_the_limits_apply_to_every_bound_port_the_dashboard_one_included():
+    config = hypercorn_config(binds=["0.0.0.0:4000", "0.0.0.0:4080"], backlog=20)
+
+    assert config.bind == ["0.0.0.0:4000", "0.0.0.0:4080"]
+    assert config.backlog == 20
+
+
+def test_without_the_http_server_app_the_defaults_apply():
     config = HypercornAdapter(system=SimpleNamespace(config={}))._create_hypercorn_config([])
 
     assert config.h2_max_concurrent_streams == 32
+    assert config.backlog == 100
+
+
+def test_the_proxy_settings_no_longer_carry_the_limits():
+    # an unknown proxy key is refused like any other: ProxySettings forbids extra fields
+    for name in ("http2_max_concurrent_streams", "backlog"):
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            ProxySettings(**{name: 8})
 
 
 @pytest.mark.parametrize("name", ["http2_max_concurrent_streams", "backlog"])
 def test_a_limit_must_be_positive(name):
     with pytest.raises(ValueError):
-        ProxySettings(**{name: 0})
+        HttpServerSettings(**{name: 0})
 
 
 SERVER = """
@@ -55,7 +72,7 @@ import asyncio, sys
 from types import SimpleNamespace
 from hypercorn.asyncio import serve
 from harp.config.adapters.hypercorn import HypercornAdapter
-from harp_apps.proxy.settings import ProxySettings
+from harp_apps.http_server.settings import HttpServerSettings
 
 async def app(scope, receive, send):
     if scope["type"] != "http":
@@ -65,7 +82,7 @@ async def app(scope, receive, send):
     await send({"type": "http.response.body", "body": b"ok"})
 
 config = HypercornAdapter(
-    SimpleNamespace(config={"proxy": ProxySettings(http2_max_concurrent_streams=int(sys.argv[2]))})
+    SimpleNamespace(config={"http_server": HttpServerSettings(http2_max_concurrent_streams=int(sys.argv[2]))})
 )._create_hypercorn_config([])
 config.bind = ["127.0.0.1:" + sys.argv[1]]
 asyncio.run(serve(app, config))

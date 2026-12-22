@@ -8,8 +8,8 @@ from typing import cast
 
 from harp import get_logger
 from harp.lifecycle import STATE
-from harp.settings import DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS, DEFAULT_SERVER_BACKLOG
 from harp.config.builders.system import System
+from harp_apps.http_server.settings import HttpServerSettings
 
 logger = get_logger(__name__)
 
@@ -135,11 +135,10 @@ class HypercornAdapter:
         config.bind = [*map(str, binds)]
         config.accesslog = StructuredAccessLog(logging.getLogger("hypercorn.access"))
         config.errorlog = logging.getLogger("hypercorn.error")
-        config.h2_max_concurrent_streams = DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS
-        config.backlog = DEFAULT_SERVER_BACKLOG
-        if proxy := self.system.config.get("proxy"):
-            config.h2_max_concurrent_streams = proxy.http2_max_concurrent_streams
-            config.backlog = proxy.backlog
+        # The limits apply to every bound port. Without the application (``--disable http_server``), its defaults do.
+        server = self.system.config.get("http_server") or HttpServerSettings()
+        config.h2_max_concurrent_streams = server.http2_max_concurrent_streams
+        config.backlog = server.backlog
         return config
 
     @staticmethod

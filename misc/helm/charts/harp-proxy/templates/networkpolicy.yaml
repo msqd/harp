@@ -1,4 +1,4 @@
-{{- /* Every lookup is nil-safe: `helm upgrade --reuse-values` keeps the values of a release made before this block existed. */ -}}
+{{- /* Every lookup is nil-safe: the values may lack the block or any of its keys. */ -}}
 {{- $policy := .Values.networkPolicy | default dict }}
 {{- $ingress := $policy.ingress | default dict }}
 {{- $egress := $policy.egress | default dict }}
@@ -23,7 +23,7 @@ spec:
     - ports:
         - protocol: TCP
           port: http
-        {{- range .Values.endpoints }}
+        {{- range (include "harp-proxy.layout" $ | fromJson).endpoints }}
         - protocol: TCP
           port: {{ .name }}
         {{- end }}

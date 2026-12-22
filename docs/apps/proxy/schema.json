@@ -117,6 +117,7 @@
         "max_request_body_size": {
           "anyOf": [
             { "gt": 0, "minimum": 0, "type": "integer" },
+            { "const": "unlimited", "type": "string" },
             { "type": "null" }
           ],
           "default": null
@@ -267,6 +268,7 @@
         "max_request_body_size": {
           "anyOf": [
             { "gt": 0, "minimum": 0, "type": "integer" },
+            { "const": "unlimited", "type": "string" },
             { "type": "null" }
           ],
           "default": 33554432
@@ -299,12 +301,6 @@
           "minimum": 0,
           "type": "number"
         },
-        "http2_max_concurrent_streams": {
-          "default": 32,
-          "exclusiveMinimum": 0,
-          "type": "integer"
-        },
-        "backlog": { "default": 100, "exclusiveMinimum": 0, "type": "integer" },
         "client_write_timeout": {
           "default": 30.0,
           "exclusiveMinimum": 0,

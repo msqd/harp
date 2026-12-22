@@ -11,50 +11,72 @@ image:
   digest: ""
   pullPolicy: IfNotPresent
 
-harp:
-  container:
-    # The image entrypoint. The image has no init process: harp-proxy runs as PID 1 and stops on SIGTERM.
-    command: ["harp-proxy"]
-    subcommand: ["server"]
-    arguments: []
-    # Environment variables, `NAME: value`, or `NAME: { valueFrom: ... }` to read one from a Secret, for example
-    # `HARP_STORAGE__URL: { valueFrom: { secretKeyRef: { name: harp-db, key: url } } }`. HARP_* variables override every
-    # configuration file.
-    env: {}
-  # Extra harp settings. The dashboard requires a login: without `dashboard.auth` here, a password is generated at
-  # each pod start and logged once for the `admin` user. Example:
-  #   dashboard:
-  #     auth:
-  #       type: basic
-  #       algorithm: pbkdf2_sha256
-  #       users:
-  #         admin: { password: "<hash>" }
-  # Keys are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`, write nested mappings. `proxy` is
-  # merged into the block the chart builds, which owns `endpoints`, `max_request_body_size` and `request_body_budget`:
-  # set `endpoints`, `maxRequestBodySize` and `requestBodyBudget` instead.
-  settings: {}
-  # The name of a Secret of yours holding HARP settings under a `harp.yaml` key, for those that must stay out of the
-  # ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `harp.settings`. The chart never
-  # reads it: after changing it, restart the pods (`kubectl rollout restart deployment/<name>`).
-  existingSecret: ""
+container:
+  # The image entrypoint. The image has no init process: harp-proxy runs as PID 1 and stops on SIGTERM.
+  command: ["harp-proxy"]
+  subcommand: ["server"]
+  # Extra arguments of `harp-proxy server`. The chart needs the dashboard (probes, `helm test`): `--disable dashboard`
+  # fails rendering.
+  arguments: []
+  # Environment variables, `NAME: value`, or `NAME: { valueFrom: ... }` to read one from a Secret, for example
+  # `HARP_STORAGE__URL: { valueFrom: { secretKeyRef: { name: harp-db, key: url } } }`. HARP_* variables override every
+  # configuration file.
+  env: {}
 
-endpoints:
-  - name: httpbin
-    port: "8080"
-    remote:
-      min_pool_size: 2
-      endpoints:
-        - url: https://httpbin.org/
-      liveness:
-        type: leaky
-      probe:
-        method: GET
-        path: /
-        timeout: 10.0
+# HARP's configuration, your `harp.yaml` as is: the chart writes it unchanged into a ConfigMap, read at /etc/harp.yaml.
+# Helm merges it with these defaults: a mapping you set merges into the default one, a list replaces it. So
+# `config.proxy.endpoints` replaces the `httpbin` endpoint below, and an empty list removes it.
+#
+# The chart reads three things from it:
+# - `proxy.endpoints[]`, `name` and `port` of each: one container port (named after the endpoint: at most 15
+#   lowercase letters, digits and inner hyphens) and one Service (port 80) per endpoint, the NetworkPolicy ports and
+#   the install notes. Two endpoints, or an endpoint and the dashboard, on the same port fail rendering.
+# - `dashboard.port` (HARP's default 4080): the dashboard Service, probes and `helm test`. `dashboard.enabled: false`
+#   fails rendering. `dashboard.metrics_port` gets no container port, Service or NetworkPolicy port.
+# - The request body sizes: rendering fails when twice a `max_request_body_size` (proxy, HARP's default 32MiB when
+#   unset, or an endpoint's; `unlimited`, in any case, passes) exceeds `proxy.request_body_budget` (HARP's default
+#   128MiB when unset), as HARP would refuse to start, or when `resources.limits.memory` is under the budget plus 200Mi.
+#
+# Keys of `config` and `config.proxy` are plain identifiers (`storage`, `http_cache`): no `.`, `:`, `__` or `<<`,
+# write nested mappings; no `<<` at any depth of `config` either. Leave secrets out (the ConfigMap is readable by
+# anyone who can read ConfigMaps in the namespace): put `storage.url` with its password or `dashboard.auth` in the
+# Secret named in `configSecret`. The dashboard requires a login: without `dashboard.auth`, a password is generated at
+# each pod start and logged once for the `admin` user.
+config:
+  proxy:
+    endpoints:
+      - name: httpbin
+        port: 8080
+        remote:
+          min_pool_size: 2
+          endpoints:
+            - url: https://httpbin.org/
+          liveness:
+            type: leaky
+          probe:
+            method: GET
+            path: /
+            timeout: 10.0
+
+# The name of a Secret of yours holding more of HARP's configuration under a `harp.yaml` key, for what must stay out of
+# the ConfigMap (`storage.url` with its password, `dashboard.auth`). HARP merges it over `config`. The chart never
+# reads it: endpoints declared only there get no container port nor Service, and after changing it, restart the pods
+# (`kubectl rollout restart deployment/<name>`).
+configSecret: ""
+
+# Kubernetes settings of the Service of an endpoint of `config.proxy.endpoints`, by endpoint name: `name` (default
+# `<release>-harp-proxy-<endpoint name>`), `type` (`ClusterIP` by default, `NodePort`, `LoadBalancer`) and
+# `annotations`. A key matching no endpoint, or two Services of one name (the dashboard's included), fail rendering.
+# Example:
+#   httpbin:
+#     type: LoadBalancer
+#     annotations:
+#       service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+services: {}
 
 # A PostgreSQL deployed by the chart for HARP's storage, for evaluation: one pod, no backup, no replication. HARP uses
 # it with no other setting. In production, leave it disabled and set `storage.url` to your own database in the Secret
-# named in `harp.existingSecret`.
+# named in `configSecret`.
 postgresql:
   enabled: false
   # The official image, pinned by tag and digest.
@@ -131,9 +153,9 @@ securityContext:
     drop:
       - ALL
 
+# The dashboard Service, `<release>-harp-proxy-dashboard`, on the dashboard port (`config.dashboard.port`).
 service:
   type: ClusterIP
-  port: 4080
 
 ingress:
   enabled: false
@@ -150,23 +172,14 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-# Largest request body the proxy accepts (`proxy.max_request_body_size`): a larger one is refused with a 413. It is
-# HARP's own default, set here so the cap, the budget and the memory limit are read together. `maxRequestBodySize: unlimited`
-# removes the cap (Helm drops a null value, so null cannot say it). A size is a string: `32MiB`, never a bare number
-# (rendering fails). Empty or absent (`--reuse-values` from an older release), HARP's own 32MiB default applies. A body is held in memory about twice, so the budget must be at least twice the cap or HARP refuses to
-# start: raise `requestBodyBudget` with the cap, and `resources.limits.memory` with the budget.
-maxRequestBodySize: 32MiB
-
-# Bytes of request bodies held in memory at once by all requests together (`proxy.request_body_budget`), HARP's default.
-# A request that does not fit gets a 503. The 512Mi memory limit holds it with 384Mi to spare for the steady state
-# (about 110 MiB) and the rest of the process: keep the limit at least 200Mi above the budget.
-requestBodyBudget: 128MiB
-
 # Sized from a measured run of the image: about 100 MiB at idle, 110 MiB and one saturated core
 # under 30 s of 32 concurrent clients (about 175 requests per second).
 # There is deliberately no CPU limit: it throttles a proxy under bursts. The memory request is
-# about twice the steady state, and the memory limit leaves headroom for bodies up to `maxRequestBodySize`.
-# To run with no resources at all, set `resources: null`; to drop only the memory limit, `--set resources.limits.memory=null`.
+# about twice the steady state. The memory limit holds HARP's default request body budget (128MiB, request bodies held
+# in memory at once, `config.proxy.request_body_budget`) with 384Mi to spare for the steady state and the rest of the
+# process: rendering fails when it is under the budget plus 200Mi, so raise it with the budget.
+# To run with no resources at all, set `resources: null`; to drop only the memory limit,
+# `--set resources.limits.memory=null`.
 resources:
   requests:
     cpu: 250m

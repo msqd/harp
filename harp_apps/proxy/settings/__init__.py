@@ -1,22 +1,21 @@
 from functools import cached_property
 from typing import Optional
 
-from pydantic import ByteSize, Field, IPvAnyNetwork, model_validator
+from pydantic import ByteSize, Field, IPvAnyNetwork, field_validator, model_validator
 
 from harp.settings import (
     DEFAULT_CLIENT_READ_TIMEOUT,
     DEFAULT_CLIENT_WRITE_TIMEOUT,
-    DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS,
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_MIN_RESPONSE_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
-    DEFAULT_SERVER_BACKLOG,
 )
 from harp.config import ApplicationSettingsMixin, Configurable, Stateful
 from harp_apps.storage.constants import DEFAULT_MAX_RECORDED_BODY_SIZE, TAG_NAME_MAX_LENGTH, TAG_VALUE_MAX_LENGTH
 
 from ..budget import REQUEST_BODY_COPIES, RequestBodyBudget
 from .endpoint import Endpoint, EndpointSettings
+from .limits import UNLIMITED, ByteSizeOrUnlimited
 from .remote import Remote, RemoteEndpoint, RemoteEndpointSettings, RemoteProbe, RemoteProbeSettings, RemoteSettings
 
 __all__ = [
@@ -82,11 +81,12 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     max_recorded_body_size: ByteSize = Field(ByteSize(DEFAULT_MAX_RECORDED_BODY_SIZE), gt=0)
 
     #: Largest request body accepted, ``32MiB`` by default: a byte count or a size with its unit (``"10MiB"``), or
-    #: ``null`` for no limit. A declared ``Content-Length`` above it is answered ``413`` before the body is read, a
+    #: ``unlimited`` (or ``null`` in YAML) to remove this cap: a body is then still bounded by half of
+    #: ``request_body_budget``, and answered ``413`` above it. A declared ``Content-Length`` above it is answered ``413`` before the body is read, a
     #: chunked body is answered ``413`` as soon as it crosses it, and the request is never forwarded upstream. Each
     #: endpoint may set its own. A body is held in memory about twice, so twice the largest cap must fit in
     #: ``request_body_budget``.
-    max_request_body_size: Optional[ByteSize] = Field(ByteSize(DEFAULT_MAX_REQUEST_BODY_SIZE), gt=0)
+    max_request_body_size: Optional[ByteSizeOrUnlimited] = ByteSize(DEFAULT_MAX_REQUEST_BODY_SIZE)
 
     #: Bytes of request bodies held in memory at once, all requests and endpoints together, ``128MiB`` by default: a
     #: byte count or a size with its unit. A body is charged about twice its size (the copies held in memory) as it
@@ -95,13 +95,20 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: is never forwarded upstream.
     request_body_budget: ByteSize = Field(ByteSize(DEFAULT_REQUEST_BODY_BUDGET), gt=0)
 
+    @field_validator("request_body_budget", mode="before")
+    @classmethod
+    def __refuse_an_unlimited_budget(cls, value):
+        if isinstance(value, str) and value.strip().lower() == UNLIMITED:
+            raise ValueError("request_body_budget cannot be unlimited: it is the memory bound, give it a size.")
+        return value
+
     #: Percentage of ``request_body_budget`` the request bodies of one client may hold together, ``25`` by default, up
     #: to ``100``. A client over it is answered ``503`` with ``Retry-After`` and ``Connection: close`` while other
     #: clients are still admitted. A client's only body in flight is never held to it, only to the per-request cap and
     #: the budget. The client is the peer address, or the ``X-Forwarded-For`` address when the peer is in
     #: ``trusted_proxies``: behind a load balancer that is not trusted, every client is the balancer and shares one
     #: share. All HTTP/2 streams of a connection count for the same client. With ``max_request_body_size`` set to
-    #: ``null`` the share protects no one: a client's only body in flight is held to the budget alone, so one client
+    #: ``unlimited`` the share protects no one: a client's only body in flight is held to the budget alone, so one client
     #: can still take all of it with a single body.
     request_body_budget_client_share: float = Field(DEFAULT_REQUEST_BODY_BUDGET_CLIENT_SHARE, gt=0, le=100)
 
@@ -118,17 +125,6 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
 
     #: Seconds during which a request body is not held to ``min_request_body_rate``.
     request_body_grace_period: float = Field(DEFAULT_REQUEST_BODY_GRACE_PERIOD, ge=0)
-
-    #: Streams a client may keep open at once on one HTTP/2 connection. A compliant client honours the limit the server
-    #: announces and waits for a free stream; one that ignores it and opens more loses the whole connection (GOAWAY,
-    #: ``PROTOCOL_ERROR``). Each open stream may queue request data in memory before it is read, so a lower value
-    #: bounds the memory one connection can take.
-    http2_max_concurrent_streams: int = Field(DEFAULT_HTTP2_MAX_CONCURRENT_STREAMS, gt=0)
-
-    #: Connections the operating system queues while the server has not accepted them yet (the ``listen`` backlog).
-    #: Hypercorn has no cap on accepted connections: this only bounds the queue of those waiting to be accepted, past
-    #: which the system refuses or delays new ones.
-    backlog: int = Field(DEFAULT_SERVER_BACKLOG, gt=0)
 
     #: Seconds a client may take to accept each part of a response (64 KiB at most), on top of the time the part, what
     #: the server buffers ahead of it (96 KiB) and 1 MiB of the kernel's socket send buffer take at
@@ -160,7 +156,8 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     @model_validator(mode="after")
     def __check_caps_fit_in_the_budget(self):
         caps = [self.max_request_body_size] + [endpoint.max_request_body_size for endpoint in self.endpoints]
-        for cap in filter(None, caps):
+        # ``unlimited`` and ``null`` are bounded by half of the budget at runtime, there is nothing to fit.
+        for cap in filter(lambda cap: isinstance(cap, int), caps):
             if cap * REQUEST_BODY_COPIES > self.request_body_budget:
                 raise ValueError(
                     f"A max_request_body_size of {cap} bytes does not fit in request_body_budget "
@@ -168,6 +165,11 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
                     f"raise request_body_budget to at least {cap * REQUEST_BODY_COPIES} bytes or lower the cap."
                 )
         return self
+
+    def max_request_body_size_of(self, endpoint: EndpointSettings) -> Optional[int]:
+        """The cap in bytes on the request bodies of an endpoint, ``None`` for no cap of its own."""
+        cap = self.max_request_body_size if endpoint.max_request_body_size is None else endpoint.max_request_body_size
+        return int(cap) if isinstance(cap, int) else None
 
 
 class Proxy(Stateful[ProxySettings]):
