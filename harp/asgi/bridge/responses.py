@@ -53,6 +53,20 @@ def _slices(message):
         yield {**message, "body": bytes(view[start : start + MAX_SEND_SLICE]), "more_body": more_body}
 
 
+def send_deadline(
+    length: int,
+    *,
+    send_timeout: float = DEFAULT_CLIENT_WRITE_TIMEOUT,
+    min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
+) -> float:
+    """Seconds a client is given to take ``length`` bytes: ``send_timeout``, plus the time these bytes,
+    :data:`SERVER_BUFFERED_BYTES` and :data:`KERNEL_SEND_BUFFER_ALLOWANCE` take at ``min_send_rate`` bytes per second
+    (``0`` adds nothing)."""
+    if not min_send_rate:
+        return send_timeout
+    return send_timeout + (length + SERVER_BUFFERED_BYTES + KERNEL_SEND_BUFFER_ALLOWANCE) / min_send_rate
+
+
 def timed_send(
     send: ASGISendCallable,
     *,
@@ -67,10 +81,7 @@ def timed_send(
 
     async def send_in_time(message):
         for part in _slices(message):
-            timeout = send_timeout
-            if min_send_rate:
-                ahead = SERVER_BUFFERED_BYTES + KERNEL_SEND_BUFFER_ALLOWANCE
-                timeout += (len(part.get("body", b"")) + ahead) / min_send_rate
+            timeout = send_deadline(len(part.get("body", b"")), send_timeout=send_timeout, min_send_rate=min_send_rate)
             try:
                 async with asyncio.timeout(timeout):
                     await send(part)
