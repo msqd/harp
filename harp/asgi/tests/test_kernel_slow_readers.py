@@ -72,7 +72,8 @@ async def server(small_server_buffers):
     await ASGICommunicator(kernel).asgi_lifespan_startup()
     shutdown = asyncio.Event()
     port = get_available_network_port()
-    system = SimpleNamespace(binds=[Bind("127.0.0.1", port)], asgi_app=kernel, config={})
+    limits = SimpleNamespace(client_write_timeout=SEND_TIMEOUT, min_response_body_rate=MIN_RATE)
+    system = SimpleNamespace(binds=[Bind("127.0.0.1", port)], asgi_app=kernel, config={"proxy": limits})
     running = asyncio.ensure_future(HypercornAdapter(system).serve(shutdown_trigger=shutdown.wait))
     await asyncio.to_thread(wait_for_port, port, "127.0.0.1")
     try:
