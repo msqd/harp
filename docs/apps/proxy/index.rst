@@ -219,7 +219,8 @@ files included.
 **A client that reads nothing holds no connection for long.** When HARP closes a connection (the client asked for it,
 or it stayed idle for hypercorn's keep-alive timeout of 5 seconds) while it still holds bytes the client did not take,
 it gives the client as long as a part, without the part: ``client_write_timeout`` plus the time 1120 KiB take at
-``min_response_body_rate``, about 19 minutes with the defaults (1150 seconds). The connection is reset then. An HTTP/2
+``min_response_body_rate``, about 19 minutes with the defaults (1150 seconds), ``client_write_timeout`` alone with
+``min_response_body_rate`` set to ``0``. The connection is reset then. An HTTP/2
 connection whose client reads nothing gets the same time to send the reset of a cut stream, then is reset.
 
 **A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
