@@ -90,6 +90,8 @@ async def server(connections):
         if request.path == "/broken":
             response.stream = ChunksStream(1, broken=True)
         elif request.path == "/until-held":  # the response ends once the server holds bytes the client did not take
+            # a fixed send buffer: the kernel cannot grow it and take back what the server holds
+            connections[-1].writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
             response.stream = ChunksStream(until=server_holds_bytes, chunk=b"x" * 8192)  # too small to block a send
         else:
             response.stream = ChunksStream(FINITE_CHUNKS if request.path == "/finite" else None)
@@ -195,7 +197,9 @@ async def test_an_http1_connection_closed_with_bytes_held_for_its_client_is_rese
 
     monkeypatch.setattr(Config, "keep_alive_timeout", 0.1)
     port, streams = server
-    with socket.create_connection(("127.0.0.1", port)) as sock:
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)  # a fixed window: what is held stays held
+        sock.connect(("127.0.0.1", port))
         sock.sendall(_until_held_request(keep_alive=keep_alive))
         while not streams:
             await asyncio.sleep(0.01)
@@ -221,6 +225,51 @@ async def test_an_http1_client_taking_what_is_held_in_time_gets_the_whole_respon
     finally:
         writer.close()
     assert errors == []
+
+
+@pytest.mark.parametrize("keep_alive, half_closed", [(False, False), (True, False), (False, True), (True, True)])
+async def test_an_http1_connection_drained_by_its_client_leaves_no_drain_timer_behind(
+    server, monkeypatch, keep_alive, half_closed
+):
+    # a slow but honest client takes what was held for it: the connection closes, and the timer that would have reset
+    # it, scheduled once whichever ways the server closes it, is cancelled instead of keeping the connection's objects
+    # alive until the drain timeout. A client may close its side once its response is sent.
+    from hypercorn.config import Config
+
+    from harp.config.adapters.hypercorn import _reset
+
+    monkeypatch.setattr(Config, "keep_alive_timeout", 0.1)
+    loop = asyncio.get_running_loop()
+    timers, call_later = [], loop.call_later
+
+    def recording_call_later(delay, callback, *args, **kwargs):
+        handle = call_later(delay, callback, *args, **kwargs)
+        if callback is _reset:
+            timers.append(handle)
+        return handle
+
+    monkeypatch.setattr(loop, "call_later", recording_call_later)
+    port, streams = server
+    with socket.socket() as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        sock.connect(("127.0.0.1", port))
+        sock.setblocking(False)
+        await loop.sock_sendall(sock, _until_held_request(keep_alive=keep_alive))
+        while not streams:
+            await asyncio.sleep(0.01)
+        await asyncio.wait_for(streams[0].ended.wait(), 10)
+        if half_closed:
+            sock.shutdown(socket.SHUT_WR)
+        await asyncio.sleep(0.3)  # the server closes the connection, keep-alive or not, with bytes held
+        assert timers
+        while await asyncio.wait_for(loop.sock_recv(sock, 65536), 5):
+            pass
+    (timer,) = timers
+    for _ in range(50):
+        if timer.cancelled():
+            break
+        await asyncio.sleep(0.02)
+    assert timer.cancelled()
 
 
 @pytest.mark.parametrize("version", [b"1.0", b"1.1"])

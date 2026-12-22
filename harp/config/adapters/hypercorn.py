@@ -22,12 +22,17 @@ HTTP2_INTERNAL_ERROR = 0x2
 DRAIN_TIMEOUT = "harp_drain_timeout"
 
 
+def _is_closed(writer: asyncio.StreamWriter) -> bool:
+    """Whether asyncio closed the connection's socket: once the client took what was held for it, or once reset."""
+    return writer.get_extra_info("socket").fileno() == -1
+
+
 def _reset(writer: asyncio.StreamWriter):
     """Drops what is held for the client and resets the connection (a no-op once it is closed): the socket and what the
     kernel buffers for it are released at once, instead of once the client takes them."""
-    sock = writer.get_extra_info("socket")
-    if sock.fileno() == -1:  # asyncio closed it, once the client took what was held for it
+    if _is_closed(writer):
         return
+    sock = writer.get_extra_info("socket")
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
     writer.transport.abort()
 
@@ -48,16 +53,25 @@ def _resetting_when_asked(protocol_send):
     return send
 
 
+#: The ``TCPServer`` attribute holding the timer that resets its connection once the drain timeout passes.
+DRAIN_TIMER = "harp_drain_timer"
+
+
 def _resetting_once_drain_times_out(close):
     """A ``TCPServer`` closing method, resetting the connection when what it still holds for the client is not taken
     within the drain timeout: asyncio closes a socket only once its write buffer is drained, and a client that reads
-    nothing would hold it forever."""
+    nothing would hold it forever. The connection gets one timer whichever closing methods run, cancelled once it is
+    closed: a pending timer would keep the connection's objects until the drain timeout."""
 
     async def close_within_drain_timeout(self):
         drain_timeout = getattr(self.config, DRAIN_TIMEOUT, None)
-        if drain_timeout is not None and self.writer.transport.get_write_buffer_size():
-            asyncio.get_running_loop().call_later(drain_timeout, _reset, self.writer)
+        timer = getattr(self, DRAIN_TIMER, None)
+        if drain_timeout is not None and timer is None and self.writer.transport.get_write_buffer_size():
+            timer = asyncio.get_running_loop().call_later(drain_timeout, _reset, self.writer)
+            setattr(self, DRAIN_TIMER, timer)
         await close(self)
+        if timer is not None and _is_closed(self.writer):
+            timer.cancel()
 
     close_within_drain_timeout.patched = True
     return close_within_drain_timeout
