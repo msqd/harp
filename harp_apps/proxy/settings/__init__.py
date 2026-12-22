@@ -90,8 +90,10 @@ class ProxySettings(ApplicationSettingsMixin, BaseProxySettings):
     #: Seconds a client may take to accept each part of a response (64 KiB at most), on top of the time the part, what
     #: the server buffers ahead of it (96 KiB) and 1 MiB of the kernel's socket send buffer take at
     #: ``min_response_body_rate``: a client that stops reading is cut after about 20 minutes with the defaults. A cut
-    #: response ends there, the connection is closed (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is
-    #: recorded with the ``client-disconnected`` marker. Applies to every port, the dashboard's static files included.
+    #: response ends there, the connection is reset (HTTP/1.1) or the stream reset (HTTP/2), and the transaction is
+    #: recorded with the ``client-disconnected`` marker. A connection closed while it holds bytes its client did not
+    #: take is reset once they waited this long plus the time 1120 KiB take at ``min_response_body_rate``. Applies to
+    #: every port, the dashboard's static files included.
     client_write_timeout: float = Field(DEFAULT_CLIENT_WRITE_TIMEOUT, gt=0)
 
     #: Bytes per second (or a size with its unit: ``"1KiB"``) setting the deadline of each part of a response, see
