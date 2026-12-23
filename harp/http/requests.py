@@ -35,6 +35,8 @@ class HttpRequest(BaseHttpMessage):
         self.method = self._impl.get_method()
         self.path = self._impl.get_path()
         self.query = self._impl.get_query()
+        self._raw_query = self._impl.get_raw_query()
+        self._received_query = list(self.query.items())
         self.server_ipaddr = self._impl.get_server_ipaddr()
         self.server_port = self._impl.get_server_port()
         self.client_ipaddr = self._impl.get_client_ipaddr()
@@ -43,6 +45,13 @@ class HttpRequest(BaseHttpMessage):
         #: The headers as the client sent them, set once the proxy took the request in: rules edit ``headers`` in
         #: place afterwards, and the recording keeps these.
         self.received_headers: Optional[CIMultiDict] = None
+
+    @property
+    def raw_query(self) -> Optional[bytes]:
+        """The query string as received, as long as :attr:`query` still says the same; ``None`` otherwise."""
+        if list((self.query or {}).items()) != self._received_query:
+            return None
+        return self._raw_query
 
     @property
     def stream(self):

@@ -409,3 +409,15 @@ of them relies on the upstream's behaviour:
 - Unicode look-alike dots (fullwidth ``．`` U+FF0E, sent as ``%EF%BC%8E``): ``/%EF%BC%8E%EF%BC%8E/x``.
 
 Legitimate paths are forwarded unchanged: ``/a%2eb``, ``/%20``, ``/%C3%A9``, ``/page;jsessionid=abc``.
+
+Query string
+------------
+
+A query string no rule changed reaches the upstream as received, byte for byte, so a signature computed over the URL
+stays valid: ``?a=x,y&flag&b=%ff`` is forwarded as is. Rules and the dashboard read it decoded (``request.query``).
+
+- Characters a URL cannot hold as they are get percent-encoded, the rest of the query untouched: spaces, control
+  characters, non-ASCII bytes, ``"``, ``#``, ``<`` and ``>``.
+- A query a rule changed (``request.query``) is encoded again from its decoded names and values, all of it.
+- A lone trailing ``?`` is dropped: the server does not tell ``/path?`` from ``/path``.
+- A query string in the endpoint url is not forwarded.
