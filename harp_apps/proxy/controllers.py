@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
-from httpx import AsyncClient, codes
+from httpx import URL, AsyncClient, LocalProtocolError, codes
 from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
@@ -35,6 +35,7 @@ from harp.settings import (
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
+from harp_apps.http_client.extensions import DELIVERY_EXTENSION, Delivery
 from harp_apps.storage.constants import (
     CLIENT_DISCONNECTED,
     DEFAULT_MAX_RECORDED_BODY_SIZE,
@@ -267,6 +268,8 @@ class HttpProxyController(AbstractHttpProxyController):
             grace_period=self.request_body_grace_period,
             idle_timeout=self.client_read_timeout,
         )
+        # Looked for in the headers as received: some are consumed, dropped or rewritten from here on.
+        invalid_header = _find_invalid_header(request.headers)
         tags, dropped_tags = extract_tags_from_request(request, self.tags)
         context = await self.start_transaction(request, tags=tags)
         for name, reason in dropped_tags:
@@ -274,6 +277,11 @@ class HttpProxyController(AbstractHttpProxyController):
 
         # If nothing prepared a ready to send response, it's time to forward the request.
         if not context.response:
+            if invalid_header is not None:
+                return await self._reject(
+                    context.transaction, base_url, RejectedRequest(f"Bad Request ({invalid_header})")
+                )
+
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
@@ -310,15 +318,19 @@ class HttpProxyController(AbstractHttpProxyController):
                 return await self.failure(context.transaction, base_url, response)
 
             # Attempt to forward the request to the remote server.
+            delivery = Delivery()
             try:
                 self.debug(
                     f"▶▶ {context.request.method} {strip_credentials(full_url)}",
                     transaction=context.transaction,
                     extensions=request.extensions,
                 )
+                context.request.extensions[DELIVERY_EXTENSION] = delivery
                 response = await self.forward(context.transaction, context, base_url, full_url)
             except Exception as exc:
-                return await self.failure(context.transaction, base_url, exc)
+                return await self.failure(context.transaction, None if delivery.held else base_url, exc)
+            if delivery.held:  # answered by the cache or a filter: what follows is not the remote's
+                base_url = None
             context.set_response(response)
 
         response = context.response
@@ -474,7 +486,7 @@ class HttpProxyController(AbstractHttpProxyController):
         forwarded_url = f"{base.scheme}://{base.netloc}{_base_path_of(base_url)}{raw_path.lstrip('/')}"
         query = _query_of(context.request)
         full_url = forwarded_url + (f"?{query}" if query else "")
-        if len(full_url) > MAX_FORWARDED_URL_LENGTH:
+        if _is_overlong(full_url):
             raise RejectedRequest("Request path is too long.", status=414)
         return base_url, full_url
 
@@ -530,7 +542,8 @@ class HttpProxyController(AbstractHttpProxyController):
                 verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
             )
 
-        if error_kind in self.remote.settings.break_on:
+        # A LocalProtocolError is our side refusing to send the request: it says nothing about the upstream.
+        if error_kind in self.remote.settings.break_on and not isinstance(exc, LocalProtocolError):
             if base_url and self.remote[base_url].failure(error_name):
                 self.remote.refresh()
 
@@ -697,6 +710,14 @@ def _connection_named_headers(headers) -> set:
     return hop_by_hop_names(headers) - HOP_BY_HOP_HEADERS
 
 
+def _is_overlong(url: str) -> bool:
+    """Whether the url is too long for httpx, as received or once percent-encoded."""
+    if len(url) > MAX_FORWARDED_URL_LENGTH:
+        return True
+    # Encoding makes at most 12 bytes of one character: shorter urls are not worth parsing.
+    return len(url) * 12 > MAX_FORWARDED_URL_LENGTH and len(str(URL(url))) > MAX_FORWARDED_URL_LENGTH
+
+
 @lru_cache
 def _remote_label(base_url: str) -> str:
     """The remote as recorded on a transaction: computed once per remote url, not once per request."""
@@ -722,6 +743,26 @@ def _has_control_or_space(raw_path: str) -> bool:
     through in ":path".
     """
     return any(char <= " " or char == "\x7f" for char in raw_path)
+
+
+#: Control characters no header value may hold: all of C0 but the tab, and DEL (RFC 9110 §5.5).
+_HEADER_CONTROL_CHARACTER = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+#: What a header name is made of (RFC 9110 §5.6.2).
+_TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+
+
+def _find_invalid_header(headers) -> Optional[str]:
+    """What is wrong with the first header no request may hold, if any: its name, or a control character in its value.
+
+    The value is never told, and the name, which is the client's too and ends up in the logs, is escaped."""
+    for name, value in headers.items():
+        if not _TOKEN.fullmatch(name):
+            return f"invalid header name {ascii(name)}"
+        if _HEADER_CONTROL_CHARACTER.search(value):
+            return f"header {ascii(name)} holds a control character"
+    return None
 
 
 _PATH_SEPARATOR = re.compile(r"[/\\]")
