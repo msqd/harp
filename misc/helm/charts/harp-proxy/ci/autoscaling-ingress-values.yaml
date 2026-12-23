@@ -1,0 +1,14 @@
+# `ct install` values: the HorizontalPodAutoscaler and the Ingress.
+container:
+  env:
+    HARP_NO_UPDATE_CHECK: "1"
+config:
+  proxy:
+    endpoints:
+      - name: self
+        port: 8080
+        url: http://127.0.0.1:4080/
+autoscaling:
+  enabled: true
+ingress:
+  enabled: true

@@ -1,0 +1,411 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "harp-proxy chart values",
+  "description": "An unknown key or a security context weaker than the Pod Security Standards' restricted profile fails rendering. A key may be absent: from 0.15 on, `helm upgrade --reuse-values` renders the values of an older release, which may lack a key added since (a reuse of the values of 0.14 fails rendering).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["podSecurityContext", "securityContext"],
+  "properties": {
+    "global": {"type": "object"},
+    "replicaCount": {"type": "integer", "minimum": 0},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "description": "Empty: the chart's appVersion. A number is refused: use --set-string."},
+        "digest": {
+          "type": "string",
+          "pattern": "^(sha256:[0-9a-f]{64})?$",
+          "description": "Empty: the image is pulled by tag only. Else `sha256:` and 64 lowercase hex digits."
+        },
+        "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
+      }
+    },
+    "container": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {"$ref": "#/definitions/strings"},
+        "subcommand": {"$ref": "#/definitions/strings"},
+        "arguments": {"$ref": "#/definitions/strings"},
+        "env": {
+          "type": "object",
+          "description": "`NAME: value`, or `NAME: {valueFrom: ...}` as Kubernetes defines it.",
+          "additionalProperties": {
+            "anyOf": [
+              {"type": ["string", "number", "boolean"]},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["valueFrom"],
+                "properties": {"valueFrom": {"type": "object"}}
+              }
+            ]
+          }
+        }
+      }
+    },
+    "config": {"$ref": "#/definitions/harpConfig"},
+    "configSecret": {"type": "string"},
+    "services": {
+      "type": "object",
+      "description": "Kubernetes settings of the Service of an endpoint of config.proxy.endpoints, by endpoint name.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A Service name: at most 63 lowercase letters, digits and inner hyphens, starting with a letter.",
+            "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$",
+            "maxLength": 63
+          },
+          "type": {"$ref": "#/definitions/serviceType"},
+          "annotations": {"$ref": "#/definitions/stringMap"}
+        }
+      }
+    },
+    "harp": {"$ref": "#/definitions/removed"},
+    "settings": {"$ref": "#/definitions/removed"},
+    "endpoints": {"$ref": "#/definitions/removed"},
+    "maxRequestBodySize": {"$ref": "#/definitions/removed"},
+    "requestBodyBudget": {"$ref": "#/definitions/removed"},
+    "postgresql": {
+      "type": "object",
+      "description": "Checked in full only when enabled: a release of 0.14 holds the Bitnami subchart's values here.",
+      "properties": {"enabled": {"type": "boolean"}},
+      "if": {"required": ["enabled"], "properties": {"enabled": {"const": true}}},
+      "then": {"$ref": "#/definitions/bundledPostgresql"}
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {"name": {"type": "string"}}
+      }
+    },
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {"type": "boolean"},
+        "annotations": {"$ref": "#/definitions/stringMap"},
+        "automountServiceAccountToken": {"type": "boolean"},
+        "name": {"type": "string"}
+      }
+    },
+    "podAnnotations": {"$ref": "#/definitions/stringMap"},
+    "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+    "securityContext": {"$ref": "#/definitions/securityContext"},
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"$ref": "#/definitions/serviceType"},
+        "port": {"$ref": "#/definitions/removed"}
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "annotations": {"$ref": "#/definitions/stringMap"},
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "host": {"type": "string"},
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {"type": "string"},
+                    "pathType": {"enum": ["Exact", "Prefix", "ImplementationSpecific"]}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "secretName": {"type": "string"},
+              "hosts": {"$ref": "#/definitions/strings"}
+            }
+          }
+        }
+      }
+    },
+    "resources": {"$ref": "#/definitions/resources"},
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "minReplicas": {"type": "integer", "minimum": 1},
+        "maxReplicas": {"type": "integer", "minimum": 1},
+        "targetCPUUtilizationPercentage": {"type": "integer", "minimum": 1},
+        "targetMemoryUtilizationPercentage": {"type": "integer", "minimum": 1}
+      }
+    },
+    "nodeSelector": {"$ref": "#/definitions/stringMap"},
+    "tolerations": {"type": "array", "items": {"type": "object"}},
+    "affinity": {"type": "object"},
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "ingress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"from": {"$ref": "#/definitions/peers"}}
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "restrict": {"type": "boolean"},
+            "dns": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"to": {"$ref": "#/definitions/peers"}}
+            },
+            "to": {"$ref": "#/definitions/peers"}
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "stringMap": {"type": "object", "additionalProperties": {"type": "string"}},
+    "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]},
+    "peers": {
+      "type": "array",
+      "description": "NetworkPolicy peers: podSelector, namespaceSelector, ipBlock.",
+      "items": {"type": "object"}
+    },
+    "serviceType": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+    "removed": {"description": "A value of 0.14, or of a development version of 0.15: rendering fails, naming the value that replaces it."},
+    "port": {
+      "anyOf": [
+        {"type": "string", "pattern": "^[0-9]+$"},
+        {"type": "integer", "minimum": 1, "maximum": 65535}
+      ]
+    },
+    "harpConfig": {
+      "type": "object",
+      "description": "HARP's configuration (harp.yaml), written unchanged into the ConfigMap. HARP checks it at start; the chart reads the endpoints, the dashboard port and the request body sizes. Keys are plain identifiers, which HARP takes literally: no `.`, `:`, `__` or `<<`; no `<<` at any depth.",
+      "allOf": [{"$ref": "#/definitions/noMergeKey"}],
+      "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
+      "properties": {
+        "proxy": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/definitions/plainIdentifier"},
+          "properties": {
+            "endpoints": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "port"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Also the container port name: at most 15 lowercase letters, digits and inner hyphens.",
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "maxLength": 15
+                  },
+                  "port": {"$ref": "#/definitions/port"}
+                }
+              }
+            }
+          }
+        },
+        "dashboard": {
+          "type": "object",
+          "properties": {
+            "port": {"$ref": "#/definitions/port"},
+            "enabled": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "noMergeKey": {
+      "description": "No YAML merge key `<<` at any depth: HARP's YAML loader would merge it.",
+      "properties": {"<<": false},
+      "additionalProperties": {"$ref": "#/definitions/noMergeKey"},
+      "items": {"$ref": "#/definitions/noMergeKey"}
+    },
+    "plainIdentifier": {
+      "description": "A key HARP takes literally: lowercase letters and digits, words joined by single underscores.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requests": {"$ref": "#/definitions/quantities"},
+        "limits": {"$ref": "#/definitions/quantities"}
+      }
+    },
+    "quantities": {"type": "object", "additionalProperties": {"type": ["string", "number"]}},
+    "seccompProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["RuntimeDefault", "Localhost"]},
+        "localhostProfile": {"type": "string"}
+      }
+    },
+    "appArmorProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["RuntimeDefault", "Localhost"]},
+        "localhostProfile": {"type": "string"}
+      }
+    },
+    "seLinuxOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["", "container_t", "container_init_t", "container_kvm_t", "container_engine_t"]},
+        "level": {"type": "string"}
+      }
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "description": "The pod's security context, held to the Pod Security Standards' restricted profile.",
+      "additionalProperties": false,
+      "required": ["runAsNonRoot", "seccompProfile"],
+      "properties": {
+        "runAsNonRoot": {"const": true},
+        "runAsUser": {"type": "integer", "minimum": 1},
+        "runAsGroup": {"type": "integer", "minimum": 0},
+        "fsGroup": {"type": "integer", "minimum": 0},
+        "fsGroupChangePolicy": {"enum": ["Always", "OnRootMismatch"]},
+        "supplementalGroups": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+        "supplementalGroupsPolicy": {"enum": ["Merge", "Strict"]},
+        "seccompProfile": {"$ref": "#/definitions/seccompProfile"},
+        "appArmorProfile": {"$ref": "#/definitions/appArmorProfile"},
+        "seLinuxOptions": {"$ref": "#/definitions/seLinuxOptions"},
+        "seLinuxChangePolicy": {"enum": ["MountOption", "Recursive"]},
+        "sysctls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": {
+                "enum": [
+                  "kernel.shm_rmid_forced",
+                  "net.ipv4.ip_local_port_range",
+                  "net.ipv4.ip_unprivileged_port_start",
+                  "net.ipv4.tcp_syncookies",
+                  "net.ipv4.ping_group_range",
+                  "net.ipv4.ip_local_reserved_ports",
+                  "net.ipv4.tcp_keepalive_time",
+                  "net.ipv4.tcp_fin_timeout",
+                  "net.ipv4.tcp_keepalive_intvl",
+                  "net.ipv4.tcp_keepalive_probes"
+                ]
+              },
+              "value": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "description": "The containers' security context, held to the Pod Security Standards' restricted profile.",
+      "additionalProperties": false,
+      "required": ["allowPrivilegeEscalation", "capabilities"],
+      "properties": {
+        "allowPrivilegeEscalation": {"const": false},
+        "privileged": {"const": false},
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["drop"],
+          "properties": {
+            "drop": {"type": "array", "items": {"type": "string"}, "contains": {"const": "ALL"}},
+            "add": {"type": "array", "items": {"const": "NET_BIND_SERVICE"}}
+          }
+        },
+        "readOnlyRootFilesystem": {"type": "boolean"},
+        "runAsNonRoot": {"const": true},
+        "runAsUser": {"type": "integer", "minimum": 1},
+        "runAsGroup": {"type": "integer", "minimum": 0},
+        "procMount": {"const": "Default"},
+        "seccompProfile": {"$ref": "#/definitions/seccompProfile"},
+        "appArmorProfile": {"$ref": "#/definitions/appArmorProfile"},
+        "seLinuxOptions": {"$ref": "#/definitions/seLinuxOptions"}
+      }
+    },
+    "bundledPostgresql": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["podSecurityContext", "securityContext"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+            "pullPolicy": {"$ref": "#/definitions/pullPolicy"}
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": {"$ref": "#/definitions/urlSafe"},
+            "database": {"$ref": "#/definitions/urlSafe"},
+            "existingSecret": {"type": "string"},
+            "existingSecretPasswordKey": {"type": "string", "minLength": 1}
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {"type": "string", "minLength": 1},
+            "storageClass": {"type": "string"}
+          }
+        },
+        "resources": {"$ref": "#/definitions/resources"},
+        "podSecurityContext": {"$ref": "#/definitions/podSecurityContext"},
+        "securityContext": {"$ref": "#/definitions/securityContext"}
+      }
+    },
+    "urlSafe": {
+      "type": "string",
+      "description": "Goes into HARP's storage url and a shell command: letters, digits and `-._~`.",
+      "pattern": "^[A-Za-z0-9._~-]+$"
+    }
+  }
+}

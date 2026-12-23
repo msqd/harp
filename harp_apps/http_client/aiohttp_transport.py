@@ -6,10 +6,12 @@ from typing import AsyncIterator, Optional, Union
 import aiohttp
 import certifi
 import httpx
+import yarl
 from aiohttp import hdrs
 from multidict import CIMultiDict
 
 from harp.utils.bytes import HEADER_ENCODING
+from .bodies import release_body
 
 # What httpx's default transport allows.
 DEFAULT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=None, keepalive_expiry=5.0)
@@ -174,7 +176,10 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         try:
             response = await self._get_session().request(
                 request.method,
-                str(request.url),
+                # Already encoded as received: yarl would decode `%3B`, `%2e`... and the upstream would see another path.
+                # Without its userinfo: aiohttp refuses a url carrying credentials next to an Authorization header, and
+                # httpx already put them in the header (a client replaces an Authorization already on the request).
+                yarl.URL(str(request.url), encoded=True).with_user(None),
                 data=body or None,
                 headers=headers,
                 chunked=chunked or None,
@@ -183,6 +188,9 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
             )
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
             raise _translate(exc, request) from exc
+        finally:
+            # Read above into the request: the response stream keeps the request, and must not keep its body.
+            release_body(request)
 
         return httpx.Response(
             response.status,

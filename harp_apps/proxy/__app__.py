@@ -60,12 +60,11 @@ async def on_bound(event: OnBoundEvent):
             name=name,
             dispatcher=event.dispatcher,
             max_recorded_body_size=proxy.settings.max_recorded_body_size,
-            max_request_body_size=endpoint.settings.max_request_body_size
-            or proxy.settings.max_request_body_size
-            or None,
+            max_request_body_size=proxy.settings.max_request_body_size_of(endpoint.settings),
             min_request_body_rate=proxy.settings.min_request_body_rate,
             request_body_grace_period=proxy.settings.request_body_grace_period,
             client_read_timeout=proxy.settings.client_read_timeout,
+            request_body_budget=proxy.request_body_budget,
             tags=proxy.settings.tags,
             trusted_proxies=proxy.settings.trusted_proxies,
         )

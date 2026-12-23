@@ -1,17 +1,19 @@
 import time
 from base64 import b64encode
-from ipaddress import IPv4Network, IPv6Network, ip_address
+from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address
 from typing import Any, Awaitable, Callable, Dict, Optional, Sequence
 from urllib.parse import unquote, urlparse
 
 from httpx import AsyncClient, Request, Response
+from multidict import CIMultiDict
 
 from harp import __parsed_version__
 from harp.http import HttpRequest
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
-from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
+from harp_apps.http_client.bodies import release_body
+from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
 
 
 def strip_credentials(url: str) -> str:
@@ -28,6 +30,39 @@ def metric_url(url: str) -> str:
 FORWARDING_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
 
 
+def _parse_address(value: str | None) -> IPv4Address | IPv6Address | None:
+    try:
+        address = ip_address(value.strip()) if value else None
+    except ValueError:
+        return None
+    # An IPv4-mapped IPv6 address (dual-stack sockets, some proxies) is the IPv4 one: same trust, same client.
+    return address.ipv4_mapped or address if address and address.version == 6 else address
+
+
+def _is_trusted(
+    address: IPv4Address | IPv6Address | None, trusted_proxies: Sequence[IPv4Network | IPv6Network]
+) -> bool:
+    return address is not None and any(address in network for network in trusted_proxies)
+
+
+def client_address(
+    peer: str | None, headers: CIMultiDict, trusted_proxies: Sequence[IPv4Network | IPv6Network]
+) -> str | None:
+    """
+    Who the client is: the peer, unless it is in ``trusted_proxies``. Then the ``X-Forwarded-For`` hops are read from
+    the nearest, each trusted one passing to the next: the first untrusted hop is the client. A hop that is not an
+    address ends the walk at the last trusted one, which is held to account rather than a value anyone could write.
+    """
+    client = peer
+    hops = [hop for value in headers.getall("x-forwarded-for", []) for hop in value.split(",")]
+    while _is_trusted(_parse_address(client), trusted_proxies) and hops:
+        hop = _parse_address(hops.pop())
+        if hop is None:
+            break
+        client = str(hop)
+    return client
+
+
 def forwarding_headers(
     headers: list[tuple[str, str]], peer: str | None, trusted_proxies: Sequence[IPv4Network | IPv6Network]
 ) -> list[tuple[str, str]]:
@@ -36,11 +71,8 @@ def forwarding_headers(
     trust: the peer's own values are dropped unless it is in ``trusted_proxies``, then the peer address is appended to
     ``X-Forwarded-For`` and ``Forwarded``. An unknown peer is untrusted and appended nowhere.
     """
-    try:
-        address = ip_address(peer) if peer else None
-    except ValueError:
-        address = None
-    trusted = address is not None and any(address in network for network in trusted_proxies)
+    address = _parse_address(peer)
+    trusted = _is_trusted(address, trusted_proxies)
 
     kept = [(name, value) for name, value in headers if name.lower() not in FORWARDING_HEADERS]
     inherited = {
@@ -94,7 +126,11 @@ class HttpClientProxyAdapter:
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
         request = self._build_request(request, url, transaction=transaction, on_forward=on_forward)
-        response = await self.http_client.send(request, stream=True)
+        try:
+            response = await self.http_client.send(request, stream=True)
+        finally:
+            # The upstream has the body, or never will: the response, sent to the client at its pace, must not keep it.
+            release_body(request)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
 
         # Add cache debugging headers if caching is being used
@@ -178,7 +214,7 @@ class HttpClientProxyAdapter:
             headers=[(header_bytes(name), header_bytes(value)) for name, value in headers],
             content=request.body,
             extensions={
-                "harp": {
+                HARP_EXTENSION: {
                     **self.extensions,
                     **self._transaction_extensions(transaction),
                     # The peer HARP is talking to, never a forwarded header: the cache's PURGE allow-list reads it.

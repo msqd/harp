@@ -6,6 +6,7 @@ respx mocks httpx's transport only, so the tests here talk to a raw server on a 
 
 import asyncio
 import logging
+import time
 
 import httpx
 import pytest
@@ -105,22 +106,25 @@ async def test_body_cut_short_is_an_upstream_disconnection_and_one_failure(trans
 
 
 @pytest.mark.parametrize(
-    ["server", "status"],
+    ["server", "status", "timeout"],
     [
-        [{"delay": 1}, 504],
-        [{"reset": True}, 503],
-        [{"replies": (b"",)}, 502],
+        [{"delay": 1}, 504, 0.2],
+        # The upstream answers at once: a generous timeout, or a stalled event loop (the server shares it) lets the
+        # timeout fire before the answer is processed, and a reset is then rightly reported as a timeout.
+        [{"reset": True}, 503, 5.0],
+        [{"replies": (b"",)}, 502, 5.0],
     ],
     ids=["read-timeout", "reset", "closed-without-answer"],
 )
-async def test_network_errors_are_answered_and_break_the_endpoint(transport, server, status):
+async def test_network_errors_are_answered_and_break_the_endpoint(transport, server, status, timeout):
     options = dict(server)
     async with RawServer(*options.pop("replies", ()), **options) as running:
         controller = controller_for(
-            running.url, transport, timeout=0.2, liveness={"type": "naive", "failure_threshold": 1}
+            running.url, transport, timeout=timeout, liveness={"type": "naive", "failure_threshold": 1}
         )
         endpoint = controller.remote[running.url]
         endpoint.status = UP
+        asyncio.get_running_loop().call_later(0.002, time.sleep, 0.4)  # a stalled loop, as a loaded CI runner has
 
         response = await controller(HttpRequest())
         await read_all(response)
@@ -210,20 +214,32 @@ LENGTH_KNOWN_SLOWLY = (
 )
 
 
+PAUSE = 0.5  # seconds the consumer sits on the first chunk: ttfb and elapsed are this far apart whatever the load
+
+
 async def serve_and_end(transport, *replies):
+    """
+    Serves the reply in pieces and reads it slowly. The pause sits between the first chunk read and the release of the
+    rest, so elapsed exceeds ttfb by at least PAUSE by construction, not by the speed of a loop that may stall.
+    """
     dispatcher = EndedTransactions()
-    async with RawServer(*replies, part_pause=0.5) as server:
+    gate = asyncio.Event()
+    async with RawServer(*replies, gate=gate) as server:
         controller = controller_for(server.url, transport, dispatcher=dispatcher)
-        await read_all(await controller(HttpRequest()))
+        chunks = aiter((await controller(HttpRequest())).stream)
+        await anext(chunks)
+        await asyncio.sleep(PAUSE)
+        gate.set()
+        [_ async for _ in chunks]
     (transaction,) = dispatcher.ended
+    assert transaction.elapsed - transaction.ttfb >= PAUSE * 1000
+    assert tpdex(transaction.ttfb) != tpdex(transaction.elapsed)  # the two gradings can be told apart
     return transaction
 
 
 async def test_event_stream_is_graded_on_time_to_first_byte_even_with_a_length(transport):
     transaction = await serve_and_end(transport, SSE_SLOWLY)
 
-    assert transaction.elapsed >= 500
-    assert transaction.ttfb < 250
     assert transaction.tpdex == tpdex(transaction.ttfb)
 
 
@@ -231,24 +247,18 @@ async def test_event_stream_is_graded_on_time_to_first_byte_even_with_a_length(t
 async def test_streaming_content_type_without_a_length_is_graded_on_time_to_first_byte(transport, reply):
     transaction = await serve_and_end(transport, reply)
 
-    assert transaction.elapsed >= 500
-    assert transaction.ttfb < 250
     assert transaction.tpdex == tpdex(transaction.ttfb)
 
 
 async def test_chunked_json_without_a_length_is_graded_on_time_to_last_byte(transport):
     transaction = await serve_and_end(transport, JSON_WITHOUT_LENGTH_SLOWLY)
 
-    assert transaction.ttfb < 250
-    assert transaction.elapsed >= 500
     assert transaction.tpdex == tpdex(transaction.elapsed)
 
 
 async def test_response_with_a_length_is_graded_on_time_to_last_byte(transport):
     transaction = await serve_and_end(transport, LENGTH_KNOWN_SLOWLY)
 
-    assert transaction.ttfb < 250
-    assert transaction.elapsed >= 500
     assert transaction.tpdex == tpdex(transaction.elapsed)
 
 

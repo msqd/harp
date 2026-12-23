@@ -7,11 +7,12 @@ from whistle import AsyncEventDispatcher, Event, IAsyncEventDispatcher
 
 from harp import get_logger
 from harp.http import AlreadyHandledHttpResponse, HttpRequest, HttpResponse, RejectedRequest
+from harp.settings import DEFAULT_CLIENT_WRITE_TIMEOUT, DEFAULT_MIN_RESPONSE_BODY_RATE
 
 from ..utils.signatures import resolve_arguments
 from ..utils.types import typeof
 from .bridge.requests import HttpRequestAsgiBridge
-from .bridge.responses import HttpResponseAsgiBridge
+from .bridge.responses import HttpResponseAsgiBridge, SendTimedOut, timed_send
 from .events import (
     EVENT_CORE_CONTROLLER,
     EVENT_CORE_REQUEST,
@@ -30,7 +31,18 @@ logger = get_logger(__name__)
 class ASGIKernel:
     dispatcher: IAsyncEventDispatcher
 
-    def __init__(self, *, dispatcher=None, resolver=None, debug=False, handle_errors=True):
+    def __init__(
+        self,
+        *,
+        dispatcher=None,
+        resolver=None,
+        debug=False,
+        handle_errors=True,
+        send_timeout: float = DEFAULT_CLIENT_WRITE_TIMEOUT,
+        min_send_rate: float = DEFAULT_MIN_RESPONSE_BODY_RATE,
+    ):
+        """``send_timeout`` and ``min_send_rate`` bound the time a client may take to accept a response, see
+        :class:`~harp.asgi.bridge.responses.HttpResponseAsgiBridge`."""
         from harp.controllers import DefaultControllerResolver
 
         self.dispatcher = dispatcher or AsyncEventDispatcher()
@@ -39,15 +51,27 @@ class ASGIKernel:
         self.started = False
         self.debug = debug
         self.handle_errors = handle_errors
+        self.send_timeout = send_timeout
+        self.min_send_rate = min_send_rate
 
     async def __call__(self, scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable):
         asgi_type = scope.get("type", None)
 
         if asgi_type == "http":
-            response = await self.handle_http(scope, receive, send)
+            # A controller may write its response itself (the dashboard's static files): it is held to the same
+            # send timeout as the bridge.
+            controller_send = timed_send(send, send_timeout=self.send_timeout, min_send_rate=self.min_send_rate)
+            try:
+                response = await self.handle_http(scope, receive, controller_send)
+            except SendTimedOut:
+                logger.warning("Client too slow to take the response, cut after the send timeout.", path=scope["path"])
+                return
             if isinstance(response, AlreadyHandledHttpResponse):
                 return
-            return await HttpResponseAsgiBridge(response, send, receive).send()
+            bridge = HttpResponseAsgiBridge(
+                response, send, receive, send_timeout=self.send_timeout, min_send_rate=self.min_send_rate
+            )
+            return await bridge.send()
 
         if asgi_type == "lifespan":
             await receive()
@@ -142,6 +166,9 @@ class ASGIKernel:
 
         try:
             return await self.do_handle_http(request, tracking_send)
+
+        except SendTimedOut:
+            raise
 
         except Exception as exc:
             if not self.handle_errors:
