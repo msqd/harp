@@ -1,3 +1,24 @@
+.. _upgrading-0-15-1:
+
+Upgrading to 0.15.1
+===================
+
+Proxy
+:::::
+
+- **Query strings are forwarded as received**: a query no rule wrote to now reaches the upstream byte for byte, where
+  it was decoded and encoded again (``a=x,y`` was sent as ``a=x%2Cy``). Check three things:
+
+  - Rules reading ``request.query`` see it decoded, the upstream receives it raw, and the two can differ, on ``;``
+    above all. A rule that denies on a query parameter should first force the encoding with
+    ``request.query = request.query.copy()``.
+  - ``on_remote_request`` and ``on_remote_response`` patterns that match a query string now see it as spelled by the
+    client.
+  - The HTTP cache keeps different spellings of a query apart (``a=x,y`` and ``a=x%2Cy``), for lookup, invalidation
+    and ``PURGE`` alike. An entry stored under a re-encoded query is missed once and fetched again.
+
+  See :ref:`query string <proxy-query-string>`.
+
 .. _upgrading-0-15:
 
 Upgrading to 0.15

@@ -2,11 +2,12 @@
 The query string an origin receives (#1886), read off the request line of a raw server on a socket, on every upstream
 transport.
 
-A query no rule changed is forwarded as received. Most tests send their bytes to a real HARP server; the ones an HTTP/1
+A query no rule wrote to is forwarded as received. Most tests send their bytes to a real HARP server; the ones an HTTP/1
 server would refuse before HARP sees them hand the query to the controller as an ASGI scope.
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 
@@ -18,6 +19,7 @@ from hypercorn.config import Config
 from multidict import MultiDict
 from whistle import AsyncEventDispatcher
 
+import harp
 from harp.asgi import ASGIKernel
 from harp.asgi.bridge.requests import HttpRequestAsgiBridge
 from harp.controllers import DefaultControllerResolver
@@ -26,12 +28,15 @@ from harp.utils.network import get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
 from harp_apps.http_cache.storages import AsyncStorage
 from harp_apps.http_cache.transports import AsyncCacheTransport
+from harp_apps.http_client.events import EVENT_FILTER_HTTP_CLIENT_REQUEST
 from harp_apps.http_client.tests.raw_server import RawServer
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
 from harp_apps.http_client.transports import AsyncFilterableTransport
 from harp_apps.proxy.controllers import MAX_FORWARDED_URL_LENGTH, HttpProxyController
 from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST, EVENT_TRANSACTION_MESSAGE
 from harp_apps.proxy.settings.remote import Remote
+from harp_apps.rules.settings import RulesSettings
+from harp_apps.rules.subscribers import RulesSubscriber
 from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
 
 CACHEABLE = b"HTTP/1.1 200 OK\r\nCache-Control: max-age=300\r\nContent-Length: 2\r\n\r\nok"
@@ -128,7 +133,7 @@ def request_lines(origin: RawServer) -> list[bytes]:
         b"/q??a=1?",
     ],
 )
-async def test_an_unchanged_query_reaches_the_origin_as_received(transport, target):
+async def test_an_untouched_query_reaches_the_origin_as_received(transport, target):
     async with RawServer() as origin, harp_server(controller_for(origin.url, transport)) as get:
         assert await get(target) == b"HTTP/1.1 200 "
 
@@ -166,6 +171,10 @@ def _clear(request):
     request.query.clear()
 
 
+def _replace_with_an_empty_dict(request):
+    request.query = {}
+
+
 def _unset(request):
     request.query = None
 
@@ -179,6 +188,7 @@ def _unset(request):
         (_replace_the_query, b"/q?n=x%2Cy"),
         (_replace_with_a_dict, b"/q?n=1"),
         (_clear, b"/q"),
+        (_replace_with_an_empty_dict, b"/q"),
         (_unset, b"/q"),
     ],
 )
@@ -191,22 +201,116 @@ async def test_a_query_a_rule_changed_is_forwarded_encoded_with_the_change(trans
     assert request_lines(origin) == [b"GET " + forwarded + b" HTTP/1.1"]
 
 
-def _assign_an_equal_query(request):
-    request.query = MultiDict(request.query)
+def _assign_a_copy(request):
+    request.query = request.query.copy()
 
 
-def _assign_an_equal_value(request):
-    request.query["a"] = "x,y"
+def _assign_itself(request):
+    request.query = request.query
 
 
-@pytest.mark.parametrize("rule", [_assign_an_equal_query, _assign_an_equal_value])
-async def test_a_query_a_rule_replaced_with_an_equal_one_is_forwarded_as_received(transport, rule):
+def _set_an_equal_value(request):
+    request.query["role"] = "user"
+
+
+def _update_with_an_equal_value(request):
+    request.query.update(role="user")
+
+
+@pytest.mark.parametrize("rule", [_assign_a_copy, _assign_itself, _set_an_equal_value, _update_with_an_equal_value])
+async def test_a_query_a_rule_wrote_to_is_encoded_even_when_nothing_changed(transport, rule):
     async with RawServer() as origin:
         controller = controller_for(origin.url, transport, dispatcher=dispatcher_with(rule=rule))
+        async with harp_server(controller) as get:
+            await get(b"/q?role=user&x=1;role=admin")
+
+    assert request_lines(origin) == [b"GET /q?role=user&x=1%3Brole%3Dadmin HTTP/1.1"]
+
+
+def _only_read(request):
+    query = request.query
+    query.get("a"), query.getall("a"), "a" in query, list(query.items()), query.copy()
+    query.pop("missing", None)
+    query.popall("missing", None)
+    query.setdefault("a", "z")
+
+
+async def test_a_query_a_rule_only_read_is_forwarded_as_received(transport):
+    async with RawServer() as origin:
+        controller = controller_for(origin.url, transport, dispatcher=dispatcher_with(rule=_only_read))
         async with harp_server(controller) as get:
             await get(b"/q?a=x,y&flag")
 
     assert request_lines(origin) == [b"GET /q?a=x,y&flag HTTP/1.1"]
+
+
+@pytest.mark.parametrize(
+    "pairs",
+    [
+        [("a", "x,y"), ("a", "2")],
+        (("a", "x,y"), ("a", "2")),
+    ],
+)
+async def test_a_list_of_pairs_a_rule_assigned_is_forwarded(transport, pairs):
+    def rule(request):
+        request.query = pairs
+
+    messages = []
+    async with RawServer() as origin:
+        dispatcher = dispatcher_with(rule=rule, messages=messages)
+        recording = AsyncFilterableTransport(transport, dispatcher)
+        async with harp_server(controller_for(origin.url, recording, dispatcher=dispatcher)) as get:
+            assert await get(b"/q?b=1") == b"HTTP/1.1 200 "
+
+    assert request_lines(origin) == [b"GET /q?a=x%2Cy&a=2 HTTP/1.1"]
+    assert messages[1] == "GET /q?a=x%2Cy&a=2 HTTP/1.1"
+
+
+@pytest.mark.parametrize(
+    ["target", "forwarded"],
+    [
+        (b"/q?a=1;admin=1", b"/q?a=1%3Badmin%3D1"),
+        (b"/q?a=1%3Badmin=1", b"/q?a=1%3Badmin%3D1"),
+        (b"/q?a=%ff;admin=1", b"/q?a=%EF%BF%BD%3Badmin%3D1"),
+    ],
+)
+async def test_the_documented_deny_rule_leaves_the_upstream_no_parameter_it_did_not_see(transport, target, forwarded):
+    async with RawServer() as origin, harp_server(controller_for_the_deny_recipe(origin.url, transport)) as get:
+        assert await get(target) == b"HTTP/1.1 200 "
+
+    assert request_lines(origin) == [b"GET " + forwarded + b" HTTP/1.1"]
+
+
+@pytest.mark.parametrize("target", [b"/q?admin=1", b"/q?a=1&%61dmin=1", b"/q?admin"])
+async def test_the_documented_deny_rule_denies_the_parameter(transport, target):
+    async with RawServer() as origin, harp_server(controller_for_the_deny_recipe(origin.url, transport)) as get:
+        assert await get(target) == b"HTTP/1.1 403 "
+
+    assert origin.requests == []
+
+
+def controller_for_the_deny_recipe(url, transport) -> HttpProxyController:
+    settings = RulesSettings()
+    settings.load(os.path.join(harp.ROOT_DIR, "docs/apps/rules/examples/deny-query.toml"))
+    dispatcher = AsyncEventDispatcher()
+    RulesSubscriber(settings.ruleset).subscribe(dispatcher)
+    return controller_for(url, transport, dispatcher=dispatcher)
+
+
+async def test_remote_rules_match_the_query_as_the_client_spelled_it(transport):
+    fingerprints = []
+
+    async def on_remote_request(event):
+        fingerprints.append(event.fingerprint)
+
+    dispatcher = AsyncEventDispatcher()
+    dispatcher.add_listener(EVENT_FILTER_HTTP_CLIENT_REQUEST, on_remote_request)
+    async with RawServer() as origin:
+        filtered = AsyncFilterableTransport(transport, dispatcher)
+        async with harp_server(controller_for(origin.url, filtered)) as get:
+            await get(b"/q?a=x,y&flag")
+
+    assert fingerprints == ["GET /q?a=x,y&flag"]
 
 
 async def test_rules_and_the_record_read_a_decoded_query(transport):
