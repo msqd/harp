@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import cast
 
-from hypercorn.events import Closed
+from hypercorn.events import Closed, Updated
 
 from harp import get_logger
 from harp.asgi.bridge.responses import send_deadline
@@ -190,6 +190,88 @@ def _resetting_cut_streams(stream_send):
     return send
 
 
+async def _refuse_stream(self, stream_id: int):
+    """Answers ``400`` to a request hypercorn's ``H2Protocol`` failed to handle, and forgets the stream it was opening
+    for it. The answer does not go through the stream: what waits for the connection's sending task could block the
+    task reading the connection."""
+    from hypercorn.protocol import h2 as protocol  # its h2 library, not a dependency of ours
+
+    self.streams.pop(stream_id, None)
+    if self.stream_buffers.pop(stream_id, None) is not None:
+        with suppress(protocol.priority.MissingStreamError):
+            self.priority.remove_stream(stream_id)
+    with suppress(protocol.h2.exceptions.ProtocolError):  # already answered or reset
+        self.connection.send_headers(
+            stream_id,
+            [(b":status", b"400"), (b"content-length", b"0"), *self.config.response_headers("h2")],
+            end_stream=True,
+        )
+    await self._flush()
+    await self.send(Updated(idle=self.idle))  # else the keep-alive timeout of a connection left idle never starts
+
+
+def _failing_one_stream_at_a_time(handle_events):
+    """hypercorn's ``H2Protocol._handle_events``, where what the server fails to handle costs the client that request,
+    instead of an exception that cancels every request of the connection: a path, method or header it cannot decode, a
+    ``CONNECT`` without a path, body received once the response is complete, more priorities than it keeps."""
+    from hypercorn.protocol import h2 as protocol  # its h2 library, not a dependency of ours
+
+    events_of = protocol.h2.events
+
+    async def handle(self, events):
+        for event in events:
+            if self.closed:
+                return
+            if isinstance(event, events_of.DataReceived) and event.stream_id not in self.streams:
+                self.connection.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
+                continue
+            try:
+                await handle_events(self, [event])
+            except Exception as exc:
+                if isinstance(event, events_of.RequestReceived):
+                    # Not the message of the exception: it can hold the path.
+                    logger.warning("HTTP/2 request refused, it cannot be handled.", error=type(exc).__name__)
+                    await _refuse_stream(self, event.stream_id)
+                elif not isinstance(event, events_of.PriorityUpdated):  # a priority is only a hint
+                    raise
+        await self._flush()
+
+    handle.patched = True
+    return handle
+
+
+def _releasing_blocked_responses(send_task):
+    """hypercorn's ``H2Protocol.send_task``, releasing the responses that wait for it when it ends: nothing else empties
+    their buffers. A cancelled request still answers ``500``, and would wait forever for a task cancelled with it."""
+
+    async def send(self):
+        try:
+            await send_task(self)
+        finally:
+            for buffer in list(self.stream_buffers.values()):
+                await buffer.close()
+
+    send.patched = True
+    return send
+
+
+def _resetting_failed_connections(read_data):
+    """hypercorn's ``TCPServer._read_data``, resetting the connection when it is cancelled or fails while its client does
+    not take what is held for it: hypercorn then waits for the requests of the connection, whose last writes would wait
+    for the client."""
+
+    async def read(self):
+        try:
+            await read_data(self)
+        except BaseException:
+            if self.writer.transport.get_write_buffer_size():
+                _reset(self.writer)
+            raise
+
+    read.patched = True
+    return read
+
+
 def bound_http2_response_buffers():
     """An HTTP/2 response waits for its client like an HTTP/1.1 one, instead of piling up in memory, so that the send
     timeout cuts a client that does not read, and a response cut short resets its stream. Written for hypercorn 0.17,
@@ -214,6 +296,19 @@ def release_stalled_connections():
         TCPServer._initiate_server_close = _resetting_once_drain_times_out(TCPServer._initiate_server_close)
     if not getattr(H11Protocol.stream_send, "patched", False):
         H11Protocol.stream_send = _resetting_cut_http1_responses(H11Protocol.stream_send)
+
+
+def contain_http2_failures():
+    """A request the server cannot handle never costs its HTTP/2 connection more than itself, and a connection whose
+    tasks are cancelled, whatever the reason, is released. Written for hypercorn 0.17, the version pinned."""
+    from hypercorn.asyncio.tcp_server import TCPServer
+    from hypercorn.protocol.h2 import H2Protocol
+
+    if not getattr(H2Protocol._handle_events, "patched", False):
+        H2Protocol._handle_events = _failing_one_stream_at_a_time(H2Protocol._handle_events)
+        H2Protocol.send_task = _releasing_blocked_responses(H2Protocol.send_task)
+    if not getattr(TCPServer._read_data, "patched", False):
+        TCPServer._read_data = _resetting_failed_connections(TCPServer._read_data)
 
 
 class HypercornAdapter:
@@ -261,6 +356,7 @@ class HypercornAdapter:
 
         bound_http2_response_buffers()
         release_stalled_connections()
+        contain_http2_failures()
         hypercorn_config = self._create_hypercorn_config(self.system.binds)
         setattr(hypercorn_config, DRAIN_TIMEOUT, send_deadline(0, **send_limits(self.system.config)))
         logger.debug("🌎 serve", adapter=type(self).__name__, bind=list(hypercorn_config.bind))
