@@ -113,6 +113,9 @@ success once its body has been read. They count towards ``failure_threshold`` an
 ``success_threshold`` like probe signals, except that a URL marked down ignores proxied
 successes: only a probe or ``check_after`` brings it back.
 
+A request refused for a control character in a header, or one the HTTP transport refuses to send
+(``LocalProtocolError``, for example an invalid header value set by a rule), is never a failure of the upstream.
+
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~
 
