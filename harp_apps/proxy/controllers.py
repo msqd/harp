@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
-from httpx import AsyncClient, codes
+from httpx import AsyncClient, LocalProtocolError, codes
 from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
@@ -253,6 +253,8 @@ class HttpProxyController(AbstractHttpProxyController):
             grace_period=self.request_body_grace_period,
             idle_timeout=self.client_read_timeout,
         )
+        # Looked for in the headers as received: some are consumed, dropped or rewritten from here on.
+        invalid_header = _find_header_with_control_character(request.headers)
         tags, dropped_tags = extract_tags_from_request(request, self.tags)
         context = await self.start_transaction(request, tags=tags)
         for name, reason in dropped_tags:
@@ -260,6 +262,11 @@ class HttpProxyController(AbstractHttpProxyController):
 
         # If nothing prepared a ready to send response, it's time to forward the request.
         if not context.response:
+            if invalid_header is not None:
+                # ascii(): the name is the client's too, and ends up in the logs.
+                message = f"Bad Request (header {ascii(invalid_header)} holds a control character)"
+                return await self._reject(context.transaction, base_url, RejectedRequest(message))
+
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
@@ -510,7 +517,8 @@ class HttpProxyController(AbstractHttpProxyController):
                 verbose_message=ERR_UNHANDLED_VERBOSE_MESSAGE,
             )
 
-        if error_kind in self.remote.settings.break_on:
+        # A LocalProtocolError is our side refusing to send the request: it says nothing about the upstream.
+        if error_kind in self.remote.settings.break_on and not isinstance(exc, LocalProtocolError):
             if base_url and self.remote[base_url].failure(error_name):
                 self.remote.refresh()
 
@@ -702,6 +710,15 @@ def _has_control_or_space(raw_path: str) -> bool:
     through in ":path".
     """
     return any(char <= " " or char == "\x7f" for char in raw_path)
+
+
+#: Control characters no header value may hold: all of C0 but the tab, and DEL (RFC 9110 §5.5).
+_HEADER_CONTROL_CHARACTER = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def _find_header_with_control_character(headers) -> Optional[str]:
+    """The name of the first header whose value holds a control character, if any."""
+    return next((name for name, value in headers.items() if _HEADER_CONTROL_CHARACTER.search(value)), None)
 
 
 _PATH_SEPARATOR = re.compile(r"[/\\]")

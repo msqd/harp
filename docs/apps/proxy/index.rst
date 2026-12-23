@@ -177,6 +177,10 @@ the transaction carries the ``truncated-request-body`` marker.
       # a byte count, or a size with its unit: 512KiB, 1MiB, 10MB
       max_recorded_body_size: 4MiB
 
+**A control character in a header is refused.** A request whose header value holds a control character other than a tab
+(``0x00`` to ``0x1F``, ``0x7F``) is answered ``400``, naming the header, and never forwarded upstream. This applies to
+every header received, including those HARP would not forward. Bytes above ``0x7F`` are accepted.
+
 .. _proxy-client-read-timeout:
 
 **A silent client is cut.** A client that stops sending in the middle of a request body is answered ``408`` and
