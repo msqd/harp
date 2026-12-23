@@ -1,0 +1,1 @@
+Service definition and reference validation errors name the offending field but no longer print the value given, so a secret in a service definition stays out of logs.
