@@ -2236,7 +2236,7 @@ def test_docs_say_the_schema_can_be_bypassed_and_pod_security_admission_is_then_
 
 
 def test_upgrade_notes_name_the_numeric_image_tag_break():
-    for path in ("docs/operate/upgrading.rst", "changelog.d/1973.important.rst"):
+    for path in ("docs/operate/upgrading.rst", "docs/changelogs/0.15.0.rst"):
         text = (ROOT / path).read_text()
         assert "--set-string image.tag=1950" in text or "``--set-string``" in text, path
         assert "``--set image.tag=1950``" in text, path
