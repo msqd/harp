@@ -115,6 +115,35 @@ async def test_trickling_client_gets_408_and_is_not_forwarded(stack, interval):
     assert origin.bodies == []
 
 
+async def test_burst_then_trickle_gets_408_and_is_not_forwarded(stack):
+    origin, port = stack
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    # a fast start worth a minute at the minimum rate, then a byte at shorter intervals than the silence timeout
+    writer.write(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 1048576\r\n\r\n" + b"x" * (64 * MIN_RATE))
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+
+    async def trickle():
+        try:
+            while True:
+                await asyncio.sleep(IDLE * 0.6)
+                writer.write(b"x")
+                await writer.drain()
+        except ConnectionError:
+            pass
+
+    task = asyncio.ensure_future(trickle())
+    try:
+        response = await asyncio.wait_for(reader.read(), 10)
+    finally:
+        task.cancel()
+        writer.close()
+
+    assert response.startswith(b"HTTP/1.1 408")
+    assert loop.time() - start < GRACE + 2 * IDLE  # cut once the credit earned by the burst is spent
+    assert origin.bodies == []
+
+
 async def test_slow_upload_above_the_minimum_rate_completes(stack):
     origin, port = stack
     reader, writer = await asyncio.open_connection("127.0.0.1", port)

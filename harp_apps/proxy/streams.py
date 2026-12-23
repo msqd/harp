@@ -113,9 +113,11 @@ class MinRateStream(AsyncByteStream):
     """Passes a request body through, and gives up on a client sending it too slowly or not at all.
 
     A client silent for ``idle_timeout`` seconds raises :class:`RequestBodyStalled`. Once ``grace_period`` seconds have
-    elapsed, the body must also have reached an average of ``min_rate`` bytes per second, otherwise
-    :class:`RequestBodyTooSlow` is raised, without waiting for the next chunk. A ``min_rate`` of zero disables the
-    rate check. Only the request is concerned: a response streaming to a silent client is not.
+    elapsed, the body must also keep up with ``min_rate`` bytes per second, otherwise :class:`RequestBodyTooSlow` is
+    raised, without waiting for the next chunk. A client sending faster gets ahead of the minimum rate by at most
+    ``idle_timeout`` seconds: a fast start cannot pay for a trickle afterwards. A ``min_rate`` of zero disables the
+    rate check. Only the request is concerned (see :class:`~harp.asgi.bridge.responses.HttpResponseAsgiBridge` for a
+    response).
     """
 
     def __init__(self, stream: AsyncByteStream, *, min_rate: float, grace_period: float, idle_timeout: float):
@@ -124,18 +126,17 @@ class MinRateStream(AsyncByteStream):
         self._grace_period = grace_period
         self._idle_timeout = idle_timeout
 
-    def _rate_deadline(self, start: float, received: int) -> float:
-        """Moment at which, should nothing more arrive, the average rate falls below the minimum."""
-        return start + max(self._grace_period, received / self._min_rate)
-
     async def __aiter__(self) -> AsyncIterator[bytes]:
-        start, received = monotonic(), 0
+        start = monotonic()
+        # Moment at which, should nothing more arrive, the body falls behind the minimum rate. Each chunk pushes it
+        # further, never more than the idle timeout ahead of its arrival.
+        paid_until = start
         chunks = aiter(self._stream)
         while True:
             now = monotonic()
             idle_deadline = now + self._idle_timeout
             deadline, error = idle_deadline, RequestBodyStalled
-            if self._min_rate and (rate_deadline := self._rate_deadline(start, received)) < idle_deadline:
+            if self._min_rate and (rate_deadline := max(start + self._grace_period, paid_until)) < idle_deadline:
                 deadline, error = rate_deadline, RequestBodyTooSlow
             try:
                 chunk = await asyncio.wait_for(anext(chunks), max(deadline - now, 0))
@@ -143,7 +144,8 @@ class MinRateStream(AsyncByteStream):
                 return
             except TimeoutError:
                 raise error() from None
-            received += len(chunk)
+            if self._min_rate:
+                paid_until = min(paid_until + len(chunk) / self._min_rate, monotonic() + self._idle_timeout)
             yield chunk
 
     async def aclose(self) -> None:

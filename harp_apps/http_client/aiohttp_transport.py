@@ -11,6 +11,7 @@ from aiohttp import hdrs
 from multidict import CIMultiDict
 
 from harp.utils.bytes import HEADER_ENCODING
+from .bodies import release_body
 
 # What httpx's default transport allows.
 DEFAULT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=None, keepalive_expiry=5.0)
@@ -187,6 +188,9 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
             )
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
             raise _translate(exc, request) from exc
+        finally:
+            # Read above into the request: the response stream keeps the request, and must not keep its body.
+            release_body(request)
 
         return httpx.Response(
             response.status,

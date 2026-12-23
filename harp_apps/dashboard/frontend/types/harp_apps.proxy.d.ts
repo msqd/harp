@@ -33,6 +33,8 @@ declare namespace Apps.Proxy {
     client_read_timeout?: number;
     min_request_body_rate?: number;
     request_body_grace_period?: number;
+    client_write_timeout?: number;
+    min_response_body_rate?: number;
     trusted_proxies?: string[];
     tags?: TagsSettings;
   }
