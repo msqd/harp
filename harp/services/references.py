@@ -13,6 +13,7 @@ class BaseReference(BaseModel):
     Base class for references. Mostly there to add some interface documentation.
 
     """
+
     # Validation errors name the offending field, never the value: a secret in a service definition must not reach
     # the logs.
     model_config = ConfigDict(hide_input_in_errors=True)

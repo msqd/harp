@@ -43,6 +43,7 @@ def test_cfgref_default_applies_to_missing_settings_on_a_model():
     ref = LazySettingReference("nope.x", default="fallback")
     assert ref.resolve(HttpClientSettings()) == "fallback"
 
+
 def test_service_reference_errors_do_not_leak_input():
     with pytest.raises(ValidationError) as exc:
         LazyServiceReference(target={"dsn": "postgresql://user:s3cret@db/harp"})

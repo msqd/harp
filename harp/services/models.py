@@ -103,6 +103,9 @@ class BaseServiceDefinitionCollection(BaseModel):
 
     """
 
+    # The outermost model decides what its validation errors print, and collections load the service files.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     services: Sequence[
         Annotated[
             Union[
