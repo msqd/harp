@@ -1,0 +1,10 @@
+[rules."*"."*"]
+on_request = """
+from harp.http import HttpResponse
+
+# Forward the query as this rule reads it, not as the client spelled it.
+request.query = request.query.copy()
+
+if "admin" in request.query:
+    response = HttpResponse("Forbidden", status=403)
+"""
