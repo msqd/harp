@@ -106,7 +106,10 @@ def test_codings_are_counted_after_normalising(encoding, rejected):
         assert list(decoder.decode(b"")) == []
 
 
-@pytest.mark.parametrize("encoding", ["br", "zstd", "compress", "gzip, br", "br, gzip"])
+@pytest.mark.parametrize(
+    "encoding",
+    ["br", "zstd", "compress", "gzip, br", "br, gzip", "br, br, br, br, br", "gzip,identity,identity,identity,br"],
+)
 def test_a_body_that_cannot_be_decoded_comes_out_as_it_went_in(encoding):
     assert not is_decodable(encoding)
     assert decode_all(encoding, b"as sent") == [b"as sent"]

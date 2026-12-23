@@ -61,7 +61,8 @@ Core storage
 Each transaction stores the messages it carried. The ``request`` message holds the headers as the client sent them,
 before any rule ran: a header a rule removes is still stored (see :doc:`redaction`). Its method, path, query and body
 are the ones after the rules ran, so the message mixes both states. When HARP sends the request to a remote, a ``forwarded-request`` message holds the headers it
-sent: the ``Host`` and ``User-Agent`` it set, forwarding headers, endpoint credentials, headers set by ``on_request``
+sent: the ``Host`` and ``User-Agent`` it set, the ``Accept-Encoding`` it narrowed (see :ref:`proxy-content-codings`),
+forwarding headers, endpoint credentials, headers set by ``on_request``
 and ``on_remote_request`` rules. It has headers and no body, follows the same redaction and ``no-store`` rules as the
 request, and is absent when no request left: no remote available, a response set by a rule (``on_request`` or
 ``on_remote_request``), or an answer served from the cache. A stale entry revalidated upstream is stored as cached,

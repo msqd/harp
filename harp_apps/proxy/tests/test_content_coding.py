@@ -101,6 +101,10 @@ def sent_accept_encoding(raw_request: bytes) -> list[str]:
         (["gzip;q=oops"], "identity"),
         ([""], "identity"),
         (["br", "gzip;q=0.5", "zstd, deflate"], "gzip;q=0.5, deflate"),
+        (["gzip;\tq=0.5"], "gzip;q=0.5"),
+        (["gzip\t;q=0.5"], "gzip;q=0.5"),
+        (["br,\tgzip\t;\tq\t=\t0.5"], "gzip;q=0.5"),
+        (["gzip;\tq=0, *"], "deflate"),
     ],
 )
 async def test_the_upstream_is_only_asked_for_codings_harp_decodes(transport, client, upstream):
@@ -112,7 +116,11 @@ async def test_the_upstream_is_only_asked_for_codings_harp_decodes(transport, cl
         assert sent_accept_encoding(server.requests[0]) == [upstream]
 
 
-@pytest.mark.parametrize("coding", ["br", "zstd", "compress", "gzip, br", "br, gzip"])
+# more codings than HARP would decode, in lists it does not decode anyway
+LONG_LISTS = ["br, br, br, br, br", "gzip,identity,identity,identity,br"]
+
+
+@pytest.mark.parametrize("coding", ["br", "zstd", "compress", "gzip, br", "br, gzip", *LONG_LISTS])
 async def test_a_coding_harp_does_not_decode_passes_through_with_its_header(transport, coding):
     async with RawServer(encoded_reply(coding, OPAQUE)) as server:
         recorded = RecordedResponses()
@@ -178,9 +186,20 @@ async def test_a_response_without_a_body_names_the_coding_like_one_with_it(trans
         assert "content-length" not in response.headers
 
 
-@pytest.mark.parametrize("coding", ["br", "gzip"])
+async def test_too_many_codings_harp_decodes_are_a_decoding_error(transport):
+    async with RawServer(encoded_reply("gzip, identity, identity, identity, identity", gzip.compress(PLAIN))) as server:
+        controller = controller_for(server.url, transport)
+
+        response = await controller(HttpRequest())
+
+        with pytest.raises(httpx.DecodingError, match="Too many content codings"):
+            await read_all(response)
+
+
+@pytest.mark.parametrize("coding", ["br", "gzip", *LONG_LISTS])
 async def test_a_cache_hit_answers_like_the_miss(transport, coding):
-    body = OPAQUE if coding == "br" else gzip.compress(PLAIN)
+    decoded = coding == "gzip"
+    body = gzip.compress(PLAIN) if decoded else OPAQUE
     reply = encoded_reply(coding, body, "Cache-Control: max-age=300")
     async with RawServer(reply) as server:
         controller = controller_for(server.url, transport, client=cached(transport))
@@ -189,8 +208,8 @@ async def test_a_cache_hit_answers_like_the_miss(transport, coding):
         bodies = [await read_all(response) for response in responses]
 
         assert responses[1].headers["x-cache"] == "HIT"
-        assert bodies == [OPAQUE if coding == "br" else PLAIN] * 2
-        assert [r.headers.get("content-encoding") for r in responses] == ["br" if coding == "br" else None] * 2
+        assert bodies == [PLAIN if decoded else OPAQUE] * 2
+        assert [r.headers.get("content-encoding") for r in responses] == [None if decoded else coding] * 2
         assert [sent_accept_encoding(request) for request in server.requests] == [["gzip"]]
 
 
@@ -204,7 +223,7 @@ async def test_the_recorded_request_keeps_what_the_client_sent(transport):
         assert recorded.recorded[0].headers.getall("accept-encoding") == ["br", "gzip"]
 
 
-@pytest.mark.parametrize("coding", ["br", "gzip, br"])
+@pytest.mark.parametrize("coding", ["br", "gzip, br", *LONG_LISTS])
 async def test_a_real_client_receives_what_the_upstream_encoded(transport, coding):
     async with RawServer(encoded_reply(coding, OPAQUE)) as server:
         async with served(controller_for(server.url, transport)) as url, httpx.AsyncClient() as client:

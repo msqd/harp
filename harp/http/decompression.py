@@ -5,9 +5,9 @@ Here gzip and deflate (zlib) are decoded with a maximum output size per step, so
 in constant memory. A body in any other coding (brotli, zstd, compress...), alone or in a list, is left as it is, its
 whole ``Content-Encoding`` still to apply: see :func:`is_decodable`.
 
-At most ``MAX_CODINGS`` (4) codings may be stacked in one ``Content-Encoding``, ``identity`` included and empty items
-not counted, case and spaces ignored; more is a
-:class:`httpx.DecodingError`, raised when the body is first decoded, like corrupt data.
+At most ``MAX_CODINGS`` (4) codings may be stacked in a ``Content-Encoding`` decoded here, ``identity`` included and
+empty items not counted, case and spaces ignored; more is a :class:`httpx.DecodingError`, raised when the body is first
+decoded, like corrupt data.
 """
 
 import typing as tp
@@ -56,7 +56,7 @@ def narrow_accept_encoding(values: tp.Sequence[str]) -> str:
     weights = {}
     for item in ",".join(values).split(","):
         coding, _, weight = item.partition(";")
-        weights[_coding_name(coding)] = weight.replace(" ", "").lower()
+        weights[_coding_name(coding)] = weight.replace(" ", "").replace("\t", "").lower()
     if "*" in weights:
         for coding in DECODABLE_CODINGS:
             weights.setdefault(coding, weights["*"])
@@ -127,10 +127,10 @@ class BoundedDecoder:
         codings = _codings(content_encoding)
         self._error: tp.Optional[httpx.DecodingError] = None
         self._stages: tp.List[_ZlibStage] = []
+        if not is_decodable(content_encoding):
+            return
         if len(codings) > MAX_CODINGS:
             self._error = httpx.DecodingError(f"Too many content codings: {len(codings)} (at most {MAX_CODINGS})")
-            return
-        if not is_decodable(content_encoding):
             return
         # The codings were applied in the order listed: they are undone in reverse.
         stages = (_stage(coding, step) for coding in reversed(codings))
