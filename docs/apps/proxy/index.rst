@@ -155,12 +155,17 @@ Repeated response headers
 
     A header the upstream sends on several lines reaches the client on as many lines.
 
-Every header line of the upstream reaches the client, in order within a name: two ``Set-Cookie`` lines stay two. The
-transaction records them all, and a response served from the :doc:`http cache </apps/http_cache/index>` keeps them.
-Not passed on, on any line: the hop-by-hop headers (those ``Connection`` names included), ``Server`` and ``Date``.
-``Content-Encoding`` follows :ref:`the content codings rules <proxy-content-codings>`, its lines joined into one. The names are
-sent in lower case.
-With the http cache, an upstream header named ``x-harp-lines-*`` is dropped: HARP keeps that prefix for itself.
+A header the upstream sends on several lines reaches the client on each of them, in order within a name: two
+``Set-Cookie`` lines stay two. The transaction records them all, and a response served from the
+:doc:`http cache </apps/http_cache/index>` keeps them. The names are sent in lower case. The exceptions:
+
+- The hop-by-hop headers (those ``Connection`` names included), ``Server`` and ``Date`` are not passed on.
+- ``Content-Encoding`` follows :ref:`the content codings rules <proxy-content-codings>`, its lines joined into one.
+- The headers HARP sets itself replace every line of the upstream's: ``X-Request-Id``, and with the http cache
+  ``X-Cache`` and, on a hit, ``Age``.
+- With the http cache, the fields named by ``Cache-Control: no-cache="..."`` or ``private="..."`` (the latter for a
+  shared cache, the default) are dropped from a response the cache stores, on the miss that stores it too.
+- With the http cache, an upstream header named ``x-harp-lines-*`` is dropped: HARP keeps that prefix for itself.
 
 .. _proxy-content-codings:
 

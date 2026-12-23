@@ -379,7 +379,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             if event.max_body_size is not None and len(body) > event.max_body_size:
                 body = body[: event.max_body_size]
                 event.transaction.markers.add(TRUNCATED_REQUEST_BODY)
-            content_blob = await Blob.afrom_data(body, content_type=event.message.headers.get("content-type"))
+            content_blob = await Blob.afrom_data(body, content_type=event.message.headers.getone("content-type", None))
             await self.push(partial(self.blob_storage.put, content_blob), ignore_errors=True)
             message_data["body"] = content_blob.id
         elif not skip_body:

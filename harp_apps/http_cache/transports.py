@@ -45,10 +45,8 @@ def _httpx_to_internal(value):
     fills: the body is passed on as it arrives instead."""
     value.headers.encoding = HEADER_ENCODING
     internal = _hishel_httpx_to_internal(value)
-    if isinstance(value, httpx.Response):
-        remember_lines(internal.headers, value.headers.multi_items())
-        if not value.is_stream_consumed:
-            internal = replace(internal, stream=UpstreamBody(value))
+    if isinstance(value, httpx.Response) and not value.is_stream_consumed:
+        internal = replace(internal, stream=UpstreamBody(value))
     return internal
 
 
@@ -315,5 +313,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         dropped = hop_by_hop_names(response.headers) - {"content-length"}
         for name in [name for name in response.headers if name.lower() in dropped]:
             del response.headers[name]
+        # After the drop, which ``Connection`` steers: it must not name the notes.
+        remember_lines(response.headers, httpx_response.headers.multi_items())
         _expire_malformed_expires(response)
         return response

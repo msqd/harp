@@ -1,10 +1,47 @@
 import json
+from collections.abc import KeysView
 from httpx import AsyncByteStream, ByteStream, codes
 from multidict import CIMultiDict
 from typing import Optional
 
-from harp.utils.bytes import ensure_bytes
+from harp.utils.bytes import ensure_bytes, header_str
 from .typing import BaseHttpMessage
+
+
+_MISSING = object()
+
+
+class ResponseHeaders(CIMultiDict):
+    """Response headers, where a name sent on several lines reads as one text, its lines joined with ``", "``.
+
+    ``[]``, ``get``, ``pop`` and ``setdefault`` give that text, and iterating gives each name once. ``getall``,
+    ``popall``, ``popone``, ``add`` and ``items`` work on the lines. Removing or assigning a name acts on every line.
+    """
+
+    def __getitem__(self, name):
+        return self._join(self.getall(name))
+
+    def get(self, name, default=None):
+        return self[name] if name in self else default
+
+    def pop(self, name, default=_MISSING):
+        if default is not _MISSING and name not in self:
+            return default
+        return self._join(self.popall(name))
+
+    def setdefault(self, name, default=None):
+        super().setdefault(name, default)
+        return self[name]
+
+    def __iter__(self):
+        return iter({name.lower(): name for name, _ in self.items()}.values())
+
+    def keys(self):
+        return KeysView(self)
+
+    @staticmethod
+    def _join(lines):
+        return lines[0] if len(lines) == 1 else ", ".join(map(header_str, lines))
 
 
 class HttpResponse(BaseHttpMessage):
@@ -24,7 +61,7 @@ class HttpResponse(BaseHttpMessage):
 
         self._body = ensure_bytes(body)
         self._status = int(status)
-        self._headers = CIMultiDict(headers or {})
+        self._headers = ResponseHeaders(headers or {})
         self._stream: AsyncByteStream = ByteStream(self._body)
 
         if content_type:
@@ -62,12 +99,12 @@ class HttpResponse(BaseHttpMessage):
         return reason_phrase
 
     @property
-    def headers(self) -> CIMultiDict:
+    def headers(self) -> ResponseHeaders:
         return self._headers
 
     @headers.setter
     def headers(self, headers: CIMultiDict):
-        self._headers = CIMultiDict(headers)
+        self._headers = ResponseHeaders(headers)
 
     @property
     def content_type(self) -> str:

@@ -3,6 +3,8 @@ Response headers the upstream sends on several lines, against a real upstream on
 transport: each line reaches the client, in order within a name (#1589).
 """
 
+from zlib import crc32
+
 import httpx
 import pytest
 
@@ -97,10 +99,10 @@ async def test_every_line_is_kept_on_a_cache_miss_then_on_a_hit(transport):  # n
     async with RawServer(reply(CACHEABLE)) as server:
         controller = controller_for(server.url, transport, client=cached(transport))
 
-        responses = [await controller(HttpRequest()) for _ in range(1)]
-        await read_all(responses[0])
-        responses.append(await controller(HttpRequest()))
-        await read_all(responses[1])
+        responses = []
+        for _ in range(2):
+            responses.append(await controller(HttpRequest()))
+            await read_all(responses[-1])
 
         assert [r.headers["x-cache"] for r in responses] == ["MISS", "HIT"]
         assert [lines_of(r.headers, CACHED_NAMES) for r in responses] == [CACHED_EXPECTED] * 2
@@ -173,7 +175,7 @@ async def test_an_upstream_cannot_write_the_notes_the_cache_keeps(transport, not
     [
         ([], ["</a>", "</b>"]),
         ([("Link", "</c>"), ("Link", "</d>")], ["</c>", "</d>"]),
-        # the same text as the stored lines joined, on one line: it must not be cut into them
+        # one line, as long as the stored lines joined: it must not be cut where they were
         ([("Link", "</c>, </d>")], ["</c>, </d>"]),
     ],
     ids=["kept", "replaced-by-several", "replaced-by-one"],
@@ -192,8 +194,41 @@ async def test_a_revalidation_updates_the_lines(transport, revalidation, expecte
         assert response.headers.getall("link") == expected
 
 
-async def test_an_excluded_header_leaves_no_trace_of_its_lines_in_the_cache(transport):  # noqa: F811
-    headers = [("Cache-Control", 'max-age=300, no-cache="X-Private"'), ("X-Private", "a"), ("X-Private", "b")]
+@pytest.mark.parametrize(
+    "note", ["not a note", "", "{checksum}", "{checksum} x", "{checksum} 4", "{checksum} 3 5", "{checksum} -1 11"]
+)
+async def test_an_unreadable_note_leaves_the_stored_text_as_it_is(transport, note):  # noqa: F811
+    async with RawServer(reply([("Cache-Control", "max-age=300"), ("Link", "</a>"), ("Link", "</b>")])) as server:
+        blobs = MemoryBlobStorage()
+        controller = controller_for(server.url, transport, client=cached(transport, blobs))
+        await read_all(await controller(HttpRequest()))
+        checksum = crc32(b"</a>, </b>")
+        valid = f"x-harp-lines-link: {checksum} 4 4".encode()
+        [stored] = [blob for blob in blobs._blobs.values() if valid in blob.data]
+        stored.data = stored.data.replace(valid, f"x-harp-lines-link: {note.format(checksum=checksum)}".encode())
+
+        response = await controller(HttpRequest())
+
+        assert await read_all(response) == b"ok"
+        assert response.headers["x-cache"] == "HIT"
+        assert response.headers.getall("link") == ["</a>, </b>"]
+
+
+async def test_connection_cannot_remove_the_notes_the_cache_keeps(transport):  # noqa: F811
+    headers = [("Connection", "x-harp-lines-link"), ("Link", "</a>"), ("Link", "</b>")]
+    async with RawServer(reply([*headers, ("Cache-Control", "max-age=300")])) as server:
+        controller = controller_for(server.url, transport, client=cached(transport))
+
+        for _ in range(2):
+            response = await controller(HttpRequest())
+            await read_all(response)
+
+            assert response.headers.getall("link") == ["</a>", "</b>"]
+
+
+@pytest.mark.parametrize("directive", ["no-cache", "private"])
+async def test_an_excluded_header_leaves_no_trace_of_its_lines_in_the_cache(transport, directive):  # noqa: F811
+    headers = [("Cache-Control", f'max-age=300, {directive}="X-Private"'), ("X-Private", "a"), ("X-Private", "b")]
     async with RawServer(reply(headers)) as server:
         blobs = MemoryBlobStorage()
         controller = controller_for(server.url, transport, client=cached(transport, blobs))
