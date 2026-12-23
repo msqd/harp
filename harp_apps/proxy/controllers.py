@@ -22,6 +22,7 @@ from harp.http import (
     HttpResponse,
     RejectedRequest,
 )
+from harp.http.decompression import is_decodable
 from harp.http.utils import HOP_BY_HOP_HEADERS, hop_by_hop_names, parse_cache_control
 from harp.models import Transaction
 from harp.utils.api import api
@@ -407,10 +408,15 @@ class HttpProxyController(AbstractHttpProxyController):
 
         # Filter out certain headers from the response. RFC 9110 §7.6.1 binds an intermediary in
         # both directions, so the upstream's connection-specific fields stop here just as the
-        # client's do on the way out. `content-encoding` and the identifying `server`/`date` are
-        # dropped for their own reasons, unrelated to the hop.
-        dropped = hop_by_hop_names(response.headers) | {"server", "date", "content-encoding"}
+        # client's do on the way out. The identifying `server`/`date` are dropped for their own
+        # reasons, unrelated to the hop.
+        dropped = hop_by_hop_names(response.headers) | {"server", "date"}
         headers = {k: v for k, v in response.headers.multi_items() if k.lower() not in dropped}
+        # A body HARP decodes goes out decoded, without its `content-encoding`; any other goes out as it came.
+        if is_decodable(response.headers.get("content-encoding")):
+            headers.pop("content-encoding", None)
+        elif "content-encoding" in headers:
+            headers["content-encoding"] = response.headers["content-encoding"]  # every line of it
 
         # Store the status class in the transaction extras for later use
         transaction.extras["status_class"] = f"{response.status_code // 100}xx"
