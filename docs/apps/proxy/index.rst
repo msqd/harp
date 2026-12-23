@@ -204,8 +204,9 @@ the transaction carries the ``truncated-request-body`` marker.
 (``0x00`` to ``0x1F``, ``0x7F``), or whose header name is not a token (:rfc:`9110#section-5.6.2`, ``x(`` for instance),
 is answered ``400``, naming the header, and never forwarded upstream. This applies to every header received, including
 those HARP would not forward. Bytes above ``0x7F`` are accepted in a value. Some characters are refused by the server
-itself: NUL, CR, LF, and VT and FF over HTTP/1.1, in a value, with a bare ``400`` that names no header, and most invalid
-names, with that same ``400`` over HTTP/1.1 or by closing the connection over HTTP/2. No transaction is recorded then.
+itself: NUL, CR, LF, and VT and FF over HTTP/1.1, in a value, and most invalid names. Over HTTP/1.1 it answers a bare
+``400`` that names no header; over HTTP/2 it closes the connection without an answer, which also cuts the other requests
+in progress on it. No transaction is recorded then.
 
 .. _proxy-client-read-timeout:
 
