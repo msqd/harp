@@ -9,8 +9,10 @@ Upgrading? :doc:`The upgrading page </operate/upgrading>` has a section per vers
     :maxdepth: 1
 
     0.15.0
+    0.14.2
     0.14.1
     0.14.0
+    0.13.2
     0.13.1
     0.13.0
     0.12.0
