@@ -9,10 +9,10 @@
   ▶▶ Remote Request (httpx.Request)
   GET /hostname HTTP/1.1
   accept: */*
-  accept-encoding: gzip, deflate
   connection: keep-alive
   host: <host>
   user-agent: <user-agent>
+  accept-encoding: gzip, deflate
   ◀◀ Remote Response (httpx.Response)
   HTTP/1.1 200 OK
   access-control-allow-credentials: true
