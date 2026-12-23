@@ -1,1 +1,0 @@
-The Helm chart published on each release carries a signed build provenance attestation, checked with ``gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:<version> -R msqd/harp``.

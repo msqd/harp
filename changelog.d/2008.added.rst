@@ -1,1 +1,0 @@
-Server limits: the new ``http_server`` application, loaded by default, holds ``http_server.http2_max_concurrent_streams`` (32 by default, down from Hypercorn's 100) and ``http_server.backlog``, which reach Hypercorn on every port; Hypercorn has no cap on accepted connections.

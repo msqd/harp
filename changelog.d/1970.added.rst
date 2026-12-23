@@ -1,1 +1,0 @@
-The Helm chart takes `image.digest`, and the chart packaged for a release pins the HARP image by the digest the release pushed.

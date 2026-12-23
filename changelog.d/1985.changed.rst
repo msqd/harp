@@ -1,1 +1,0 @@
-The Docker image drops the package manager, util-linux, login and perl (202 vulnerabilities down to 93, HIGH 51 down to 8) and moves to the latest python:3.14-slim.

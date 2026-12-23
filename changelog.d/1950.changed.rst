@@ -1,1 +1,0 @@
-The Helm chart's ``postgresql.enabled: true`` deploys its own PostgreSQL (official ``postgres`` image pinned by tag and digest, hardened like the HARP pod) instead of the withdrawn Bitnami subchart, and HARP stores its transactions there with no other setting, through a generated password kept in a Secret across ``helm upgrade`` (or ``postgresql.auth.existingSecret``).

@@ -1,1 +1,0 @@
-Docs and PyPI project links point at stable docs and the public Docker Hub page; container examples publish their port and use ``--init``; the Helm page takes the chart version from the release.

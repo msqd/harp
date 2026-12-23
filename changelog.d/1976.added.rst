@@ -1,1 +1,0 @@
-The Helm chart reads HARP settings from a Secret of yours (``configSecret``, a ``harp.yaml`` key merged over ``config``), keeping passwords such as ``storage.url``'s out of the ConfigMap; ``container.env`` entries accept ``valueFrom``.

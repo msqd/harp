@@ -1,1 +1,0 @@
-The dashboard header shows an "Update available" notice, linking the release notes, when a newer HARP release exists.
