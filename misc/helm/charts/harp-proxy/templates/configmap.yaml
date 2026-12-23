@@ -1,27 +1,11 @@
+{{- $_ := include "harp-proxy.layout" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: '{{ include "harp-proxy.fullname" . }}'
+  labels:
+    {{- include "harp-proxy.labels" . | nindent 4 }}
 data:
+  # `config` as is.
   harp.yaml: |
-    proxy:
-      endpoints:
-        {{- range .Values.endpoints }}
-        - port: "{{ .port }}"
-          name: "{{ .name }}"
-          {{- if .url }}
-          url: "{{ .url }}"
-          {{- end }}
-          {{- if .remote }}
-          remote:
-            {{ toYaml .remote | nindent 12 }}
-          {{- end }}
-        {{- end }}
-
-    {{- if .Values.settings }}
-    {{ toYaml .Values.settings | nindent 4 }}
-    {{- end }}
-
-    {{- if .Values.harp.settings }}
-    {{ toYaml .Values.harp.settings | nindent 4 }}
-    {{- end }}
+    {{- toYaml (.Values.config | default dict) | nindent 4 }}

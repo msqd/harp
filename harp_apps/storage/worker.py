@@ -15,6 +15,7 @@ from harp.utils.background import AsyncWorkerQueue
 from harp_apps.proxy.events import (
     EVENT_TRANSACTION_ENDED,
     EVENT_TRANSACTION_MESSAGE,
+    EVENT_TRANSACTION_REMOTE,
     EVENT_TRANSACTION_STARTED,
     HttpMessageEvent,
     TransactionEvent,
@@ -55,7 +56,10 @@ UNSAMPLED_COUNTER = Counter(
 
 DROPPED_KINDS = ("transactions", "messages", "bodies")
 
-#: Backlog size (queued jobs) at which each pressure level starts. A request is about 8 jobs.
+#: Message kinds that carry the caller's request: its markers (skip, no-store) apply to them alike.
+REQUEST_SIDE_KINDS = ("request", "forwarded-request")
+
+#: Backlog size (queued jobs) at which each pressure level starts. A request is about 11 jobs.
 PRESSURE_LEVELS = {level: 10**level for level in range(1, 5)}
 
 # Expose every series at 0 from startup, so alerts and rate() never face a missing series.
@@ -184,8 +188,9 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         """Adds drops to the hour of ``at``. The hour keeps the latest ``at``: the metric value is stamped inside it."""
         hour = at.replace(minute=0, second=0, microsecond=0)
         kept_at, kept = self._unpersisted.get(hour, (at, {}))
-        merged = {kind: kept.get(kind, 0) + counts.get(kind, 0) for kind in (*kept, *counts)}
-        self._unpersisted[hour] = (max(kept_at, at), merged)
+        for kind, count in counts.items():
+            kept[kind] = kept.get(kind, 0) + count
+        self._unpersisted[hour] = (max(kept_at, at), kept)
 
     def _take_unpersisted(self) -> list[tuple[datetime, dict[str, int], bool]]:
         """The batches to write, the failed ones (flagged) first."""
@@ -229,6 +234,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
     def register_events(self, dispatcher: IAsyncEventDispatcher):
         dispatcher.add_listener(EVENT_TRANSACTION_STARTED, self.on_transaction_started)
         dispatcher.add_listener(EVENT_TRANSACTION_MESSAGE, self.on_transaction_message)
+        dispatcher.add_listener(EVENT_TRANSACTION_REMOTE, self.on_transaction_remote)
         dispatcher.add_listener(EVENT_TRANSACTION_ENDED, self.on_transaction_ended)
 
     def cleanup(self):
@@ -287,14 +293,14 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
         markers = event.transaction.markers
         if "no-store" not in _cache_control_directives(event.message):
             return
-        if event.message.kind == "request":
+        if event.message.kind in REQUEST_SIDE_KINDS:
             markers.update((NO_STORE_REQUEST, NO_STORE_RESPONSE))
         elif event.message.kind == "response":
             markers.add(NO_STORE_RESPONSE)
 
     @staticmethod
     def _is_no_store(event: HttpMessageEvent) -> bool:
-        wanted = NO_STORE_REQUEST if event.message.kind == "request" else NO_STORE_RESPONSE
+        wanted = NO_STORE_REQUEST if event.message.kind in REQUEST_SIDE_KINDS else NO_STORE_RESPONSE
         return wanted in event.transaction.markers
 
     async def on_transaction_message(self, event: HttpMessageEvent):
@@ -310,7 +316,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip this entire message
         skip_message = (
-            event.message.kind == "request"
+            event.message.kind in REQUEST_SIDE_KINDS
             and SKIP_REQUEST_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_STORAGE in event.transaction.markers
@@ -339,7 +345,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip headers
         skip_headers = (
-            event.message.kind == "request"
+            event.message.kind in REQUEST_SIDE_KINDS
             and SKIP_REQUEST_HEADERS_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_HEADERS_STORAGE in event.transaction.markers
@@ -360,7 +366,8 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         # Check if we should skip body
         skip_body = (
-            event.message.kind == "request"
+            event.message.kind == "forwarded-request"
+            or event.message.kind == "request"
             and SKIP_REQUEST_BODY_STORAGE in event.transaction.markers
             or event.message.kind == "response"
             and SKIP_RESPONSE_BODY_STORAGE in event.transaction.markers
@@ -393,6 +400,25 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
 
         await self.push(create_message)
 
+    async def on_transaction_remote(self, event: TransactionEvent):
+        """Record the remote as soon as it is chosen, so in-progress transactions already match a remote filter.
+
+        The worker is a single FIFO consumer: this update always runs after the insert of the transaction."""
+        if SKIP_STORAGE in event.transaction.markers:
+            return
+
+        transaction_id = event.transaction.id
+        remote = event.transaction.extras.get("remote")
+
+        async def update_remote():
+            async with self.engine.connect() as conn:
+                await conn.execute(
+                    update(SqlTransaction).where(SqlTransaction.id == transaction_id).values(x_remote=remote)
+                )
+                await conn.commit()
+
+        await self.push(update_remote)
+
     async def on_transaction_ended(self, event: TransactionEvent):
         if SKIP_STORAGE in event.transaction.markers:
             return
@@ -404,6 +430,7 @@ class StorageAsyncWorkerQueue(AsyncWorkerQueue):
             "elapsed": event.transaction.elapsed,
             "ttfb": event.transaction.ttfb,
             "tpdex": event.transaction.tpdex,
+            "x_remote": event.transaction.extras.get("remote"),
             "x_status_class": event.transaction.extras.get("status_class"),
             "x_cached": encode_cache_flag(event.transaction.extras.get("cached")),
             "markers": encode_markers(event.transaction.markers),

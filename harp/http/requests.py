@@ -3,7 +3,7 @@ from base64 import b64decode
 from typing import Optional
 
 from httpx import AsyncByteStream, ByteStream
-from multidict import CIMultiDict
+from multidict import CIMultiDict, MultiDict
 
 from .bridges import HttpRequestStubBridge
 from .errors import ClientDisconnected
@@ -40,6 +40,9 @@ class HttpRequest(BaseHttpMessage):
         self.client_ipaddr = self._impl.get_client_ipaddr()
         self._headers = self._impl.get_headers()
         self._stream = self._impl.get_stream()
+        #: The headers as the client sent them, set once the proxy took the request in: rules edit ``headers`` in
+        #: place afterwards, and the recording keeps these.
+        self.received_headers: Optional[CIMultiDict] = None
 
     @property
     def stream(self):
@@ -117,3 +120,24 @@ class HttpRequest(BaseHttpMessage):
 
     def __str__(self):
         return f"{self.method} {self.path}"
+
+
+class ForwardedHttpRequest(BaseHttpMessage):
+    """What HARP sent upstream for a request: its method, target and headers. The body is not recorded."""
+
+    kind = "forwarded-request"
+
+    def __init__(self, *, method: str, path: str, query, headers):
+        super().__init__()
+        self.method = method
+        self.path = path
+        self.query = MultiDict(query)
+        self._headers = CIMultiDict(headers)
+
+    @property
+    def headers(self) -> CIMultiDict:
+        return self._headers
+
+    @property
+    def body(self) -> bytes:
+        return b""

@@ -1,0 +1,12 @@
+# `ct install` values: the NetworkPolicy.
+container:
+  env:
+    HARP_NO_UPDATE_CHECK: "1"
+config:
+  proxy:
+    endpoints:
+      - name: self
+        port: 8080
+        url: http://127.0.0.1:4080/
+networkPolicy:
+  enabled: true

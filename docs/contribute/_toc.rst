@@ -13,6 +13,7 @@
     events
     extending
     makefile
+    workflow
     storage/index
     ../apps/dashboard/development/index
     testing/index

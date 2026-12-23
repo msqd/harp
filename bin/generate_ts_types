@@ -39,7 +39,7 @@ def generate_typescript_definitions_for_application(
 
 
 if __name__ == "__main__":
-    for app in ("dashboard", "http_cache", "http_client", "proxy", "storage"):
+    for app in ("dashboard", "http_cache", "http_client", "http_server", "proxy", "storage"):
         generate_typescript_definitions_for_application(
             app,
             destination=os.path.join(ROOT_DIR, f"harp_apps/dashboard/frontend/types/harp_apps.{app}.d.ts"),
@@ -52,6 +52,13 @@ if __name__ == "__main__":
 
     with open(os.path.join(ROOT_DIR, "harp_apps/http_client/docs/examples/reference.yml"), "w+") as f:
         f.write(yaml.dump({"http_client": asdict(HttpClientSettings(), verbose=True)}))
+
+    # Generate reference YAML configuration for HttpServerSettings
+    from harp_apps.http_server.settings import HttpServerSettings
+
+    os.makedirs(os.path.join(ROOT_DIR, "harp_apps/http_server/docs/examples"), exist_ok=True)
+    with open(os.path.join(ROOT_DIR, "harp_apps/http_server/docs/examples/reference.yml"), "w+") as f:
+        f.write(yaml.dump({"http_server": asdict(HttpServerSettings(), verbose=True)}))
 
     # Generate reference YAML configuration for ProxySettings
     from harp_apps.proxy.settings import (

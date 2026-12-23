@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Installs the pinned chart CI tools (linux amd64), each checked against a sha256: kubeconform, kind and chart-testing
+# (ct, with its etc/ schema and lint configuration). Usage: bin/install_chart_ci_tools <directory>
+# Not updated by Dependabot: bump the version and checksum together, from the releases pages of yannh/kubeconform (its
+# CHECKSUMS asset), kubernetes-sigs/kind (kind-linux-amd64.sha256sum) and
+# helm/chart-testing (checksums.txt).
+set -euo pipefail
+
+KUBECONFORM_VERSION="v0.8.0"
+KUBECONFORM_SHA256="9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883" # pragma: allowlist secret (a checksum)
+KIND_VERSION="v0.33.0"
+KIND_SHA256="aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d" # pragma: allowlist secret (a checksum)
+CT_VERSION="3.15.0"
+CT_SHA256="467561730f25fe09d5e6cd09a3e1f6aa759871c657a57602947c716d9be2c583" # pragma: allowlist secret (a checksum)
+
+directory="${1:?usage: install_chart_ci_tools <directory>}"
+download="$(mktemp)"
+trap 'rm -f "$download"' EXIT
+
+fetch() { # <url> <sha256>
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$download" "$1"
+  echo "$2  $download" | sha256sum --check --strict
+}
+
+mkdir -p "$directory"
+
+fetch "https://github.com/yannh/kubeconform/releases/download/$KUBECONFORM_VERSION/kubeconform-linux-amd64.tar.gz" "$KUBECONFORM_SHA256"
+tar -xzf "$download" -C "$directory" kubeconform
+
+fetch "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION/kind-linux-amd64" "$KIND_SHA256"
+install -m 0755 "$download" "$directory/kind"
+
+fetch "https://github.com/helm/chart-testing/releases/download/v$CT_VERSION/chart-testing_${CT_VERSION}_linux_amd64.tar.gz" "$CT_SHA256"
+tar -xzf "$download" -C "$directory" ct etc
+
+"$directory/kubeconform" -v
+"$directory/kind" version
+"$directory/ct" version

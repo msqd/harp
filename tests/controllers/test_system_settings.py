@@ -8,6 +8,7 @@ from harp_apps.dashboard.controllers.system import SystemController
 
 ALL_APPLICATIONS = (
     "http_client",
+    "http_server",
     "http_cache",
     "proxy",
     "storage",

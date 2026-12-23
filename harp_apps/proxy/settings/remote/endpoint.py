@@ -3,8 +3,15 @@ from typing import List, Optional
 from pydantic import Field, HttpUrl, field_serializer, field_validator, model_validator
 
 from harp.config import Configurable, Stateful
+from harp.models.transactions import REMOTE_MAX_LENGTH
 from harp_apps.proxy.constants import AVAILABLE_POOLS, CHECKING
-from harp_apps.proxy.settings.liveness import InheritLiveness, InheritLivenessSettings, Liveness, LivenessSettings
+from harp_apps.proxy.settings.liveness import (
+    InheritLiveness,
+    InheritLivenessSettings,
+    Liveness,
+    LivenessSettings,
+    build_liveness,
+)
 
 
 class RemoteEndpointSettings(Configurable):
@@ -25,6 +32,14 @@ class RemoteEndpointSettings(Configurable):
     url: HttpUrl
     pools: List[str] = ["default"]
     liveness: LivenessSettings = Field(default_factory=InheritLivenessSettings)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url_length(cls, url: HttpUrl) -> HttpUrl:
+        # Transactions record the remote in a column of this width: a longer one would fail their storage.
+        if len(str(url)) > REMOTE_MAX_LENGTH:
+            raise ValueError(f"The url must be at most {REMOTE_MAX_LENGTH} characters long.")
+        return url
 
     @field_validator("pools")
     @classmethod
@@ -52,13 +67,8 @@ class RemoteEndpoint(Stateful[RemoteEndpointSettings]):
         if self.liveness is None and self.settings.liveness is not None:
             if self.settings.liveness.type == "inherit":
                 self.liveness = InheritLiveness(settings=self.settings.liveness)
-            elif hasattr(self.settings.liveness, "build_impl"):
-                self.liveness = self.settings.liveness.build_impl()
             else:
-                raise NotImplementedError(
-                    f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
-                    f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                )
+                self.liveness = build_liveness(self.settings.liveness)
         return self
 
     def success(self) -> bool:

@@ -2,7 +2,7 @@
 
 version: 2
 updates:
-  # The uv ecosystem updates pyproject.toml and uv.lock together (Check Lockfile), and only reads
+  # The uv ecosystem updates pyproject.toml and uv.lock together (the `uv lock --check` step of Static Checks), and only reads
   # the root project: the Jinja-templated pyproject.toml of the project cookiecutter is never parsed.
   - package-ecosystem: "uv"
     directory: "/"

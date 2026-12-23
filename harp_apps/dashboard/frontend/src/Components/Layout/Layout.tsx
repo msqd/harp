@@ -6,6 +6,7 @@ import logo from "Assets/logo.svg"
 import { getDocumentationUrl } from "Utils/Documentation"
 import { DevelopmentOnlyWarning } from "ui/Components/DevelopmentOnlyWarning"
 import { Navbar } from "ui/Components/Navbar"
+import { UpdateAvailable } from "ui/Components/UpdateAvailable"
 
 import { RightNav } from "./RightNav.tsx"
 
@@ -44,10 +45,19 @@ function Layout({ title, navigationItems, navBarClassName }: LayoutProps) {
         }
         compactChildren={
           // Below `md` the right side lives in the hamburger menu: the pill must stay in the header bar.
-          <DevelopmentOnlyWarning
-            settings={system?.development_only_settings ?? []}
-            documentationUrl={getDocumentationUrl(system?.version)}
-          />
+          <>
+            {system?.update?.enabled ? (
+              <UpdateAvailable
+                latestPatch={system.update.latest_patch}
+                latest={system.update.latest}
+                className="mr-2"
+              />
+            ) : null}
+            <DevelopmentOnlyWarning
+              settings={system?.development_only_settings ?? []}
+              documentationUrl={getDocumentationUrl(system?.version)}
+            />
+          </>
         }
         items={navigationItems}
         currentPath={location.pathname}

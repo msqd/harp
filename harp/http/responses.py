@@ -1,4 +1,4 @@
-import orjson
+import json
 from httpx import AsyncByteStream, ByteStream, codes
 from multidict import CIMultiDict
 from typing import Optional
@@ -93,7 +93,7 @@ class JsonHttpResponse(HttpResponse):
         )
 
     def asdict(self):
-        return orjson.loads(self.body)
+        return json.loads(self.body)
 
 
 class AlreadyHandledHttpResponse(HttpResponse):

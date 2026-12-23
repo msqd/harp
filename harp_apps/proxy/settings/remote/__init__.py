@@ -23,7 +23,14 @@ from harp_apps.proxy.constants import (
     UP,
 )
 
-from ..liveness import IgnoreLiveness, IgnoreLivenessSettings, InheritLivenessSettings, Liveness, LivenessSettings
+from ..liveness import (
+    IgnoreLiveness,
+    IgnoreLivenessSettings,
+    InheritLivenessSettings,
+    Liveness,
+    LivenessSettings,
+    build_liveness,
+)
 from ..liveness.base import BaseLiveness
 from .endpoint import RemoteEndpoint, RemoteEndpointSettings
 from .probe import RemoteProbe, RemoteProbeSettings
@@ -147,12 +154,7 @@ class Remote(Stateful[RemoteSettings]):
         if self.settings.liveness.type == "inherit":
             self.liveness = self.DEFAULT_LIVENESS
         else:
-            if not hasattr(self.settings.liveness, "build_impl"):
-                raise NotImplementedError(
-                    f"Unsupported liveness type: {self.settings.liveness.type}. The underlying setting of type "
-                    f"{type(self.settings.liveness).__name__} must implement a build_impl method."
-                )
-            self.liveness = self.settings.liveness.build_impl()
+            self.liveness = build_liveness(self.settings.liveness)
 
         # replace the endpoint liveness object by ours if it is set to inherit
         for url, endpoint in self._endpoints.items():
@@ -168,9 +170,19 @@ class Remote(Stateful[RemoteSettings]):
 
     def _metric_labels(self) -> dict[str, str]:
         """Metric label of each endpoint, by ``_endpoints`` key. Urls that only differ by credentials, query,
-        fragment or params would share one, so they get a ``(n)`` suffix, n being their position among them."""
+        fragment or params would share one, so they get a ``(n)`` suffix, n being their position among them, and a
+        warning says so once per label."""
         labels = {key: metric_url(str(endpoint.settings.url)) for key, endpoint in self._endpoints.items()}
         counts = Counter(labels.values())
+        for label, count in counts.items():
+            if count > 1:
+                logger.warning(
+                    "Several urls of an endpoint differ only by credentials, query, fragment or params: "
+                    "their metrics are labelled with a (n) suffix in configuration order.",
+                    endpoint=self.name,
+                    urls=count,
+                    label=label,
+                )
         positions: Counter[str] = Counter()
         for key, label in labels.items():
             if counts[label] > 1:
@@ -208,15 +220,6 @@ class Remote(Stateful[RemoteSettings]):
             self._exposed_states = {}
         if self._metric_label_by_key is None:
             self._metric_label_by_key = self._metric_labels()
-            for label, count in Counter(metric_url(str(e.settings.url)) for e in self._endpoints.values()).items():
-                if count > 1:
-                    logger.warning(
-                        "Several urls of an endpoint differ only by credentials, query, fragment or params: "
-                        "their metrics are labelled with a (n) suffix in configuration order.",
-                        endpoint=self.name,
-                        urls=count,
-                        label=label,
-                    )
         for key, endpoint in self._endpoints.items():
             url = self._metric_label_by_key[key]
             previous = self._exposed_states.get(key)

@@ -13,10 +13,19 @@ from urllib.parse import unquote_to_bytes, urlencode, urlsplit
 from whistle import IAsyncEventDispatcher
 
 from harp import get_logger
-from harp.http import BaseHttpMessage, ClientDisconnected, HttpError, HttpRequest, HttpResponse, RejectedRequest
+from harp.http import (
+    BaseHttpMessage,
+    ClientDisconnected,
+    ForwardedHttpRequest,
+    HttpError,
+    HttpRequest,
+    HttpResponse,
+    RejectedRequest,
+)
 from harp.http.utils import HOP_BY_HOP_HEADERS, hop_by_hop_names, parse_cache_control
 from harp.models import Transaction
 from harp.utils.api import api
+from harp.utils.bytes import header_str
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp.utils.tpdex import tpdex
 from harp.settings import (
@@ -27,10 +36,11 @@ from harp.settings import (
 from harp_apps.storage.constants import (
     CLIENT_DISCONNECTED,
     DEFAULT_MAX_RECORDED_BODY_SIZE,
+    OVER_BUDGET_REQUEST_BODY,
     TRUNCATED_RESPONSE_BODY,
     UPSTREAM_DISCONNECTED,
 )
-from .adapters import HttpClientProxyAdapter, strip_credentials
+from .adapters import HttpClientProxyAdapter, client_address, metric_url, strip_credentials
 from .constants import (
     BREAK_ON_NETWORK_ERROR,
     BREAK_ON_UNHANDLED_EXCEPTION,
@@ -49,16 +59,26 @@ from .events import (
     EVENT_PROXY_ERROR,
     EVENT_TRANSACTION_ENDED,
     EVENT_TRANSACTION_MESSAGE,
+    EVENT_TRANSACTION_REMOTE,
     EVENT_TRANSACTION_STARTED,
     HttpMessageEvent,
     ProxyErrorEvent,
     ProxyFilterEvent,
     TransactionEvent,
 )
+from .budget import REQUEST_BODY_COPIES, RequestBodyBudget
 from .helpers import extract_tags_from_request
 from .settings import TagsSettings
 from .settings.remote import Remote
-from .streams import MaxSizeStream, MinRateStream, RequestBodyTooLarge, RecordingStream, UpstreamResponseStream
+from .streams import (
+    BudgetStream,
+    MaxSizeStream,
+    MinRateStream,
+    RecordingStream,
+    RequestBodyOverBudget,
+    RequestBodyTooLarge,
+    UpstreamResponseStream,
+)
 
 logger = get_logger(__name__)
 
@@ -107,6 +127,7 @@ class AbstractHttpProxyController(ABC):
         min_request_body_rate: int = DEFAULT_MIN_REQUEST_BODY_RATE,
         request_body_grace_period: float = DEFAULT_REQUEST_BODY_GRACE_PERIOD,
         client_read_timeout: float = DEFAULT_CLIENT_READ_TIMEOUT,
+        request_body_budget: RequestBodyBudget | None = None,
         tags: TagsSettings | None = None,
         trusted_proxies: Sequence[IPv4Network | IPv6Network] = (),
     ):
@@ -121,6 +142,7 @@ class AbstractHttpProxyController(ABC):
         self.min_request_body_rate = min_request_body_rate
         self.request_body_grace_period = request_body_grace_period
         self.client_read_timeout = client_read_timeout
+        self.request_body_budget = request_body_budget
         self.tags = tags or TagsSettings()
 
         self.proxy = HttpClientProxyAdapter(
@@ -200,16 +222,30 @@ class HttpProxyController(AbstractHttpProxyController):
         return response
 
     async def _handle(self, request: HttpRequest) -> HttpResponse:
-        base_url = None
-        limit = self.max_request_body_size
+        limit, budget = self.max_request_body_size, self.request_body_budget
         if limit is not None and _declared_length(request) > limit:
             # Nothing read, nothing recorded: the body is refused on its declared size alone.
-            rejected = RequestBodyTooLarge()
-            return HttpResponse(
-                rejected.message, status=rejected.status, headers=rejected.headers, content_type="text/plain"
-            )
+            return _rejection(RequestBodyTooLarge())
+        if budget is not None and _declared_length(request) * REQUEST_BODY_COPIES > budget.limit:
+            # It could never fit, even alone: too large rather than a wait that would never end.
+            return _rejection(RequestBodyTooLarge())
+        client = client_address(request.client_ipaddr, request.headers, self.proxy.trusted_proxies)
+        if budget is not None and not budget.fits(_declared_length(request) * REQUEST_BODY_COPIES, client=client):
+            # Not now, and nothing reserved: what the client declares is never charged, only what it sends.
+            return _rejection(RequestBodyOverBudget())
         if limit is not None:
             request.stream = MaxSizeStream(request.stream, limit=limit)
+        if budget is None:
+            return await self._handle_body(request)
+        # Charged before anything reads the body, so every reader is counted; released on every way out.
+        request.stream = charged = BudgetStream(request.stream, budget=budget, client=client)
+        try:
+            return await self._handle_body(request)
+        finally:
+            charged.release()
+
+    async def _handle_body(self, request: HttpRequest) -> HttpResponse:
+        base_url = None
         # Applied before anything reads the body: the transaction recording does, as soon as it starts.
         request.stream = MinRateStream(
             request.stream,
@@ -227,6 +263,8 @@ class HttpProxyController(AbstractHttpProxyController):
             # do we have an available remote url? if not, we can stop there.
             try:
                 base_url, full_url = await self._get_next_url_for(context)
+                context.transaction.extras["remote"] = _remote_label(base_url)
+                await self.adispatch(EVENT_TRANSACTION_REMOTE, TransactionEvent(context.transaction))
             except IndexError as exc:
                 response = HttpError(
                     "Unavailable",
@@ -244,15 +282,13 @@ class HttpProxyController(AbstractHttpProxyController):
                 )
                 return await self.failure(context.transaction, base_url, response)
             except RejectedRequest as exc:
-                response = HttpError(exc.message, exception=exc, status=exc.status)
-                return await self.failure(context.transaction, base_url, response)
+                return await self._reject(context.transaction, base_url, exc)
 
             # todo: streaming should pass through to avoid reading all the content in memory (#1130)
             try:
                 await context.request.aread()
             except RejectedRequest as exc:
-                response = HttpError(exc.message, exception=exc, status=exc.status)
-                return await self.failure(context.transaction, base_url, response)
+                return await self._reject(context.transaction, base_url, exc)
             except ClientDisconnected as exc:
                 # The body is incomplete: forwarding it would hand the upstream a request the client never made.
                 context.transaction.markers.add(CLIENT_DISCONNECTED)
@@ -334,7 +370,19 @@ class HttpProxyController(AbstractHttpProxyController):
         :param full_url: The full URL to which the request is forwarded.
         :return: The HTTP response received from the remote server, its body streamed from the remote as it is read.
         """
-        response = await self.proxy.send(context.request, full_url, transaction=transaction)
+
+        async def record_forwarded(remote_request) -> None:
+            forwarded = ForwardedHttpRequest(
+                method=remote_request.method,
+                path=remote_request.url.raw_path.partition(b"?")[0].decode("ascii"),
+                query=remote_request.url.params.multi_items(),
+                headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
+            )
+            await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, forwarded))
+
+        response = await self.proxy.send(
+            context.request, full_url, transaction=transaction, on_forward=record_forwarded
+        )
 
         # Our cache answers this in the response extensions, and the adapter copies that answer into
         # `X-Cache` for the client's benefit. Reading the header back here instead would take the
@@ -431,6 +479,12 @@ class HttpProxyController(AbstractHttpProxyController):
 
         return await self.end_transaction(transaction, response)
 
+    async def _reject(self, transaction: Transaction, base_url: Optional[str], exc: RejectedRequest) -> HttpResponse:
+        """End the transaction of a request refused while it was read, answering with the refusal's status and headers."""
+        if isinstance(exc, RequestBodyOverBudget):
+            transaction.markers.add(OVER_BUDGET_REQUEST_BODY)
+        return await self.failure(transaction, base_url, HttpError(exc.message, exception=exc, status=exc.status))
+
     async def report_error(self, transaction: Transaction, base_url: Optional[str], exc: Exception) -> HttpError:
         """
         Turn an exception into an :class:`HttpError`, count it against the remote's liveness when ``break_on`` says so,
@@ -521,6 +575,7 @@ class HttpProxyController(AbstractHttpProxyController):
             return HttpResponse(
                 response.verbose_message,
                 status=response.status,
+                headers=response.exception.headers if isinstance(response.exception, RejectedRequest) else None,
                 content_type="text/plain",
                 extensions={"reason_phrase": response.verbose_message},
             )
@@ -543,6 +598,8 @@ class HttpProxyController(AbstractHttpProxyController):
         for name in _connection_named_headers(request.headers):
             request.headers.popall(name, None)
         request.headers.popall("connection", None)
+
+        request.received_headers = CIMultiDict(request.headers)
 
         # create the context, an event that will be passed through the transaction lifecycle.
         context = ProxyFilterEvent(
@@ -585,9 +642,8 @@ class HttpProxyController(AbstractHttpProxyController):
                 HttpMessageEvent(context.transaction, request, max_body_size=self.max_recorded_body_size),
             )
         except RejectedRequest as exc:
-            # recording the request reads its body, which the client did not send fast enough
-            error = HttpError(exc.message, exception=exc, status=exc.status)
-            context.set_response(await self.failure(context.transaction, None, error))
+            # recording the request reads its body, which the client did not send fast enough, or over the budget
+            context.set_response(await self._reject(context.transaction, None, exc))
 
         return context
 
@@ -603,6 +659,11 @@ def _is_streamed(headers) -> bool:
     return media_type in STREAMING_MEDIA_TYPES
 
 
+def _rejection(rejected: RejectedRequest) -> HttpResponse:
+    """The answer to a request refused before anything was read or recorded."""
+    return HttpResponse(rejected.message, status=rejected.status, headers=rejected.headers, content_type="text/plain")
+
+
 def _declared_length(request: HttpRequest) -> int:
     """The request's declared ``Content-Length``, or 0 when it has none or none that makes sense."""
     try:
@@ -614,6 +675,12 @@ def _declared_length(request: HttpRequest) -> int:
 def _connection_named_headers(headers) -> set:
     """Header names the message's own `Connection` field marks as connection-specific."""
     return hop_by_hop_names(headers) - HOP_BY_HOP_HEADERS
+
+
+@lru_cache
+def _remote_label(base_url: str) -> str:
+    """The remote as recorded on a transaction: computed once per remote url, not once per request."""
+    return metric_url(base_url)
 
 
 @lru_cache

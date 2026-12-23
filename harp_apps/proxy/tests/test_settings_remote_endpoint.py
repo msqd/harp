@@ -36,6 +36,11 @@ class TestRemoteEndpointSettings(BaseConfigurableTest):
         assert errors[0]["loc"] == ("pools",)
         assert errors[0]["msg"] == "Value error, Invalid pool names: invalid."
 
+    def test_url_too_long_to_be_recorded_is_refused(self):
+        with pytest.raises(ValidationError, match="at most 2048"):
+            RemoteEndpointSettings(url="http://example.com/" + "a" * 2030)
+        assert RemoteEndpointSettings(url="http://example.com/" + "a" * 2000)
+
     def test_valid_thresholds(self):
         valid_data = {
             "url": "http://example.com",

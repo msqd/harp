@@ -9,12 +9,17 @@ def without_nul(value: str) -> str:
     return value.replace("\x00", "")
 
 
+def is_valid_identifier(value: str) -> bool:
+    """Whether one identifier can be matched, see :func:`valid_identifiers`."""
+    return "\x00" not in value
+
+
 def valid_identifiers(values: Iterable[str]) -> list[str]:
     """
     Identifiers (ids, endpoints) that can be matched. One holding a NUL byte can equal no stored value (PostgreSQL
     refuses it in text), so it is dropped, never stripped: stripping would alias another record.
     """
-    return [value for value in values if "\x00" not in value]
+    return [value for value in values if is_valid_identifier(value)]
 
 
 async def run_sql(engine, sql, *, autocommit=True):
