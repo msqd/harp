@@ -204,8 +204,9 @@ the transaction carries the ``truncated-request-body`` marker.
 (``0x00`` to ``0x1F``, ``0x7F``), or whose header name is not a token (:rfc:`9110#section-5.6.2`, ``x(`` for instance),
 is answered ``400``, naming the header, and never forwarded upstream. This applies to every header received, including
 those HARP would not forward. Bytes above ``0x7F`` are accepted in a value. Some characters are refused by the server
-itself: NUL, CR, LF, and VT and FF over HTTP/1.1, in a value, with a bare ``400`` that names no header, and most invalid
-names, with that same ``400`` over HTTP/1.1 or by closing the connection over HTTP/2. No transaction is recorded then.
+itself: NUL, CR, LF, and VT and FF over HTTP/1.1, in a value, and most invalid names. Over HTTP/1.1 it answers a bare
+``400`` that names no header; over HTTP/2 it closes the connection without an answer, which also cuts the other requests
+in progress on it. No transaction is recorded then.
 
 .. _proxy-client-read-timeout:
 
@@ -440,3 +441,41 @@ of them relies on the upstream's behaviour:
 - Unicode look-alike dots (fullwidth ``．`` U+FF0E, sent as ``%EF%BC%8E``): ``/%EF%BC%8E%EF%BC%8E/x``.
 
 Legitimate paths are forwarded unchanged: ``/a%2eb``, ``/%20``, ``/%C3%A9``, ``/page;jsessionid=abc``.
+
+.. _proxy-query-string:
+
+Query string
+------------
+
+A query string no rule wrote to reaches the upstream as received, byte for byte, so a signature computed over the URL
+stays valid: ``?a=x,y&flag&b=%ff`` is forwarded as is. Rules and the dashboard read it decoded (``request.query``).
+
+- Characters a URL cannot hold as they are get percent-encoded, the rest of the query untouched: spaces, control
+  characters, ``"``, ``#``, ``<``, ``>`` and non-ASCII characters sent raw as valid UTF-8. Raw bytes that are not valid
+  UTF-8 are answered ``400 Bad Request``.
+- Once an ``on_request`` rule writes to ``request.query``, by assigning it or changing it in place, the whole query is
+  encoded again from the decoded names and values the rule sees, even if the values did not change. A call which
+  changes nothing, such as ``pop`` of a name the rule does not see or ``setdefault`` of one it does, is not a write.
+- A lone trailing ``?`` is dropped: the server does not tell ``/path?`` from ``/path``.
+- A query string in the endpoint url is not forwarded.
+
+What a rule reads and what the upstream reads
+:::::::::::::::::::::::::::::::::::::::::::::
+
+While no rule writes to the query, a rule reads it decoded and the upstream receives it raw, so the two can differ:
+
+- ``;``: a rule reads ``a=1;admin=1`` as one parameter, ``a``, where some upstreams read two;
+- bytes that are not UTF-8 text once decoded: a rule reads ``%ff`` as the replacement character ``U+FFFD``;
+- malformed escapes, such as ``%zz``: a rule reads them as is, an upstream may reject or decode them differently.
+
+A rule that denies on, strips or defaults a query parameter should make the upstream read what it reads. Put this line
+first, which forces the encoding:
+
+.. code-block:: python
+
+    request.query = request.query.copy()
+
+See :doc:`the deny rule recipe </apps/rules/patterns>`.
+
+``on_remote_request`` and ``on_remote_response`` patterns that match a query string see it as forwarded: as spelled by
+the client while no rule wrote to it, apart from the characters encoded above. Do not deny on a query there.

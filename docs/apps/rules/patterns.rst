@@ -74,6 +74,23 @@ whichever form matched it.
     When the upstream is the authority on access, deny there as well: the rules only know the path as the proxy
     receives it.
 
+    A rule that denies on, strips or defaults a query parameter should start with
+    ``request.query = request.query.copy()``. Without it, the rule reads the query decoded while the upstream receives
+    it as the client spelled it, and ``a=1;admin=1`` shows the rule no ``admin`` parameter. A call that changes nothing
+    is not a write, so ``pop`` or ``popall`` of ``admin``, ``del`` under ``if "admin" in request.query`` and
+    ``setdefault`` of a name the rule already sees all let the query go out as received (see
+    :ref:`query string <proxy-query-string>`). To deny:
+
+    .. literalinclude:: examples/deny-query.toml
+        :language: toml
+
+    The upstream then receives ``a=1%3Badmin%3D1``, one parameter. Names are matched exactly, case included. To strip
+    every value of a name, use ``popall`` or ``del``: ``pop`` removes the first only.
+
+    Remote rules are not a safe place to deny on a query: an ``on_remote_*`` pattern matches it as the client spelled
+    it, where ``%61dmin=1`` means ``admin=1``, and ``request.url.params`` in ``on_remote_request`` splits it on ``&``
+    only. Deny in ``on_request``, as above.
+
 This is the string matched by ``on_request`` and ``on_response``, and the one the storage markers set by those rules
 rely on.
 
@@ -83,6 +100,11 @@ rely on.
     query string included (``GET /api/users/42?page=2``, not normalised). A rule that matches only thanks to the query
     string logs a deprecation warning, and remote levels will match the path only in the next release: write the
     pattern as ``GET /api/users/42*`` or ``GET /api/users/*`` to be ready.
+
+.. versionchanged:: 0.15.1
+
+    The query string ``on_remote_request`` and ``on_remote_response`` patterns see is spelled as the client sent it,
+    unless a rule wrote to the query (see :ref:`query string <proxy-query-string>`).
 
 .. code-block:: toml
 

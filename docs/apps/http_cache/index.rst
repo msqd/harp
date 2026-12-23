@@ -296,6 +296,9 @@ This ensures that requests to different backend instances (e.g., ``backend-1``, 
 represent the same logical endpoint share the same cache key. The endpoint name is extracted from the
 request extensions set by the proxy application.
 
+The rest of the URL is part of the key as forwarded: ``?a=x,y`` and ``?a=x%2Cy`` are two entries, and a ``PURGE`` or an
+invalidating request only drops the entry spelled like its own query string.
+
 
 Cache debugging headers
 -----------------------
