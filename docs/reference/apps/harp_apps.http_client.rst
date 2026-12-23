@@ -19,6 +19,7 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
+    .bodies <harp_apps.http_client.bodies>
     .cookies <harp_apps.http_client.cookies>
     .events <harp_apps.http_client.events>
     .settings <harp_apps.http_client.settings>

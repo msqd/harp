@@ -192,14 +192,62 @@ client that sends nothing meanwhile, is not cut. A client that keeps sending too
 **A slow upload is cut.** A client must send its request body at ``min_request_body_rate`` bytes per second on average
 (1 KiB/s by default), once ``request_body_grace_period`` seconds (10 by default) have elapsed. A slower one, such as a
 client sending a byte every few seconds, is answered ``408`` and disconnected, and its request is never forwarded
-upstream. A normal slow upload above the rate completes, however long it takes. Set ``min_request_body_rate`` to ``0``
-to disable the check. The silence timeout above does not catch such a client, since it keeps sending.
+upstream. A client sending faster gets ahead of the rate by ``client_read_timeout`` seconds at most: a fast start does
+not pay for a trickle afterwards. A normal slow upload above the rate completes, however long it takes. Set
+``min_request_body_rate`` to ``0`` to disable the check. The silence timeout above does not catch such a client, since
+it keeps sending.
 
 .. code-block:: yaml
 
     proxy:
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
+
+.. _proxy-client-write-timeout:
+
+**A client too slow to take a response is cut.** HARP sends a response in parts of 64 KiB at most. A client must take
+each part within ``client_write_timeout`` seconds (30 by default), plus the time the part, the 96 KiB the server may hold
+ahead of it and 1 MiB of the kernel's socket send buffer take at ``min_response_body_rate`` bytes per second (1 KiB/s by
+default). A client that stops reading, or an HTTP/2 client that opens no flow control window, is cut after about 20
+minutes with the defaults (1214 seconds), whatever the size of the response: the response ends there, and the
+transaction is recorded with the ``client-disconnected`` marker. Over HTTP/1.1 the connection is reset at once: what
+HARP and the kernel still held for the client is dropped and the socket released, without waiting for the client to
+read again. Over HTTP/2 the stream is reset. These settings apply to every response HARP sends, the dashboard's static
+files included.
+
+**A client that reads nothing holds no connection for long.** When HARP closes a connection (the client asked for it,
+or it stayed idle for hypercorn's keep-alive timeout of 5 seconds) while it still holds bytes the client did not take,
+it gives the client as long as a part, without the part: ``client_write_timeout`` plus the time 1120 KiB take at
+``min_response_body_rate``, about 19 minutes with the defaults (1150 seconds), ``client_write_timeout`` alone with
+``min_response_body_rate`` set to ``0``. The connection is reset then. An HTTP/2
+connection whose client reads nothing gets the same time to send the reset of a cut stream, then is reset.
+
+**A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
+limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
+one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it:
+such a client can be cut on a large body even when its average rate is above ``min_response_body_rate``, where 0.13.1
+served it. Raise ``client_write_timeout`` above the longest pause of such clients, or lower ``min_response_body_rate``.
+
+What a client reading slowly must keep up depends on the kernel. Linux grows the send buffer of a connection up to the
+limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than the 1 MiB counted has drained from
+it. Over HTTP/1.1, and over HTTP/2 for a client opening a large flow control window (browsers, curl and Go open windows
+of several MiB), a client needs about 1.4 KiB/s with the defaults, and up to one and a half times
+``min_response_body_rate`` with other settings. Only an HTTP/2 client keeping a small window (64 KiB, the protocol's
+default) gets the whole response at ``min_response_body_rate``. Where ``tcp_wmem`` was raised, a client needs more:
+lower ``min_response_body_rate`` there. Set ``min_response_body_rate`` to ``0`` to give each part
+``client_write_timeout`` alone: over HTTP/1.1, a client then needs about 64 KiB/s with the default
+``client_write_timeout`` and kernel limits.
+
+``min_response_body_rate`` sets the deadline of each part, not a floor on the rate a client reads at: a client reading
+slower is not always cut. An HTTP/2 client keeping a small window takes each part out of the kernel's buffer, so the
+1 MiB counted for that buffer lets it read at about 54 bytes per second with the defaults without being cut. What a
+slow client holds in memory stays bounded per connection either way.
+
+.. code-block:: yaml
+
+    proxy:
+      client_write_timeout: 30.0
+      min_response_body_rate: 1KiB
 
 .. _proxy-max-request-body-size:
 
