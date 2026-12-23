@@ -1,1 +1,0 @@
-Fix the Docker image: its health check probes the dashboard port (4080) and `/data` is owned by the `harp` user, so a named volume is writable.

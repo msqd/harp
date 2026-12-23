@@ -1,1 +1,0 @@
-Document how to reach a service running on the Docker host from the container (Linux host network, `host.docker.internal`).

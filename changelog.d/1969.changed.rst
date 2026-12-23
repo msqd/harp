@@ -1,1 +1,0 @@
-Helm chart pods and service account no longer mount a service account token by default (`serviceAccount.automountServiceAccountToken`).

@@ -1,1 +1,0 @@
-Docker documentation: a docker compose example running HARP with PostgreSQL, with healthcheck, named volumes and the password in a .env file.

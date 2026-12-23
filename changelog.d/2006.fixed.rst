@@ -1,1 +1,0 @@
-Proxy: a request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length already did.

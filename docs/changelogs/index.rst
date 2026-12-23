@@ -8,6 +8,7 @@ Upgrading? :doc:`The upgrading page </operate/upgrading>` has a section per vers
 .. toctree::
     :maxdepth: 1
 
+    0.15.0
     0.14.1
     0.14.0
     0.13.1

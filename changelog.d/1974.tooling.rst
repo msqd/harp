@@ -1,1 +1,0 @@
-CI validates the Helm chart renders against the Kubernetes schemas (kubeconform) and installs it on a kind cluster enforcing Pod Security `restricted` (chart-testing), with checksum-pinned tools.

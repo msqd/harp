@@ -1,0 +1,62 @@
+Version 0.15.0 (2026-12-23)
+===========================
+
+Important Changes
+:::::::::::::::::
+
+- Helm chart: the Bitnami ``postgresql.*`` values (``postgresql.auth.password``, ``postgresql.primary.*``, ``postgresql.service.ports.postgresql`` and the rest) are ignored, or refused with ``postgresql.enabled``, replaced by ``postgresql.image``, ``postgresql.auth``, ``postgresql.persistence``, ``postgresql.resources`` and the security contexts; if you pointed ``storage.url`` at the Bitnami database yourself, dump it before upgrading and restore it into the new one, then delete its volume ``data-<release>-postgresql-0`` (``data-<release>-0`` when the release name contains ``postgresql``, another name when ``postgresql.nameOverride`` or ``fullnameOverride`` was set), which the new database (``<HARP fullname>-database``, ``<release>-harp-proxy-database`` by default) does not take unless you named the old one to end in ``-database`` (see the upgrade guide). (#1950)
+- Helm chart: request bodies over 32 MiB are refused with a ``413`` and 128 MiB of request bodies may be held in memory at once (HARP's own defaults), under the new 512Mi memory limit; raise ``config.proxy.max_request_body_size``, ``config.proxy.request_body_budget`` (at least twice the cap) and ``resources.limits.memory`` (at least the budget plus 200Mi) together, as rendering fails otherwise, or set ``config.proxy.max_request_body_size`` to ``unlimited``, which removes the per-request cap; bodies are still bounded by half of ``config.proxy.request_body_budget``. (#1971)
+- Helm chart: values are checked against a schema, so an unknown key or a weakened security context now fails the upgrade; the undeclared ``settings`` alias is removed (move it under ``config``), a key of ``config`` that is not a plain identifier (``proxy.max_recorded_body_size``) is refused (write a nested mapping), as is the YAML merge key ``<<`` at any depth of ``config``, a numeric ``image.tag`` is refused (``--set image.tag=1950`` now fails, use ``--set-string``), and a null ``serviceAccount.automountServiceAccountToken`` mounts no token. See the upgrade notes. (#1973)
+- Proxy: ``proxy.max_request_body_size`` now defaults to ``32MiB``: a larger request body is answered ``413``; set the cap, and ``proxy.request_body_budget`` to at least twice it, to accept larger ones (see the upgrade guide); ``unlimited`` removes the per-request cap, bodies are still bounded by half of ``proxy.request_body_budget``. (#2006)
+- Helm chart: HARP's configuration moves to ``config``, your ``harp.yaml`` written unchanged into the ConfigMap, from which the chart reads the endpoints (container ports, Services, network policy) and ``config.dashboard.port``; ``harp.settings``, ``harp.container``, ``endpoints`` and ``service.port`` are replaced by ``config``, ``container``, ``config.proxy.endpoints`` (``serviceName``: ``services.<endpoint>.name``) and ``config.dashboard.port``, and rendering fails on them naming their new place. See the upgrade notes. (#2027)
+- Docker images: operating system advisories with no patched version yet ship in the images, known and accepted. The HARP image carries ``libsqlite3`` (CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586, CVE-2026-154739, CVE-2026-154740), ``libacl1`` (CVE-2026-54369) and ``libtinfo6`` (CVE-2025-69720); the bundled PostgreSQL image carries ``libxml2`` (CVE-2026-6653) and the other HIGH operating system advisories its distribution has not fixed. The release builds fail on any HIGH or CRITICAL advisory that has a fix, and an image rebuilt after the distribution ships a fix picks it up. To check an image yourself, scan it, for instance ``trivy image --severity HIGH,CRITICAL ghcr.io/msqd/harp:<version>``, adding ``--ignore-unfixed`` to list only what a rebuild can fix. (#2028)
+
+Added
+:::::
+
+- Document how to reach a service running on the Docker host from the container (Linux host network, `host.docker.internal`). (#593)
+- Documentation: upgrading from 0.8, 0.9, 0.10 and 0.11, with the Docker image changes since 0.8 (entrypoint, default command, storage url, directories, user, Python). (#1420)
+- Documentation: upgrading several replicas, with the migration compatibility policy, the ``Recreate`` and pre-upgrade migration paths, and what happens on a schema newer than the code. (#1752)
+- The Helm chart has a full Artifact Hub listing: README, icon, keywords, maintainers, ``kubeVersion``, licence and links, plus the images (HARP and the bundled PostgreSQL) and the changes of each release, and each release pushes the repository metadata of the verified-publisher badge. (#1956)
+- The dashboard header shows an "Update available" notice, linking the release notes, when a newer HARP release exists. (#1957)
+- The Docker images carry the OCI labels (``version``, ``revision``, ``source``, ``licenses``, ...), so Renovate and GHCR link an image to its release. (#1960)
+- A Docker Hub README and short description live in `misc/docker/`, and the release steps say to paste them into Docker Hub when they change. (#1961)
+- Document the GHCR registry and how to verify the image and wheel attestations in the Docker guide. (#1963)
+- Docker documentation: a docker compose example running HARP with PostgreSQL, with healthcheck, named volumes and the password in a .env file. (#1964)
+- The Helm chart takes `image.digest`, and the chart packaged for a release pins the HARP image by the digest the release pushed. (#1970)
+- Helm chart: optional `NetworkPolicy` (`networkPolicy.enabled`) limiting ingress to the dashboard and proxy ports, optionally restricting egress (DNS peers in `networkPolicy.egress.dns.to`), and isolating the bundled PostgreSQL to HARP; the `helm test` pod has its own labels and is let in. (#1972)
+- Helm chart: a ``values.schema.json`` checks the values: a value of the wrong type or outside its choices fails ``helm install``, ``upgrade``, ``template`` and ``lint``. (#1973)
+- The Helm chart published on each release carries a signed build provenance attestation, checked with ``gh attestation verify oci://ghcr.io/msqd/charts/harp-proxy:<version> -R msqd/harp``. (#1975)
+- The Helm chart reads HARP settings from a Secret of yours (``configSecret``, a ``harp.yaml`` key merged over ``config``), keeping passwords such as ``storage.url``'s out of the ConfigMap; ``container.env`` entries accept ``valueFrom``. (#1976)
+- Proxy: ``proxy.request_body_budget`` (``128MiB`` by default) bounds the request body bytes held in memory by all requests in flight; a request whose declared length does not fit is answered ``503`` with ``Retry-After`` at once and not recorded, one that runs over the budget while its body is read is answered ``503`` and recorded with the ``over-budget-request-body`` marker; a body whose two copies exceed the whole budget is answered ``413``. (#2006)
+- The request bodies of one client hold together at most ``proxy.request_body_budget_client_share`` percent of the request body budget (25 by default), except a client's only body in flight, held to the cap and the budget alone: a client over it gets ``503`` with ``Retry-After`` while others are still admitted. Behind a load balancer, list it in ``proxy.trusted_proxies`` or all clients share one share. (#2007)
+- Server limits: the new ``http_server`` application, loaded by default, holds ``http_server.http2_max_concurrent_streams`` (32 by default, down from Hypercorn's 100) and ``http_server.backlog``, which reach Hypercorn on every port; Hypercorn has no cap on accepted connections. (#2008)
+- Proxy: ``unlimited`` for ``max_request_body_size``, globally or per endpoint, is read in any case and with spaces around, and also from ``--set`` and ``HARP_PROXY__MAX_REQUEST_BODY_SIZE``, where YAML's ``null`` does not exist; the strings ``null``, ``None`` and an empty one are refused. (#2026)
+- Helm chart: ``services.<endpoint>`` sets the name, type and annotations of an endpoint's Service, and rendering fails, naming the values to change, on request body sizes HARP would refuse or the memory limit cannot hold, two endpoints on one port, two Services of one name, or a disabled dashboard. (#2027)
+
+Changed
+:::::::
+
+- The Helm chart's ``postgresql.enabled: true`` deploys its own PostgreSQL (official ``postgres`` image pinned by tag and digest, hardened like the HARP pod) instead of the withdrawn Bitnami subchart, and HARP stores its transactions there with no other setting, through a generated password kept in a Secret across ``helm upgrade`` (or ``postgresql.auth.existingSecret``). (#1950)
+- Docs and PyPI project links point at stable docs and the public Docker Hub page; container examples publish their port and use ``--init``; the Helm page takes the chart version from the release. (#1962)
+- Helm chart pods and service account no longer mount a service account token by default (`serviceAccount.automountServiceAccountToken`). (#1969)
+- The Helm chart gives the HARP pod default resources (CPU and memory requests, a memory limit, no CPU limit); ``resources: null`` removes them. (#1971)
+- The Docker image drops the package manager, util-linux, login and perl (202 vulnerabilities down to 93, HIGH 51 down to 8) and moves to the latest python:3.14-slim. (#1985)
+
+Fixed
+:::::
+
+- Update check failures log the exception type and a short message, never the response body. (#1815)
+- With the HTTP cache on (the default), the request sent upstream lost the endpoint the proxy attaches to it: the HTTP client filter event named it ``unknown``, so endpoint-scoped ``on_remote_request`` and ``on_remote_response`` rules never ran. They now run on a cache miss and on a revalidation, as ``*`` rules already did. As a result, with the cache on: headers such a rule adds reach the upstream and the ``forwarded-request`` record; a response such a rule changes (``Cache-Control`` for instance, as in the cache recipe) is stored and served on later hits with the change; the ``endpoint`` script variable, the ``harp_rules_failures_total`` label and the rule-failure log field name the endpoint instead of ``unknown``, ``*`` rules included. (#1870)
+- The GitHub release is marked latest only when it is the highest stable version, as for the Docker `latest` tag. (#1944)
+- Helm chart notes and `helm test` now name the dashboard and endpoint services the chart renders, and say where the dashboard login is. (#1952)
+- Fix the Docker image: its health check probes the dashboard port (4080) and `/data` is owned by the `harp` user, so a named volume is writable. (#1959)
+- Helm chart: the autoscaler uses ``autoscaling/v2`` and the ingress ``networking.k8s.io/v1`` only, so ``autoscaling.enabled=true`` installs on current Kubernetes; the ConfigMap carries the chart labels. (#1968)
+- The Helm chart no longer injects Kubernetes service-link variables into the HARP pod, which logged "Configuration found for an application which is not loaded" warnings at every start. (#1980)
+- Proxy: a request body refused with ``413`` midway now gets ``Connection: close``, as one refused on its declared length already did. (#2006)
+
+Security
+::::::::
+
+- The HTTP client debug log (``LOGGING_HTTP_CLIENT=debug``) showed the ``Cookie`` of outgoing requests in clear, and any header the transaction redacts. It now shows ``REDACTED`` for those and for the four default redacted headers, whatever the transaction opts out, with the HTTP cache on or off. (#1836, #1869)
+- Fixed a security vulnerability, GHSA-p959-fjwq-cwvp: slow clients could hold request and response bodies in memory, and connections open, without bound.

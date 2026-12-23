@@ -1,1 +1,0 @@
-Helm chart: the autoscaler uses ``autoscaling/v2`` and the ingress ``networking.k8s.io/v1`` only, so ``autoscaling.enabled=true`` installs on current Kubernetes; the ConfigMap carries the chart labels.

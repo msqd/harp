@@ -1,1 +1,0 @@
-The Helm chart gives the HARP pod default resources (CPU and memory requests, a memory limit, no CPU limit); ``resources: null`` removes them.
