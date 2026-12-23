@@ -51,14 +51,13 @@ def transport_type(request):
 
 
 @asynccontextmanager
-async def proxy(url, transport_type, dispatcher=None):
-    """The port of a HARP proxying to the url."""
+async def proxy(url, transport_type, dispatcher=None, remote=None, timeout=TIMEOUT):
+    """The port of a HARP proxying to the url, or to the remote given."""
     dispatcher = dispatcher or Dispatcher()
     transport = transport_class(transport_type)(limits=httpx.Limits(max_connections=MAX_CONNECTIONS))
-    client = httpx.AsyncClient(transport=AsyncFilterableTransport(transport, dispatcher), timeout=TIMEOUT)
-    controller = HttpProxyController(
-        Remote.from_settings_dict({"endpoints": [{"url": url}]}), http_client=client, name="api", dispatcher=dispatcher
-    )
+    client = httpx.AsyncClient(transport=AsyncFilterableTransport(transport, dispatcher), timeout=timeout)
+    remote = remote or Remote.from_settings_dict({"endpoints": [{"url": url}]})
+    controller = HttpProxyController(remote, http_client=client, name="api", dispatcher=dispatcher)
     kernel = ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller))
     await ASGICommunicator(kernel).asgi_lifespan_startup()
     shutdown, port, config = asyncio.Event(), get_available_network_port(), Config()
@@ -69,9 +68,12 @@ async def proxy(url, transport_type, dispatcher=None):
     try:
         yield port
     finally:
-        await client.aclose()  # first: it ends a request held towards the upstream, which the server would wait for
+        # First: it ends a request held towards the upstream, which the server would wait for. Neither may hold the tests.
+        closing = asyncio.ensure_future(client.aclose())
+        await asyncio.wait([closing], timeout=2 * TIMEOUT)
         shutdown.set()
-        await server
+        await asyncio.wait([server], timeout=2 * TIMEOUT)
+        assert closing.done() and server.done()
 
 
 def message(*headers: bytes, body=b"hi") -> bytes:
