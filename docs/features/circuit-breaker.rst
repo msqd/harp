@@ -113,8 +113,12 @@ success once its body has been read. They count towards ``failure_threshold`` an
 ``success_threshold`` like probe signals, except that a URL marked down ignores proxied
 successes: only a probe or ``check_after`` brings it back.
 
-A request refused for a control character in a header, or one the HTTP transport refuses to send
-(``LocalProtocolError``, for example an invalid header value set by a rule), is never a failure of the upstream.
+An error raised before a request reaches the HTTP transport, in a rule or in the cache for instance, is never a failure
+of the upstream. Neither is a request refused for a control character in a header, or one the transport refuses to send
+(``LocalProtocolError``, for example an invalid header value set by a rule). With
+``transport.type: httpx.AsyncHTTPTransport`` and ``http2: true``, httpx reports an upstream's invalid HTTP/2 frames with
+that same error: they are not counted either. With a custom ``proxy_transport.type``, HARP cannot tell whether a request
+was sent, and errors raised before it count.
 
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~

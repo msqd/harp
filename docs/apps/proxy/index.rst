@@ -178,7 +178,9 @@ the transaction carries the ``truncated-request-body`` marker.
 
 **A control character in a header is refused.** A request whose header value holds a control character other than a tab
 (``0x00`` to ``0x1F``, ``0x7F``) is answered ``400``, naming the header, and never forwarded upstream. This applies to
-every header received, including those HARP would not forward. Bytes above ``0x7F`` are accepted.
+every header received, including those HARP would not forward. Bytes above ``0x7F`` are accepted. Some characters
+(NUL, CR, LF, and VT and FF over HTTP/1.1) are refused by the server itself, with a bare ``400`` that names no header
+and records no transaction.
 
 .. _proxy-client-read-timeout:
 
