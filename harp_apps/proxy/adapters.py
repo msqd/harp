@@ -11,6 +11,7 @@ from harp.http import HttpRequest
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
+from harp_apps.http_client.bodies import release_body
 from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
 
 
@@ -94,7 +95,11 @@ class HttpClientProxyAdapter:
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
         request = self._build_request(request, url, transaction=transaction, on_forward=on_forward)
-        response = await self.http_client.send(request, stream=True)
+        try:
+            response = await self.http_client.send(request, stream=True)
+        finally:
+            # The upstream has the body, or never will: the response, sent to the client at its pace, must not keep it.
+            release_body(request)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
 
         # Add cache debugging headers if caching is being used
