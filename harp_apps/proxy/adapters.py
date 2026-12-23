@@ -9,6 +9,7 @@ from multidict import CIMultiDict
 
 from harp import __parsed_version__
 from harp.http import HttpRequest
+from harp.http.decompression import narrow_accept_encoding
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
@@ -172,6 +173,7 @@ class HttpClientProxyAdapter:
         outgoing["host"] = parsed_url.netloc.rpartition("@")[2]
         if self.user_agent:
             outgoing["user-agent"] = self.user_agent
+        outgoing["accept-encoding"] = narrow_accept_encoding(outgoing.getall("accept-encoding", []))
         dropped = hop_by_hop_names(outgoing)
         headers = [(name, value) for name, value in outgoing.items() if name.lower() not in dropped]
         # Endpoint credentials are a fallback: any Authorization already on the request wins. Added to the
