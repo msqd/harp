@@ -276,7 +276,7 @@ Before using it in production:
 - Use a strong, unique password, kept in a secret store rather than a file next to the compose file.
 - Back up the ``postgres-data`` volume (for example with ``pg_dump``): the file has no backup.
 - Set resource limits (``deploy.resources.limits``) on both services.
-- Configure ``dashboard.auth`` (see :ref:`docker-dashboard-login`) and publish only the ports you need.
+- Configure ``dashboard.auth`` (see :ref:`dashboard login <docker-dashboard-login>`) and publish only the ports you need.
 
 .. _docker-health-check:
 
