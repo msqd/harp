@@ -11,6 +11,7 @@ import pytest
 from h2.config import H2Configuration
 from h2.connection import H2Connection
 from h2.events import DataReceived, ResponseReceived, StreamEnded
+from hishel import CacheOptions, SpecificationPolicy
 from hypercorn.asyncio import serve
 from hypercorn.config import Config
 from structlog.testing import capture_logs
@@ -20,12 +21,16 @@ from harp.asgi import ASGIKernel
 from harp.controllers import DefaultControllerResolver
 from harp.utils.network import get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
+from harp_apps.http_cache.storages import AsyncStorage
+from harp_apps.http_cache.transports import AsyncCacheTransport
 from harp_apps.http_client.aiohttp_transport import AiohttpTransport
 from harp_apps.http_client.tests.raw_server import RawServer
+from harp_apps.http_client.transports import AsyncFilterableTransport
 from harp_apps.proxy.constants import DOWN
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.events import EVENT_FILTER_PROXY_REQUEST
 from harp_apps.proxy.settings.remote import Remote
+from harp_apps.storage.services.blob_storages.memory import MemoryBlobStorage
 
 #: What Hypercorn lets through of the control characters: it refuses NUL, CR and LF itself (and VT, FF on HTTP/1.1).
 HTTP1_CONTROL_CHARACTERS = [*range(0x01, 0x09), *range(0x0E, 0x20), 0x7F]
@@ -40,10 +45,35 @@ def transport(request):
 
 
 @contextlib.asynccontextmanager
-async def proxy(url, transport="aiohttp", *, liveness="naive", dispatcher=None):
-    """HARP in front of ``url``: yields the port it listens on and its remote."""
-    remote = Remote.from_settings_dict({"endpoints": [{"url": url}], "liveness": {"type": liveness}})
-    async with httpx.AsyncClient(transport=TRANSPORTS[transport]()) as client:
+async def proxy(
+    url,
+    transport="aiohttp",
+    *,
+    liveness="naive",
+    dispatcher=None,
+    cache=True,
+    client_dispatcher=None,
+    bottom=None,
+    storage=None,
+    break_on=None,
+):
+    """HARP in front of ``url``: yields the port it listens on and its remote.
+
+    The http client is the one HARP builds: the cache (unless ``cache`` is off), then the client filters, then the
+    transport (``bottom`` stands in for it). ``client_dispatcher`` holds the ``on_remote_*`` filters.
+    """
+    settings = {"endpoints": [{"url": url}], "liveness": {"type": liveness}}
+    if break_on:
+        settings["break_on"] = break_on
+    remote = Remote.from_settings_dict(settings)
+    chain = AsyncFilterableTransport(bottom or TRANSPORTS[transport](), client_dispatcher or AsyncEventDispatcher())
+    if cache:
+        chain = AsyncCacheTransport(
+            next_transport=chain,
+            storage=storage or AsyncStorage(MemoryBlobStorage()),
+            policy=SpecificationPolicy(cache_options=CacheOptions(shared=True, supported_methods=["GET", "HEAD"])),
+        )
+    async with httpx.AsyncClient(transport=chain, timeout=5) as client:
         controller = HttpProxyController(remote, http_client=client, name="api", dispatcher=dispatcher)
         kernel = ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller))
         await ASGICommunicator(kernel).asgi_lifespan_startup()
@@ -59,23 +89,23 @@ async def proxy(url, transport="aiohttp", *, liveness="naive", dispatcher=None):
             await server
 
 
-async def get(port, *headers: bytes) -> tuple[int, bytes]:
-    """The status and body answered to a GET carrying these raw header lines."""
+async def get(port, *headers: bytes, method: bytes = b"GET") -> tuple[int, bytes]:
+    """The status and body answered to a request carrying these raw header lines."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
-    writer.write(b"\r\n".join((b"GET / HTTP/1.1", b"Host: x", b"Connection: close", *headers, b"", b"")))
+    writer.write(b"\r\n".join((method + b" / HTTP/1.1", b"Host: x", b"Connection: close", *headers, b"", b"")))
     answer = await asyncio.wait_for(reader.read(), timeout=10)
     writer.close()
     head, _, body = answer.partition(b"\r\n\r\n")
     return int(head.split()[1]), body
 
 
-async def get_http2(port, name: bytes, value: bytes) -> tuple[int, bytes]:
+async def get_http2(port, name: bytes = b"x-other", value: bytes = b"ok", path: bytes = b"/") -> tuple[int, bytes]:
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     h2 = H2Connection(
         H2Configuration(client_side=True, validate_outbound_headers=False, normalize_outbound_headers=False)
     )
     h2.initiate_connection()
-    request = [(b":method", b"GET"), (b":path", b"/"), (b":scheme", b"http"), (b":authority", b"x"), (name, value)]
+    request = [(b":method", b"GET"), (b":path", path), (b":scheme", b"http"), (b":authority", b"x"), (name, value)]
     h2.send_headers(1, request, end_stream=True)
     writer.write(h2.data_to_send())
     status, body, ended = 0, b"", False

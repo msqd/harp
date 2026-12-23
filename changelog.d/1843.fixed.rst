@@ -1,1 +1,0 @@
-A request with a control character in a header is answered 400, instead of 500, and no longer counts as an upstream failure.

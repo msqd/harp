@@ -6,6 +6,7 @@ import httpx
 from hishel import Request, Response
 from hishel._async_httpx import _httpx_to_internal as _hishel_httpx_to_internal
 from hishel._async_httpx import _IteratorStream
+from hishel._core._headers import Range
 from hishel._core._spec import parse_date
 from hishel._core.models import ResponseMetadata
 from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
@@ -146,6 +147,17 @@ def _forbids_storage(request: httpx.Request) -> bool:
     return bool(parse_cache_control(request.headers.get("cache-control")).no_store)
 
 
+def _has_unreadable_range(request: Request) -> bool:
+    """Whether hishel would raise on the request's ``Range``, which a cache ignores (RFC 9110 §14.2)."""
+    if "range" not in request.headers:
+        return False
+    try:
+        Range.try_from_str(request.headers["range"])
+    except ValueError:
+        return True
+    return False
+
+
 def _peer_address(request: httpx.Request):
     """The address of the peer HARP is talking to, as the proxy saw it; ``None`` when unknown or unparsable."""
     try:
@@ -209,8 +221,8 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             },
         )
 
-        if _forbids_storage(request):
-            logger.debug("Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5)", url=str(request.url))
+        if _forbids_storage(request) or _has_unreadable_range(internal_request):
+            logger.debug("Bypassing cache: no-store request, or unreadable Range", url=str(request.url))
             internal_response = await self._send_without_caching(wrapped_request)
         else:
             internal_response = await self._handle_cacheable_request(wrapped_request)

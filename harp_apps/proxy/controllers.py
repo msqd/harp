@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
-from httpx import AsyncClient, LocalProtocolError, codes
+from httpx import URL, AsyncBaseTransport, AsyncClient, LocalProtocolError, codes
 from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
@@ -35,6 +35,7 @@ from harp.settings import (
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
+from harp_apps.http_client.transports import AsyncFilterableTransport
 from harp_apps.storage.constants import (
     CLIENT_DISCONNECTED,
     DEFAULT_MAX_RECORDED_BODY_SIZE,
@@ -90,6 +91,8 @@ ProxyFilterResult = Optional[ProxyFilterEvent | HttpResponse | dict]
 
 MAX_FORWARDED_URL_LENGTH = 65_536
 """Longest URL httpx accepts; anything longer is refused before it gets there."""
+#: Request extension set once the request is handed to the transport: before that, no failure is the upstream's.
+FORWARDED_EXTENSION = "harp_forwarded"
 
 #: What of a received query string is forwarded as is: every printable ASCII character but the ones httpx would encode
 #: anyway (``"``, ``<``, ``>``) or read as the end of the query (``#``). Spaces, controls and non-ASCII bytes are
@@ -325,7 +328,7 @@ class HttpProxyController(AbstractHttpProxyController):
                 )
                 response = await self.forward(context.transaction, context, base_url, full_url)
             except Exception as exc:
-                return await self.failure(context.transaction, base_url, exc)
+                return await self.failure(context.transaction, self._answerable_for(request, base_url), exc)
             context.set_response(response)
 
         response = context.response
@@ -334,7 +337,7 @@ class HttpProxyController(AbstractHttpProxyController):
             # A filter answered in place of the upstream, whose body nobody will read.
             await response.stream.aclose()
 
-        return self.stream_and_record(context.transaction, base_url, context.response)
+        return self.stream_and_record(context.transaction, self._answerable_for(request, base_url), context.response)
 
     def stream_and_record(self, transaction: Transaction, base_url: Optional[str], response: HttpResponse):
         """Hand the response body to the client as it arrives, and end the transaction once it is over.
@@ -392,6 +395,9 @@ class HttpProxyController(AbstractHttpProxyController):
         :return: The HTTP response received from the remote server, its body streamed from the remote as it is read.
         """
 
+        # Not the request itself: it holds the body, which must not live as long as the response does.
+        extensions = context.request.extensions
+
         async def record_forwarded(remote_request) -> None:
             forwarded = ForwardedHttpRequest(
                 method=remote_request.method,
@@ -400,6 +406,7 @@ class HttpProxyController(AbstractHttpProxyController):
                 headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
             )
             await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, forwarded))
+            extensions[FORWARDED_EXTENSION] = True
 
         response = await self.proxy.send(
             context.request, full_url, transaction=transaction, on_forward=record_forwarded
@@ -460,6 +467,24 @@ class HttpProxyController(AbstractHttpProxyController):
         proxied.stream = UpstreamResponseStream(response, on_complete=on_complete)
         return proxied
 
+    @cached_property
+    def _tells_when_forwarding(self) -> bool:
+        """Whether the http client says when a request leaves for the transport (``on_forward``), as HARP's does."""
+        transport = getattr(self.proxy.http_client, "_transport", None)
+        while isinstance(transport, AsyncBaseTransport):
+            if isinstance(transport, AsyncFilterableTransport):
+                return True
+            transport = getattr(transport, "next_transport", None)
+        return False
+
+    def _answerable_for(self, request: HttpRequest, base_url: Optional[str]) -> Optional[str]:
+        """The remote a failure counts against: none for a request which never reached the transport.
+
+        A client which does not tell (custom ``proxy_transport``) leaves every failure to the remote."""
+        if self._tells_when_forwarding and not request.extensions.get(FORWARDED_EXTENSION):
+            return None
+        return base_url
+
     async def _get_next_url_for(self, context) -> tuple[str, str]:
         base_url = self.remote.get_url()
         if _has_control_or_space(context.request.path):
@@ -481,7 +506,7 @@ class HttpProxyController(AbstractHttpProxyController):
         forwarded_url = f"{base.scheme}://{base.netloc}{_base_path_of(base_url)}{raw_path.lstrip('/')}"
         query = _query_of(context.request)
         full_url = forwarded_url + (f"?{query}" if query else "")
-        if len(full_url) > MAX_FORWARDED_URL_LENGTH:
+        if _is_overlong(full_url):
             raise RejectedRequest("Request path is too long.", status=414)
         return base_url, full_url
 
@@ -703,6 +728,14 @@ def _declared_length(request: HttpRequest) -> int:
 def _connection_named_headers(headers) -> set:
     """Header names the message's own `Connection` field marks as connection-specific."""
     return hop_by_hop_names(headers) - HOP_BY_HOP_HEADERS
+
+
+def _is_overlong(url: str) -> bool:
+    """Whether the url is too long for httpx, as received or once percent-encoded."""
+    if len(url) > MAX_FORWARDED_URL_LENGTH:
+        return True
+    # Encoding makes at most 12 bytes of one character: shorter urls are not worth parsing.
+    return len(url) * 12 > MAX_FORWARDED_URL_LENGTH and len(str(URL(url))) > MAX_FORWARDED_URL_LENGTH
 
 
 @lru_cache
