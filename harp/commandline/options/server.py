@@ -6,6 +6,7 @@ from typing import Any, Callable, Iterable, List, Optional, Type, Union
 from click import Command
 from click.decorators import CmdType
 
+from harp.errors import ConfigurationFileError
 from harp.utils.commandline import click, code
 
 
@@ -157,6 +158,8 @@ class _EnhancedParserCommand(click.RichCommand):
     command:
 
     eg: --set arg=value or arg value
+
+    A configuration file that cannot be read is reported on one line of stderr, not with a traceback.
     """
 
     def parse_args(self, ctx: click.Context, args: List[str]) -> List[str]:
@@ -172,6 +175,13 @@ class _EnhancedParserCommand(click.RichCommand):
                         index += 1
             index += 1
         return super().parse_args(ctx, args)
+
+    def invoke(self, ctx: click.Context):
+        try:
+            return super().invoke(ctx)
+        except ConfigurationFileError as exc:
+            click.echo(str(exc), err=True)
+            raise SystemExit(1) from exc
 
 
 def server_command(
