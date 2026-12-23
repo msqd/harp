@@ -8,11 +8,19 @@ Overview
 
 HARP uses GitHub Actions for continuous integration. The CI pipeline is defined in ``.github/workflows/cicd.yml`` and runs automatically on:
 
-* Every push to any branch
-* Every pull request
+* Every pull request (a new push to the pull request cancels its outdated run)
+* Every push to ``main`` and to a version line (``X.Y``, e.g. ``0.13``)
 * Semantic version tags (e.g., ``0.9.0``, ``0.9.0-rc1``)
+* A nightly schedule (02:23 UTC) and manual dispatch
+
+Pushes to other branches do not run CI until a pull request is opened. Runs on ``main``, version lines, tags, the schedule and manual dispatch are never cancelled.
 
 The pipeline consists of multiple jobs that run in parallel to provide fast feedback.
+
+Python versions
+^^^^^^^^^^^^^^^
+
+The jobs matrixed on Python run on 3.13 only for a pull request. ``main`` and version line pushes, tags, the nightly schedule and manual runs run 3.13, 3.14 and 3.15. The nightly run never pushes a Docker image.
 
 CI jobs
 -------
@@ -28,7 +36,7 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest harp -n auto -m 'not subprocess'``
   * Uses parallel execution (``-n auto``)
   * Skips subprocess-marked tests (run by ``test-backend-subprocess``)
-  * Python 3.13 and 3.14
+  * Python matrix (see above)
 
 **test-backend-apps**
   Tests the ``harp_apps/`` directory
@@ -36,7 +44,7 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest harp_apps -n 1 -m 'not subprocess'``
   * Single worker (``-n 1``) due to testcontainers
   * Includes tests for dashboard, proxy, storage, etc.
-  * Python 3.13 and 3.14
+  * Python matrix (see above)
 
 **test-backend-e2e**
   Tests the ``tests/`` directory (end-to-end tests)
@@ -44,14 +52,14 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``uv run pytest tests -n 1 -m 'not subprocess'``
   * Single worker (``-n 1``)
   * Tests complete workflows
-  * Python 3.13 and 3.14
+  * Python matrix (see above)
 
 **test-backend-subprocess**
   Runs the tests that spawn real processes (``uv run harp-proxy``, ``uvx harp-proxy``, ``python -m harp``, ``harp create project``)
 
   * Runs ``uv run pytest -m subprocess -n auto -v``
   * Required by *All Checks Passed*
-  * Python 3.13 and 3.14
+  * Python matrix (see above)
 
 **test-frontend-unit**
   Runs frontend unit tests with Vitest
@@ -59,23 +67,33 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Uses pnpm and Node.js 24
   * Runs ``pnpm test:unit`` in ``harp_apps/dashboard/frontend``
 
+Static checks job
+^^^^^^^^^^^^^^^^^
+
+**static-checks**
+  One job, one named step per check, so a failure says which check failed. A failed step does not skip the others. Required by *All Checks Passed*.
+
+  * Lockfile (``uv lock --check``), ``ruff check`` and ``ruff format --check``, ``pnpm lint``, ``zizmor`` (workflows)
+  * ``pre-commit`` (see below), alert rules (``promtool``), generated types, API reference (``make reference``) are committed
+
 Security jobs
 ^^^^^^^^^^^^^
 
-All four are required by *All Checks Passed*.
+**audits**
+  One job, a named step per check, required by *All Checks Passed*: ``pip-audit`` on ``uv.lock``, ``pnpm audit`` on ``pnpm-lock.yaml`` and the dependency review. The steps below describe each.
 
-**dependency-review**
+**Review dependency changes** (a step of *audits*)
   On pull requests, fails when the change adds a runtime dependency with a high or critical advisory (``actions/dependency-review-action``)
 
-**audit-python**
+**pip-audit uv.lock** (a step of *audits*)
   Fails on any known advisory in ``uv.lock`` (``uv export`` then ``pip-audit``)
 
   * Reproduce: ``uv export --frozen --all-extras --all-groups --no-emit-project -o /tmp/req.txt && uvx pip-audit --disable-pip --no-deps -r /tmp/req.txt``
 
-**audit-frontend**
+**pnpm audit pnpm-lock.yaml** (a step of *audits*)
   Fails on any high or critical advisory in ``pnpm-lock.yaml`` (``pnpm audit --audit-level high``)
 
-**pre-commit**
+**pre-commit** (a step of *static-checks*)
   Runs every pre-commit hook on all files, secret detection (``detect-secrets``) included
 
   * Reproduce: ``uvx pre-commit run --all-files``
@@ -85,24 +103,27 @@ All four are required by *All Checks Passed*.
 Documentation and UI jobs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**build-documentation**
+**builds**
+  One job, a named step per build: the Python package (step ``Build Python package``), documentation, Storybook. The wheel and SBOM artifacts (``python-package-distributions``, ``python-package-sbom``) come from this job. The sections below describe each step.
+
+**Build documentation** (a step of *builds*)
   Builds Sphinx documentation
 
   * Runs ``make docs``
   * Outputs to ``harp-doc`` artifact (30 day retention)
-  * Continues on error (won't fail the build)
+  * A failure fails *Builds*, hence the *All Checks Passed* gate, and skips *Test Python Package*, which needs *Builds*
 
-**build-storybook**
+**Build storybook** (a step of *builds*)
   Builds Ladle (Storybook) UI component explorer
 
   * Runs ``pnpm ui:build``
   * Outputs to ``harp-ui`` artifact (30 day retention)
-  * Continues on error (won't fail the build)
+  * A failure fails *Builds*, hence the *All Checks Passed* gate, and skips *Test Python Package*, which needs *Builds*
 
 Build and release jobs
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-**build-python-package**
+**Build Python package** (a step of *builds*)
   Builds the Python wheel
 
   * Runs ``make clean-dist wheel``
@@ -111,9 +132,23 @@ Build and release jobs
   * Uploads wheel artifact (7 day retention)
 
 **test-python-package**
-  Installs the built wheel on Python 3.13 and 3.14 and runs it
+  Installs the built wheel on the Python matrix (see above) and runs it
 
   * Depends on the package build
+
+**helm-chart**
+  Checks the Helm chart (``misc/helm/charts/harp-proxy``)
+
+  * ``helm lint --strict``, then renders the chart with its default values, once with the bundled PostgreSQL enabled
+  * Scans the rendered manifests with Trivy (config scan): a high or critical misconfiguration fails the job
+  * Scans the PostgreSQL image the chart deploys with Trivy, as the HARP image is: a fixable high or critical
+    vulnerability fails the job. ``gosu`` and the snakeoil TLS key are skipped: the chart runs neither
+  * ``tests/test_helm_chart.py`` renders the chart with the same pinned ``helm`` in the *test-backend-e2e* job.
+    ``python bin/smoke_helm_chart.py --kind <context> <image>`` installs it with the bundled PostgreSQL on a kind
+    cluster, by hand, not in CI
+  * Packages the chart as a release does (``bin/package_helm_chart``, version ``0.0.0-ci``) and checks the default image
+    tag follows the version, without pushing
+  * ``helm`` comes from ``bin/install_helm``, pinned by version and checksum
 
 **all-checks-passed**
   Consolidation job, the required status check ("All Checks Passed")
@@ -124,8 +159,11 @@ Build and release jobs
 **build-docker-image-development**
   Builds Docker image for development branches
 
-  * Only runs for non-tag pushes
+  * Only runs for non-tag runs, never on the nightly schedule
   * Installs the wheel built by CI, starts the image and fetches the proxy and dashboard ports (``bin/smoke_docker_image``) before any push
+  * Starts the pod the Helm chart renders with its default values on that image, as Kubernetes would (its command, no
+    init process, its config and security context), and fetches its probes and ports (``bin/smoke_helm_chart.py``):
+    a chart command the image lacks fails the job
   * The pushed image is the one that was tested
   * Other branches build and test only, nothing is pushed
   * ``main`` pushes ``unstable`` to GHCR and Docker Hub
@@ -147,12 +185,19 @@ Build and release jobs
   Builds, tests and pushes the Docker image of a release
 
   * Only runs for release tags
-  * Same ``Dockerfile`` and CI wheel as the development image, smoke-tested before it is pushed
+  * Same ``Dockerfile`` and CI wheel as the development image, smoke-tested (image and Helm chart pod) before it is pushed
   * Mainline releases (``X.Y.Z``) get multiple tags: ``X``, ``X.Y``, ``X.Y.Z``
   * Pre-releases (``X.Y.Z-rc1``) get exact tag only
   * ``0.9.x`` releases also tagged as ``:latest``
 
   A manual ``workflow_dispatch`` run builds and smoke-tests the development image without pushing (dry run).
+
+**publish-helm-chart**
+  Pushes the Helm chart of a release to ``oci://ghcr.io/msqd/charts``
+
+  * Only runs for release tags, after *build-docker-image-release* pushed the image
+  * Chart ``version`` and ``appVersion`` are the tag (``bin/package_helm_chart``): the chart pulls the image of its release
+  * The only job that pushes a chart; its permissions are ``contents: read`` and ``packages: write``
 
 **create-github-release**
   Creates GitHub release
@@ -353,7 +398,7 @@ For maintainers
 
 3. **Version compatibility**
 
-   * Currently testing Python 3.13 and 3.14
+   * Pull requests test Python 3.13 only; main, version lines, tags and the nightly run test 3.13, 3.14 and 3.15
    * Each matrix job sets ``UV_PYTHON`` to its matrix version, so ``uv`` ignores the tracked ``.python-version``
    * Keep dependencies in sync with ``uv.lock``
    * Test wheel installation before release
@@ -368,6 +413,8 @@ Key files
 * ``Makefile``: Build and test automation
 * ``Dockerfile``: Production image (installs the CI wheel; base pinned by digest)
 * ``bin/smoke_docker_image``: Starts an image and fetches its ports
+* ``bin/smoke_helm_chart.py``: Starts the pod the Helm chart renders on an image and fetches its probes and ports
+* ``bin/install_helm``, ``bin/package_helm_chart``: Pinned ``helm`` binary, chart packaging for a version
 * ``pyproject.toml``: Python dependencies and tool config
 * ``uv.lock``: Locked Python dependencies
 * ``harp_apps/dashboard/frontend/package.json``: Frontend dependencies

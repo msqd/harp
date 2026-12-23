@@ -128,7 +128,7 @@ class HonchoManagerFactory:
             more_env = more_env or {}
             manager.add_process(name, command, cwd=working_directory, env=e | more_env.get(name, {}))
 
-            logger.debug(f"Added process {name}: {command}")
+            logger.debug("Added process", name=name, command=command)
 
             # this hack will change the class impl at runtime for frontend process to avoid misleading log at start.
             if name == HARP_DASHBOARD_SERVICE:

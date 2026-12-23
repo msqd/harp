@@ -26,9 +26,12 @@ def resolve_authentication(
         return auth
 
     password = secrets.token_urlsafe(24)
+    # The one place the generated credentials are announced: they stay in the message, never in a field.
     logger.warning(
-        f"Dashboard login on {bind} (generated for this boot only): username={GENERATED_USERNAME} password={password} "
-        "— set dashboard.auth to choose your own."
+        "Dashboard login on %s (generated for this boot only): username=%s password=%s — set dashboard.auth to choose your own.",
+        bind,
+        GENERATED_USERNAME,
+        password,
     )
     return BasicAuthSettings(
         type="basic",

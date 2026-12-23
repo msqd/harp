@@ -101,6 +101,14 @@ class System:
                 self._asgi_app = None
 
 
+def send_limits(configuration) -> dict:
+    """The time a client may take to accept a response, from the proxy settings when the proxy runs."""
+    proxy = configuration.get("proxy")
+    if proxy is None:
+        return {}
+    return {"send_timeout": proxy.client_write_timeout, "min_send_rate": proxy.min_response_body_rate}
+
+
 class SystemBuilder:
     """
     A builder class for constructing the System instance, which represents the core of the HARP application.
@@ -158,22 +166,22 @@ class SystemBuilder:
         Returns:
             System: An instance of the System class, assembled based on the provided configuration and components.
         """
-        logger.info(f"🎙  HARP v.{__version__} ({__revision__})")
+        logger.info("🎙  HARP", version=__version__, revision=__revision__)
 
         # Get lazy configuration.
         config = self.configuration
 
         for item in development_only_settings(config):
-            logger.warning(f"Development-only setting in use, {item.name}: {item.message}")
+            logger.warning("Development-only setting in use", setting=item.name, message=item.message)
 
         # Resolve application dependencies to ensure correct load order
         if validate_dependencies:
             self.applications.validate_dependencies()
             self.applications.resolve_dependencies()
 
-        logger.info(f"📦 {', '.join(self.applications.keys())}")
+        logger.info("📦 applications", applications=list(self.applications.keys()))
         for name, app in self.applications.items():
-            logger.debug(f'... "{name}" application loaded from "{app.path}"')
+            logger.debug("... application loaded", application=name, path=str(app.path))
 
         # Prepare and dispatch «bind» event.
         dispatcher = self.build_dispatcher()
@@ -258,7 +266,9 @@ class SystemBuilder:
     ):
         # todo: this should be instanciated by the service container, probably using a factory to dispatch the event,
         #  etc. Binds should not sit here, but where?
-        asgi_app = self.KernelType(dispatcher=dispatcher, resolver=controller_resolver)
+        asgi_app = self.KernelType(
+            dispatcher=dispatcher, resolver=controller_resolver, **send_limits(self.configuration)
+        )
         binds = [
             Bind(host=controller_resolver.host_for_port(port) or self.hostname, port=port)
             for port in controller_resolver.ports

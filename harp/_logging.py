@@ -24,7 +24,11 @@ processors = [
 LOGGING_FORMATTERS = {
     "json": {
         "()": structlog.stdlib.ProcessorFormatter,
-        "processor": structlog.processors.JSONRenderer(),
+        "processors": [
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.ExceptionRenderer(structlog.tracebacks.ExceptionDictTransformer(show_locals=False)),
+            structlog.processors.JSONRenderer(),
+        ],
         "foreign_pre_chain": shared_processors,
     },
     "plain": {
@@ -44,15 +48,29 @@ LOGGING_FORMATTERS = {
     },
     "keyvalue": {
         "()": structlog.stdlib.ProcessorFormatter,
-        "processor": structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event", "logger"]),
+        "processors": [
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.format_exc_info,
+            structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event", "logger"]),
+        ],
         "foreign_pre_chain": shared_processors,
     },
 }
 
 DEFAULT_LOGGING_FORMAT = "pretty"
-LOGGING_FORMAT = os.environ.get("LOGGING_FORMAT", DEFAULT_LOGGING_FORMAT)
-if LOGGING_FORMAT not in LOGGING_FORMATTERS:
-    LOGGING_FORMAT = DEFAULT_LOGGING_FORMAT
+
+
+class InvalidLoggingFormat(ValueError):
+    """``LOGGING_FORMAT`` names a format that does not exist."""
+
+
+def _get_logging_format() -> str:
+    name = os.environ.get("LOGGING_FORMAT") or DEFAULT_LOGGING_FORMAT
+    if name not in LOGGING_FORMATTERS:
+        raise InvalidLoggingFormat(
+            f"Invalid LOGGING_FORMAT {name!r}, accepted values: {', '.join(sorted(LOGGING_FORMATTERS))}."
+        )
+    return name
 
 
 def _get_logging_level(name: Optional[str], *, default="warning"):
@@ -60,40 +78,42 @@ def _get_logging_level(name: Optional[str], *, default="warning"):
     return os.environ.get(varname, default).upper()
 
 
-logging_config = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": LOGGING_FORMATTERS,
-    "handlers": {
-        "console": {
-            "class": "logging.StreamHandler",
-            "formatter": LOGGING_FORMAT,
+def build_logging_config() -> dict[str, Any]:
+    """Stdlib logging configuration for the current environment (``LOGGING_*`` variables)."""
+    return {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": LOGGING_FORMATTERS,
+        "handlers": {
+            "console": {
+                "class": "logging.StreamHandler",
+                "formatter": _get_logging_format(),
+            },
         },
-    },
-    "root": {
-        "handlers": ["console"],
-        "level": _get_logging_level(None, default="info"),
-    },
-    "loggers": {
-        "harp": {"level": _get_logging_level("harp", default="info")},
-        "harp.event_dispatcher": {"level": _get_logging_level("events")},
-        "harp_apps": {"level": _get_logging_level("harp")},
-        "harp_apps.http_cache": {"level": _get_logging_level("http_cache")},
-        "harp_apps.http_client": {"level": _get_logging_level("http_client")},
-        "harp_apps.proxy": {"level": _get_logging_level("proxy")},
-        "harp_apps.storage": {"level": _get_logging_level("storage")},
-        "httpcore": {"level": _get_logging_level("http_core")},
-        "httpx": {"level": _get_logging_level("http_core")},
-        "hypercorn.access": {"level": _get_logging_level("http", default="info")},
-        "hypercorn.error": {"level": _get_logging_level("http", default="info")},
-        "sqlalchemy.engine": {"level": _get_logging_level("sql")},
-    },
-}
+        "root": {
+            "handlers": ["console"],
+            "level": _get_logging_level(None, default="info"),
+        },
+        "loggers": {
+            "harp": {"level": _get_logging_level("harp", default="info")},
+            "harp.event_dispatcher": {"level": _get_logging_level("events")},
+            "harp_apps": {"level": _get_logging_level("harp")},
+            "harp_apps.http_cache": {"level": _get_logging_level("http_cache")},
+            "harp_apps.http_client": {"level": _get_logging_level("http_client")},
+            "harp_apps.proxy": {"level": _get_logging_level("proxy")},
+            "harp_apps.storage": {"level": _get_logging_level("storage")},
+            "httpcore": {"level": _get_logging_level("http_core")},
+            "httpx": {"level": _get_logging_level("http_core")},
+            "hypercorn.access": {"level": _get_logging_level("http", default="info")},
+            "hypercorn.error": {"level": _get_logging_level("http", default="info")},
+            "sqlalchemy.engine": {"level": _get_logging_level("sql")},
+        },
+    }
 
 
 def configure_logging() -> None:
     """Apply stdlib and structlog configuration. Called by the command line entrypoint, never at import."""
-    logging.config.dictConfig(logging_config)
+    logging.config.dictConfig(build_logging_config())
 
     structlog.configure(
         logger_factory=structlog.stdlib.LoggerFactory(),
@@ -117,4 +137,4 @@ def get_logger(name, *args: Any, **initial_values: Any) -> Any:
     return structlog.get_logger(name, *args, **initial_values)
 
 
-__all__ = ["configure_logging", "get_logger"]
+__all__ = ["InvalidLoggingFormat", "configure_logging", "get_logger"]

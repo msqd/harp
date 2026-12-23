@@ -19,10 +19,10 @@ What is sent
   the ``HTTPS_PROXY`` and ``NO_PROXY`` environment variables: use them to send it through your egress proxy.
 - The timeout is 3 seconds and bounds the whole check, however slowly the server answers. There is no retry, and the
   response is read up to 1 MiB, as sent: it is never decompressed, and a response that still declares a
-  ``Content-Encoding`` fails the check.
+  ``Content-Encoding`` other than ``identity`` fails the check.
 
-When the request fails (offline, timeout, invalid answer), HARP logs it at ``DEBUG`` level, keeps the last good result,
-and carries on: the proxy is never affected.
+When the request fails (offline, timeout, invalid answer), HARP logs it at ``DEBUG`` level (the error type and a short
+message, never the response), keeps the last good result, and carries on: the proxy is never affected.
 
 What you get
 ::::::::::::
@@ -33,6 +33,8 @@ What you get
   that is not the latest, or the image tag to pull when ``HARP_DISTRIBUTION=docker`` (set in the
   official image).
 - ``update`` in ``GET /api/system``: ``enabled``, ``current``, ``latest``, ``latest_patch`` and ``checked_at``.
+- An "Update available" pill in the dashboard header, next to the running version, linking the release notes of each
+  newer version. It is absent when nothing is newer or the check is disabled.
 - The ``harp_update_available{kind="patch|latest", version="..."}`` gauge on ``/metrics``, ``1`` while that version is
   available. Whoever can scrape ``/metrics`` thus learns that the instance is behind.
 

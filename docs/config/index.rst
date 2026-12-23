@@ -7,6 +7,7 @@ The **Configuration Reference** contains the exhaustive reference of all setting
 
     Dashboard <../apps/dashboard/settings>
     HTTP Client <../apps/http_client/settings>
+    HTTP Server <../apps/http_server/settings>
     Janitor <../apps/janitor/settings>
     Notifications <../apps/notifications/settings>
     Proxy <../apps/proxy/settings>

@@ -6,7 +6,8 @@ Harp is also installable using a Python package manager (most likely, `pip`).
 Install with PIP
 ::::::::::::::::::
 
-You need a working Python 3.13 or 3.14 environment with the `pip` package manager (or another package manager of your choice).
+You need a working Python 3.13, 3.14 or 3.15 environment with the `pip` package manager (or another package manager of your choice).
+
 To install it, run:
 
 .. code-block:: shell
@@ -18,6 +19,9 @@ SQLite storage works out of the box. To store in PostgreSQL (the production data
 .. code-block:: shell
 
     pip install harp-proxy[postgresql]
+
+HARP runs on uvloop, installed with it everywhere but Windows, where it runs on the asyncio event loop with a warning
+(see :doc:`/apps/http_client/index`).
 
 To report errors to Sentry, install the ``sentry`` extra (see :doc:`/apps/contrib/sentry/index`):
 

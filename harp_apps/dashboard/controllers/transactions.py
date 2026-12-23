@@ -16,10 +16,12 @@ from ..filters import (
     TransactionEndpointFacet,
     TransactionFlagFacet,
     TransactionMethodFacet,
+    TransactionRemoteFacet,
     TransactionStatusFacet,
+    TransactionTagFacet,
     TransactionTpdexFacet,
 )
-from ..filters.sidebar import choices_filter, min_max_filter
+from ..filters.sidebar import choices_filter, min_max_filter, tag_filter
 
 
 def _datetime_from_query(request: HttpRequest, name: str):
@@ -49,15 +51,16 @@ class TransactionsController(RoutingController):
             )
         }
 
+        self.tag_facet = TransactionTagFacet()
+        self.remote_facet = TransactionRemoteFacet()
+
         super().__init__(handle_errors=handle_errors, router=router)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
         """Facet values with their counts over the search and period of the list, computed for each request."""
         try:
-            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
-            for facet in self.facets.values():
-                facet.parse(request.query)
+            filters, from_, to = self._parse_scope(request)
         except ValueError as exc:  # includes TooManyFacetValues
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
@@ -67,12 +70,20 @@ class TransactionsController(RoutingController):
             from_=from_,
             to=to,
         )
-        return json({name: self._sidebar_filter(facet, request.query, counts) for name, facet in self.facets.items()})
+        sidebar = {name: self._sidebar_filter(facet, filters[name], counts) for name, facet in self.facets.items()}
+        sidebar["tags"] = tag_filter(filters[self.tag_facet.name], counts=counts["tags"])
+        return json(sidebar)
 
-    def _sidebar_filter(self, facet, query, counts):
+    def _parse_scope(self, request: HttpRequest):
+        """The facets (tags included) and the period of the request, parsed once: ``(filters, from_, to)``."""
+        filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
+        filters[self.tag_facet.name] = self.tag_facet.parse(request.query)
+        return filters, _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+
+    def _sidebar_filter(self, facet, current, counts):
         if isinstance(facet, AbstractMinMaxFacet):
-            return min_max_filter(facet, query)
-        return choices_filter(facet, query, counts=counts[facet.name])
+            return min_max_filter(current)
+        return choices_filter(facet, current, counts=counts[facet.name])
 
     @GetHandler("/")
     async def list(self, request: HttpRequest):
@@ -84,8 +95,8 @@ class TransactionsController(RoutingController):
         cursor = str(request.query.get("cursor", ""))
 
         try:
-            filters = {name: facet.parse(request.query) for name, facet in self.facets.items()}
-            from_, to = _datetime_from_query(request, "from"), _datetime_from_query(request, "to")
+            filters, from_, to = self._parse_scope(request)
+            filters[self.remote_facet.name] = self.remote_facet.parse(request.query)
         except ValueError as exc:
             return JsonHttpResponse({"error": str(exc)}, status=400)
 
@@ -108,6 +119,7 @@ class TransactionsController(RoutingController):
                 "items": list(map(Transaction.to_dict, results.items)),
                 "pages": math.ceil(results.meta.get("total", 0) / PAGE_SIZE),
                 "total": results.meta.get("total", 0),
+                "inProgress": results.meta.get("in_progress", 0),
                 "perPage": PAGE_SIZE,
             }
         )

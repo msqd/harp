@@ -27,7 +27,9 @@ def start_subprocess_with_retry(
     """
     for attempt in range(max_retries):
         try:
-            logger.info(f"Starting subprocess (attempt {attempt + 1}/{max_retries}): {shlex.join(command)}")
+            logger.info(
+                "Starting subprocess", attempt=attempt + 1, max_retries=max_retries, command=shlex.join(command)
+            )
             process = subprocess.Popen(command)
 
             # Give the process time to start and check if it's still running
@@ -37,13 +39,13 @@ def start_subprocess_with_retry(
                 logger.info("Subprocess started successfully")
                 return process
             else:
-                logger.warning(f"Subprocess exited with code {poll_result}")
+                logger.warning("Subprocess exited", returncode=poll_result)
 
         except Exception as e:
-            logger.error(f"Failed to start subprocess: {e}")
+            logger.error("Failed to start subprocess", error=str(e))
 
         if attempt < max_retries - 1:
-            logger.info(f"Retrying in {retry_delay} seconds...")
+            logger.info("Retrying", delay_seconds=retry_delay)
             time.sleep(retry_delay)
 
     raise RuntimeError(f"Failed to start subprocess after {max_retries} attempts")

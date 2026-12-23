@@ -58,6 +58,16 @@ backends for blobs).
 Core storage
 ::::::::::::
 
+Each transaction stores the messages it carried. The ``request`` message holds the headers as the client sent them,
+before any rule ran: a header a rule removes is still stored (see :doc:`redaction`). Its method, path, query and body
+are the ones after the rules ran, so the message mixes both states. When HARP sends the request to a remote, a ``forwarded-request`` message holds the headers it
+sent: the ``Host`` and ``User-Agent`` it set, forwarding headers, endpoint credentials, headers set by ``on_request``
+and ``on_remote_request`` rules. It has headers and no body, follows the same redaction and ``no-store`` rules as the
+request, and is absent when no request left: no remote available, a response set by a rule (``on_request`` or
+``on_remote_request``), or an answer served from the cache. A stale entry revalidated upstream is stored as cached,
+with a forwarded message carrying the conditional headers (``If-None-Match``). The default ``http_client`` transport
+records it: a custom ``proxy_transport.type`` records none.
+
 The core storage leverages `SQLAlchemy <https://www.sqlalchemy.org/>`_ to store the transactions in a SQL database.
 
 HARP works with the following SQL databases. ``storage.url`` accepts only these schemes (``postgresql``,
@@ -150,14 +160,15 @@ Recording capacity
 ::::::::::::::::::
 
 The storage worker runs its writes one at a time, in the order they are queued. A recorded request
-costs about 8 jobs: the transaction, its end, and a message, a headers blob and a body blob for each
-of the request and the response.
+costs about 11 jobs: the transaction, its end, the update of the remote that served it, and a message, a headers
+blob and a body blob for each of the request and the response, plus a message and a headers blob for the forwarded
+request.
 
-On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP records about **20 to
-45 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
+On PostgreSQL 16, the worker drains about 150 to 400 jobs per second, so HARP records about **14 to
+36 requests per second in full**. Measured on a shared 6 vCPU host running the proxy, the upstream,
 the load generator and PostgreSQL in Docker: the bound is the proxy's CPU (one Python event loop)
 more than the database, which commits in about 1 ms. To estimate yours, divide the drain rate you
-observe (the fall of ``harp_async_worker_queue_backlog`` per second once traffic stops) by 8.
+observe (the fall of ``harp_async_worker_queue_backlog`` per second once traffic stops) by 11.
 
 Above that rate, the queue grows and the worker sheds, by backlog size:
 
@@ -190,10 +201,10 @@ worker writes them. Bodies are shed from 100 jobs, but jobs already queued keep 
 only stops growing at the last level: 10,000 jobs, after the 2 second hold. The backlog, so the memory, is
 bounded by that level. The worst case, with every request and response body at the 1 MiB cap, is::
 
-    memory ≈ base + (10,000 jobs / 8 jobs per request) × (request body + response body)
-           ≈ base + 1,250 × 2 MiB ≈ base + 2.5 GiB
+    memory ≈ base + (10,000 jobs / 11 jobs per request) × (request body + response body)
+           ≈ base + 909 × 2 MiB ≈ base + 1.8 GiB
 
-Smaller bodies scale it down linearly: with 10 KiB bodies the backlog holds about 25 MiB of bodies.
+Smaller bodies scale it down linearly: with 10 KiB bodies the backlog holds about 18 MiB of bodies.
 Measured: 32 clients POSTing 1 MiB bodies against a paused PostgreSQL, the proxy grew from 109 MB to a
 plateau of 1,670 MB. Size the memory limit of the container for the formula with your own body sizes, not
 for the base footprint.
@@ -262,3 +273,30 @@ Blobs are content-addressed. A blob id is the SHA-256 of the content type (lengt
 
 Blobs written by earlier versions carry SHA-1 ids. They keep resolving, and are not rewritten. A body already stored
 under its old id is stored once more under its new id the next time it is seen, until retention removes the old row.
+
+.. _storage-sampling:
+
+Sampling
+::::::::
+
+By default every transaction is stored. Under high traffic, ``storage.sampling.rate`` (from 0 to 1) stores only that
+share of the transactions, chosen uniformly at random, and ``storage.sampling.endpoints`` overrides it per endpoint
+name:
+
+.. code-block:: yaml
+
+    storage:
+      sampling:
+        rate: 0.1
+        endpoints:
+          payments: 1
+          health: 0
+
+The choice is made once per transaction, when it starts: a transaction is either stored whole or leaves no row and no
+message. A ``skip-storage`` rule still skips a sampled transaction.
+
+Counts are raw, not extrapolated: ``GET /api/overview`` returns the rate in effect under ``sampling.rate``, and the
+dashboard counts are the stored transactions, not the traffic. The rate is the setting in effect now: it applies to
+buckets of the past, which may have been stored under another rate. Without ``endpoint=`` it is the global rate,
+whatever the per-endpoint overrides; with ``endpoint=`` it is that endpoint's rate. The transactions left out are
+counted by the ``harp_storage_unsampled_total`` Prometheus counter.

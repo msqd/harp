@@ -11,7 +11,7 @@ from harp.models import Blob
 from harp_apps.storage.models import Blob as SqlBlob
 from harp_apps.storage.models.blobs import ORPHAN_GRACE
 from harp_apps.storage.types import IBlobStorage
-from harp_apps.storage.utils.sql import valid_identifiers
+from harp_apps.storage.utils.sql import is_valid_identifier
 
 logger = get_logger(__name__)
 
@@ -34,7 +34,7 @@ class SqlBlobStorage(IBlobStorage):
         :param blob_id: content hash identifying the blob (sha1 for message blobs, sha256 for cache entries)
         :return: Blob or None
         """
-        if not valid_identifiers([blob_id]):
+        if not is_valid_identifier(blob_id):
             return None
         async with self.engine.connect() as conn:
             result = await conn.execute(
@@ -132,7 +132,7 @@ class SqlBlobStorage(IBlobStorage):
         :param blob_id: content hash identifying the blob (sha1 for message blobs, sha256 for cache entries)
         :return: True if the blob exists, False otherwise
         """
-        if not valid_identifiers([blob_id]):
+        if not is_valid_identifier(blob_id):
             return False
         async with self.engine.connect() as conn:
             return bool(

@@ -2,6 +2,7 @@ import logging
 from base64 import b64encode
 
 import httpx
+from structlog.testing import capture_logs
 
 from harp.utils.testing.config import BaseConfigurableTest
 from harp_apps.proxy.settings.remote.endpoint import RemoteEndpoint, RemoteEndpointSettings
@@ -90,3 +91,12 @@ class TestRemoteProbeCredentials:
 
         assert "PROBE_HTTP_500" in caplog.text
         assert self.PASSWORD not in caplog.text
+
+    async def test_http_failure_log_carries_fields_without_credentials(self):
+        async with self._client(lambda request: httpx.Response(500)) as client:
+            with capture_logs() as logs:
+                await RemoteProbe(settings=RemoteProbeSettings()).check(client, self._endpoint())
+
+        (failure,) = [log for log in logs if log["event"] == "Probe failure"]
+        assert failure["failure"] == "PROBE_HTTP_500"
+        assert self.PASSWORD not in str(failure)

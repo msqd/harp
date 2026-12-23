@@ -10,7 +10,7 @@ GIT_VERSION := $(shell git describe 2>/dev/null || git rev-parse --short HEAD)
 PYPROJECT_VERSION := $(shell grep '^version = ' ../../pyproject.toml | cut -d'"' -f2)
 
 DOCKER_PLATFORM ?= linux/amd64
-DOCKER_COMMAND ?= server -f /etc/harp/proxy.docker.yml -f /etc/harp/rules.yml
+DOCKER_COMMAND ?= server --enable metrics -f /etc/harp/proxy.docker.yml -f /etc/harp/rules.yml
 UVX_OPTIONS ?= --refresh-package harp-proxy
 
 start:  ## Start services with harp-proxy in local mode (default, with auto-reload)
@@ -41,7 +41,7 @@ _start:
 			trap 'kill $$PID 2>/dev/null; exit 0' INT TERM; \
 			WATCH_FILES=$$(ls etc/*.yml | grep -v '\.docker\.yml$$' | tr '\n' ' '); \
 			while true; do \
-				uv run harp-proxy server $$CONFIG_FILES & \
+				uv run harp-proxy server --enable metrics $$CONFIG_FILES & \
 				PID=$$!; \
 				fswatch -1 -l 1 $$WATCH_FILES >/dev/null 2>&1 || break; \
 				sleep 1; \
@@ -51,12 +51,12 @@ _start:
 			done; \
 		else \
 			echo "fswatch not available, running without auto-reload..."; \
-			uv run harp-proxy server $$CONFIG_FILES; \
+			uv run harp-proxy server --enable metrics $$CONFIG_FILES; \
 		fi; \
 	elif [ "$(MODE)" = "uvx" ]; then \
 		echo "🚀 Starting harp-proxy in UVX mode (version: $(VERSION))..."; \
 		trap 'docker compose stop' EXIT; \
-		uvx $(UVX_OPTIONS) harp-proxy@$(VERSION) server $$CONFIG_FILES; \
+		uvx $(UVX_OPTIONS) harp-proxy@$(VERSION) server --enable metrics $$CONFIG_FILES; \
 	elif [ "$(MODE)" = "docker" ]; then \
 		echo "🚀 Starting harp-proxy in DOCKER mode (tag: $(DOCKER_TAG), platform: $(DOCKER_PLATFORM))..."; \
 		TAG=$(DOCKER_TAG) PLATFORM=$(DOCKER_PLATFORM) COMMAND="$(DOCKER_COMMAND)" docker compose -f compose.yml -f compose.harp-docker.yml up --remove-orphans; \

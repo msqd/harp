@@ -15,6 +15,7 @@ class TestStorageApplication(BaseTestForApplications):
         "enabled": True,
         "migrate": True,
         "redis": None,
+        "sampling": {"endpoints": {}, "rate": 1.0},
         "url": "sqlite+aiosqlite:///:memory:?cache=shared",
     }
 

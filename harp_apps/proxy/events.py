@@ -9,12 +9,15 @@ from harp.http.utils.paths import _normalize_path_variants
 from harp.http import BaseHttpMessage, HttpError, HttpResponse
 from harp.http.requests import HttpRequest
 from harp.models import Transaction
-from harp.views.json import serialize
+from harp.views.json import json_response
 
 logger = get_logger(__name__)
 
 #: Event fired when a transaction is created.
 EVENT_TRANSACTION_STARTED = "proxy.transaction.started"
+
+#: Event fired once the remote that will serve a transaction is chosen (``extras["remote"]`` is set).
+EVENT_TRANSACTION_REMOTE = "proxy.transaction.remote"
 
 #: Event fired when a message is sent to a transaction (either request or response).
 EVENT_TRANSACTION_MESSAGE = "proxy.transaction.message"
@@ -104,7 +107,7 @@ class ProxyFilterEvent(Event):
             return mixed
 
         if isinstance(mixed, dict):
-            mixed = HttpResponse(serialize(mixed), content_type="application/json")
+            mixed = json_response(mixed)
 
         if not isinstance(mixed, HttpResponse):
             raise ValueError(

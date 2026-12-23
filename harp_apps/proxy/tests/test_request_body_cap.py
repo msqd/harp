@@ -62,6 +62,7 @@ async def test_chunked_body_crossing_the_cap_is_413_mid_stream():
     response = await create_controller(max_request_body_size=CAP)(request)
 
     assert response.status == 413
+    assert response.headers["connection"] == "close"
     assert stream.read == [b"x" * 6, b"y" * 6]
     assert not route.called
 
@@ -89,8 +90,8 @@ async def test_body_at_the_cap_is_forwarded():
     assert route.called
 
 
-def test_proxy_setting_is_unset_by_default_and_an_endpoint_overrides_it():
-    assert ProxySettings().max_request_body_size is None
+def test_proxy_setting_is_32mib_by_default_and_an_endpoint_overrides_it():
+    assert ProxySettings().max_request_body_size == 32 * 1024 * 1024
     assert ProxySettings(max_request_body_size="1MiB").max_request_body_size == 1024 * 1024
     assert EndpointSettings(name="a", url="http://x", max_request_body_size="2KiB").max_request_body_size == 2048
     assert EndpointSettings(name="a", url="http://x").max_request_body_size is None

@@ -58,6 +58,10 @@
       "default": null,
       "type": "number"
     },
+    "ttfb": {
+      "default": null,
+      "type": "number"
+    },
     "tpdex": {
       "default": null,
       "type": "integer"

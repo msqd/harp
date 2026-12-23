@@ -1,8 +1,9 @@
 import logging
+from datetime import UTC, datetime
 from re import escape
 from unittest.mock import ANY, Mock, patch
 
-import orjson
+import json
 import pytest
 
 from harp.http import HttpRequest
@@ -23,6 +24,17 @@ class TestSystemController(
     StorageTestFixtureMixin,
 ):
     @parametrize_with_settings({})
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_storage_counts_leave_out_the_dropped_metrics(self, controller: SystemController, sql_storage):
+        await sql_storage.metrics.insert_values({"storage.transactions": 12})
+        await sql_storage.record_dropped({datetime.now(UTC): {"bodies": 3}})
+
+        response = await controller.get_storage()
+
+        assert response["counts"] == {"transactions": 12}
+
+    @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("sql")
     async def test_get_settings_empty(self, controller: SystemController):
@@ -35,6 +47,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -51,6 +64,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": {"url": "redis://redis.example.com:1234/42"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -66,6 +80,7 @@ class TestSystemController(
                 "migrate": True,
                 "url": "sqlite+aiosqlite:///:memory:",
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -81,6 +96,7 @@ class TestSystemController(
                 "url": RE(r".*://test:\*\*\*@.*"),
                 "blobs": ANY,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
 
@@ -90,7 +106,7 @@ class TestSystemController(
     async def test_get_lists_development_only_settings(self, controller: SystemController):
         response = await controller.get(Mock(spec=HttpRequest, extensions={}))
 
-        (item,) = orjson.loads(serialize(response))["development_only_settings"]
+        (item,) = json.loads(serialize(response))["development_only_settings"]
         assert item["name"] == "storage.url"
         assert "PostgreSQL" in item["message"]
 
@@ -102,7 +118,7 @@ class TestSystemController(
 
         response = await controller.get(Mock(spec=HttpRequest, extensions={}))
 
-        assert orjson.loads(serialize(response))["development_only_settings"] == []
+        assert json.loads(serialize(response))["development_only_settings"] == []
 
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
@@ -150,8 +166,17 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
+
+    @parametrize_with_settings(
+        {"applications": ["proxy"], "proxy": {"endpoints": [], "client_read_timeout": float("inf")}}
+    )
+    async def test_get_settings_with_infinite_timeout_is_valid_json(self, client: ASGICommunicator):
+        response = await client.http_get("/api/system/settings")
+
+        assert response["status"] == 200
+        assert json.loads(response["body"])["proxy"]["client_read_timeout"] is None
 
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
@@ -163,7 +188,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -181,7 +206,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"sql"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -202,7 +227,7 @@ class TestSystemControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
-            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null}}'
+            b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":null,"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_database_urls("postgresql")
@@ -212,13 +237,14 @@ class TestSystemControllerThroughASGI(
 
         assert response["status"] == 200
         assert response["headers"] == ((b"content-type", b"application/json"),)
-        assert orjson.loads(response["body"]) == {
+        assert json.loads(response["body"]) == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "blobs": {"type": "sql"},
                 "enabled": True,
                 "migrate": True,
                 "redis": None,
+                "sampling": {"rate": 1.0, "endpoints": {}},
                 "url": RE(escape("postgresql+asyncpg://test:***@") + r".*"),
             },
         }
@@ -229,6 +255,7 @@ class TestSystemControllerThroughASGI(
             "storage": {
                 "blobs": {"type": "redis"},
                 "redis": {"url": "redis://user:password@localhost:6379/0"},
+                "sampling": {"rate": 1.0, "endpoints": {}},
             },
         }
     )
@@ -242,7 +269,7 @@ class TestSystemControllerThroughASGI(
         assert response["body"] == (
             b'{"applications":["harp_apps.storage"],"storage":{"url":"sqlite+aiosqlite:///'
             b':memory:","enabled":true,"migrate":true,"blobs":{"type":"redis"},"redis":{"url":"redis://us'
-            b'er:***@localhost:6379/0"}}}'
+            b'er:***@localhost:6379/0"},"sampling":{"rate":1.0,"endpoints":{}}}}'
         )
 
     @parametrize_with_settings(
@@ -319,12 +346,12 @@ REMOTE_URL = "http://127.0.0.1:1/"
 
 async def put_proxy(client: ASGICommunicator, **data):
     return await client.http_request(
-        "PUT", "/api/system/proxy", body=orjson.dumps(data), headers=[(b"content-type", b"application/json")]
+        "PUT", "/api/system/proxy", body=serialize(data), headers=[(b"content-type", b"application/json")]
     )
 
 
 def remote_status(response) -> int:
-    return orjson.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
+    return json.loads(response["body"])["endpoints"][0]["remote"]["endpoints"][0]["status"]
 
 
 class TestSystemControllerPutProxy(

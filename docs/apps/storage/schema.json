@@ -77,6 +77,25 @@
       "title": "RedisSettings",
       "type": "object"
     },
+    "SamplingSettings": {
+      "additionalProperties": false,
+      "description": "Share of the transactions that are stored, uniformly at random. The other ones are proxied but leave no trace.",
+      "properties": {
+        "rate": { "default": 1, "maximum": 1, "minimum": 0, "type": "number" },
+        "endpoints": {
+          "additionalProperties": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "default": {},
+          "title": "Endpoints",
+          "type": "object"
+        }
+      },
+      "title": "SamplingSettings",
+      "type": "object"
+    },
     "StorageSettings": {
       "additionalProperties": false,
       "properties": {
@@ -99,6 +118,10 @@
         "redis": {
           "anyOf": [{ "$ref": "#/$defs/RedisSettings" }, { "type": "null" }],
           "default": null
+        },
+        "sampling": {
+          "$ref": "#/$defs/SamplingSettings",
+          "default": { "rate": 1.0, "endpoints": {} }
         }
       },
       "title": "StorageSettings",
@@ -110,6 +133,7 @@
     { "$ref": "#/$defs/StorageSettings" },
     { "$ref": "#/$defs/BlobStorageSettings" },
     { "$ref": "#/$defs/DatabaseSettings" },
-    { "$ref": "#/$defs/RedisSettings" }
+    { "$ref": "#/$defs/RedisSettings" },
+    { "$ref": "#/$defs/SamplingSettings" }
   ]
 }

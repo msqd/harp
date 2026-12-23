@@ -119,6 +119,61 @@ Captured message bodies (``/api/blobs/{id}``) are served with ``Content-Disposit
 a page of the dashboard.
 
 
+Filtering transactions by tag
+-----------------------------
+
+Transactions carry tags (``key`` to ``value``). ``GET /api/transactions`` filters on them with ``tag=key:value``,
+repeated: the pair is split on the first ``:``, so a value may hold colons (``tag=target:http://host:80``) and a comma
+belongs to the value. Several values of one key match any of them, different keys must all match, and the filter
+combines with the other filters, ``search``, ``from`` and ``to``.
+
+.. code-block:: shell
+
+    $ curl 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
+
+A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, more than 100 pairs, or more than 20 distinct keys is answered
+``400``. A key or value holding a NUL byte matches nothing.
+
+``GET /api/transactions/filters`` returns a ``tags`` facet: per key, the 20 most frequent values with their counts, most
+frequent first (ties by value), counted over the same ``search``, ``from`` and ``to`` as the other facets, transactions
+in progress left out, and not narrowed by the selected filters. ``current`` holds the ``{key: [values]}`` asked for.
+Values beyond the top 20 of a key are not listed, but ``tag=key:value`` still filters on them.
+
+.. code-block:: json
+
+    {"tags": {"values": {"client": [{"name": "acme", "count": 12}, {"name": "globex", "count": 3}]},
+              "current": {"client": ["acme"]}}}
+
+
+Filtering transactions by remote
+--------------------------------
+
+Each transaction records the base URL of the remote that served it, as ``extras.remote`` in
+``GET /api/transactions`` and ``GET /api/transactions/{id}``. It is recorded as soon as the remote is chosen, so
+transactions still in progress (and abandoned ones) match the filter too.
+
+Credentials (``user:password@``), query string and fragment are never stored (``https://user:pw@api.example/v1?k=v`` is
+recorded ``https://api.example/v1``), but the path is: a secret held in a remote's base path
+(``/services/T0/B0/TOKEN``) is stored with each transaction and appears in the info-level proxy log lines. Keep secrets
+in credentials or the query string, or in a header.
+
+``extras.remote`` is ``null`` for a transaction recorded before this was kept, and for one that ended before the
+remote was recorded: none available, a routing error, a URI too long, or a response set by a request filter (a rule
+on the request). A request rejected while its body is read (too large, too slow) is ``null`` only when storage read
+the body before a remote was chosen; with ``skip-request-storage``, messages shed under pressure, or a client
+disconnecting mid-body, the remote is recorded first and stays. A response-filter rule runs after the remote is
+recorded. On a cache hit it is the remote that would have served the request. A remote URL longer than 2048
+characters is refused at start.
+
+``GET /api/transactions`` filters on it with ``remote=<url>``, repeated to match any of several. A comma belongs to the
+value. The match is exact on the stored value: a bare host is stored with a trailing slash (``https://api.example/``),
+the host lowercased, the path as configured. The filter combines with the other filters, ``search``, ``from`` and ``to``.
+
+.. code-block:: shell
+
+    $ curl 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
+
+
 Dev Server
 ----------
 

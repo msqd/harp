@@ -183,15 +183,13 @@ def test_urls_with_the_same_label_get_a_position_suffix(name, caplog):
     assert changes(name, "http://c.test/ (2)", "CHECKING", "UP") == 1
     assert changes(name, "http://c.test/ (1)", "CHECKING", "UP") is None
     warnings = [
-        r.msg["event"]
-        for r in caplog.records
-        if r.levelname == "WARNING" and r.name == "harp_apps.proxy.settings.remote"
+        r.msg for r in caplog.records if r.levelname == "WARNING" and r.name == "harp_apps.proxy.settings.remote"
     ]
-    assert warnings == [
-        f'2 urls of endpoint "{name}" differ only by credentials, query, fragment or params: their metrics are '
-        'labelled "http://c.test/ (n)" in configuration order.'
-    ]
-    assert "SECRET" not in warnings[0]
+    assert len(warnings) == 1
+    assert warnings[0]["endpoint"] == name
+    assert warnings[0]["urls"] == 2
+    assert warnings[0]["label"] == "http://c.test/"
+    assert "SECRET" not in str(warnings[0])
 
 
 def test_urls_with_distinct_labels_keep_independent_transitions(name):
@@ -201,3 +199,17 @@ def test_urls_with_distinct_labels_keep_independent_transitions(name):
 
     assert changes(name, "http://c.test/a", "CHECKING", "UP") == 1
     assert changes(name, "http://c.test/b", "CHECKING", "UP") is None
+
+
+def test_exposition_carries_created_for_the_down_counter(name):
+    """The flapping alert rule counts the first DOWNs of a new url through ``_created`` (#1801)."""
+    make_remote(name).set_down(URL_A)
+
+    exposed = generate_latest(REGISTRY).decode().splitlines()
+
+    assert any(
+        line.startswith("harp_proxy_endpoint_state_changes_created{")
+        and f'endpoint="{name}"' in line
+        and 'to="DOWN"' in line
+        for line in exposed
+    )

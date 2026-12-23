@@ -1,11 +1,9 @@
-from multidict import MultiDict
-
-from harp_apps.dashboard.filters import TransactionEndpointFacet, TransactionFlagFacet, TransactionTpdexFacet
+from harp_apps.dashboard.filters import TransactionEndpointFacet, TransactionFlagFacet
 from harp_apps.dashboard.filters.sidebar import choices_filter, min_max_filter
 
 
 def test_choices_filter_reports_requested_values_and_counts():
-    payload = choices_filter(TransactionEndpointFacet(), MultiDict({"endpoint": "foo"}), counts={"foo": 2, "bar": 1})
+    payload = choices_filter(TransactionEndpointFacet(), ["foo"], counts={"foo": 2, "bar": 1})
 
     assert payload["current"] == ["foo"]
     assert sorted(payload["values"], key=lambda v: v["name"]) == [
@@ -15,13 +13,13 @@ def test_choices_filter_reports_requested_values_and_counts():
 
 
 def test_non_exhaustive_choices_filter_names_its_fallback():
-    payload = choices_filter(TransactionFlagFacet(), MultiDict())
+    payload = choices_filter(TransactionFlagFacet(), None)
 
     assert payload["fallbackName"] == "no flag"
     assert payload["current"] is None
 
 
 def test_min_max_filter():
-    payload = min_max_filter(TransactionTpdexFacet(), MultiDict({"tpdexmin": "10"}))
+    payload = min_max_filter({"min": 10.0, "max": None})
 
     assert payload == {"values": ["min", "max"], "current": {"min": 10.0, "max": None}}

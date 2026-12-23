@@ -13,7 +13,7 @@ from harp_apps.storage.utils.migrations import (
 )
 
 
-async def _create_sqlite_file(path, *, drop_transactions_markers=False):
+async def _create_sqlite_file(path, *, drop_transactions_markers=False, drop_transactions_ttfb=False):
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -22,6 +22,10 @@ async def _create_sqlite_file(path, *, drop_transactions_markers=False):
         # shape of a file written by 0.11, before transactions.markers
         with sqlite3.connect(path) as conn:
             conn.execute("ALTER TABLE transactions DROP COLUMN markers")
+    if drop_transactions_ttfb:
+        # shape of a file written by 0.13, before transactions.ttfb
+        with sqlite3.connect(path) as conn:
+            conn.execute("ALTER TABLE transactions DROP COLUMN ttfb")
 
 
 async def test_current_sqlite_file_is_accepted(tmp_path):
@@ -93,3 +97,16 @@ async def test_startup_accepts_current_sqlite_file(tmp_path):
 
     system = await _build_system(path)
     await system.dispose()
+
+
+async def test_0_13_sqlite_file_is_refused_with_options(tmp_path):
+    path = tmp_path / "old.db"
+    await _create_sqlite_file(path, drop_transactions_ttfb=True)
+
+    with pytest.raises(OutdatedSchemaError) as exc_info:
+        await _build_system(path)
+
+    message = str(exc_info.value)
+    assert "transactions.ttfb" in message
+    assert f"rm {path}" in message
+    assert "harp-proxy db:reset" in message

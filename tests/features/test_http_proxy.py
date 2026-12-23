@@ -17,6 +17,12 @@ from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.settings import Endpoint
 
 
+def without_request_id(headers):
+    """The headers the stub upstream sent: the proxy adds an ``x-request-id`` of its own, checked once here."""
+    assert sum(name == b"x-request-id" for name, _ in headers) == 1
+    return tuple(header for header in headers if header[0] != b"x-request-id")
+
+
 class TestAsgiProxyWithoutEndpoints:
     """
     A proxy without configured endpoint will send back 404 responses.
@@ -116,20 +122,20 @@ class TestAsgiProxyWithStubApi:
         response = await client.http_request(method, "/echo")
         assert response["status"] == 200
         assert response["body"] == method.encode("utf-8") + b" /echo"
-        assert response["headers"] == ((b"content-type", b"text/html; charset=utf-8"),)
+        assert without_request_id(response["headers"]) == ((b"content-type", b"text/html; charset=utf-8"),)
 
     async def test_head_request(self, client: ASGICommunicator):
         response = await client.http_head("/echo")
         assert response["status"] == 200
         assert response["body"] == b""
-        assert response["headers"] == ((b"content-type", b"text/html; charset=utf-8"),)
+        assert without_request_id(response["headers"]) == ((b"content-type", b"text/html; charset=utf-8"),)
 
     @parametrize_with_http_methods(include_having_request_body=True)
     async def test_requests_with_body(self, client: ASGICommunicator, method):
         response = await client.http_request(method, "/echo/body", body=b"Hello, world.")
         assert response["status"] == 200
         assert response["body"] == method.encode("utf-8") + b" /echo/body\nb'Hello, world.'"
-        assert response["headers"] == ((b"content-type", b"text/html; charset=utf-8"),)
+        assert without_request_id(response["headers"]) == ((b"content-type", b"text/html; charset=utf-8"),)
 
     @parametrize_with_http_methods(include_having_request_body=True)
     async def test_requests_with_binary_body(self, client: ASGICommunicator, method):
@@ -137,14 +143,14 @@ class TestAsgiProxyWithStubApi:
         response = await client.http_request(method, "/echo/body", body=body)
         assert response["status"] == 200
         assert response["body"] == method.encode("utf-8") + b" /echo/body\n" + repr(body).encode("ascii")
-        assert response["headers"] == ((b"content-type", b"text/html; charset=utf-8"),)
+        assert without_request_id(response["headers"]) == ((b"content-type", b"text/html; charset=utf-8"),)
 
     @parametrize_with_http_methods(include_having_response_body=True, include_maybe_having_response_body=True)
     async def test_requests_with_response_body(self, client: ASGICommunicator, method):
         response = await client.http_request(method, "/binary")
         assert response["status"] == 200
         assert len(response["body"]) == 32
-        assert response["headers"] == ((b"content-type", b"application/octet-stream"),)
+        assert without_request_id(response["headers"]) == ((b"content-type", b"application/octet-stream"),)
 
     @parametrize_with_http_methods(exclude={"CONNECT", "HEAD"})
     async def test_response_status(self, client: ASGICommunicator, method):
@@ -157,7 +163,7 @@ class TestAsgiProxyWithStubApi:
     @parametrize_with_http_methods(exclude={"CONNECT", "HEAD"})
     async def test_headers(self, client: ASGICommunicator, method):
         response = await client.http_request(method, "/headers")
-        assert response["headers"] == (
+        assert without_request_id(response["headers"]) == (
             (b"x-foo", b"Bar"),
             (b"content-type", b"application/octet-stream"),
         )

@@ -108,7 +108,7 @@ When an application is disabled:
 - The application is not loaded into the system
 - Its event handlers are not registered
 - Its services are not available for dependency injection
-- A warning is logged: ``Application '{name}' is disabled as per configuration directive``
+- A warning is logged: ``Application is disabled as per configuration directive``, with the application name in the ``app`` field
 
 .. note::
    Disabled applications can still have their configuration preserved in the file. This allows
@@ -122,8 +122,7 @@ HARP will issue a warning:
 
 .. code-block:: text
 
-    Configuration found for application 'unknown_app' which is not loaded.
-    This may be strictly enforced in future versions.
+    Configuration found for an application which is not loaded. app=unknown_app
 
 This helps detect typos or outdated configuration entries.
 
