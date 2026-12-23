@@ -129,6 +129,45 @@ async def test_content_codings_on_several_lines_are_one_line_on_a_miss_and_a_hit
             assert response.headers.getall("content-encoding") == ["gzip, br"]
 
 
+async def test_decodable_codings_on_several_lines_are_all_removed(transport):  # noqa: F811
+    headers = [("Content-Encoding", "identity"), ("Content-Encoding", "identity")]
+    async with RawServer(reply(headers)) as server:
+        controller = controller_for(server.url, transport)
+
+        response = await controller(HttpRequest())
+
+        assert await read_all(response) == b"ok"
+        assert response.headers.getall("content-encoding", []) == []
+
+
+async def test_a_revalidation_answered_with_codings_on_several_lines_is_served(transport):  # noqa: F811
+    stored = reply([("Cache-Control", "max-age=0"), ("ETag", '"v1"')])
+    codings = [("Content-Encoding", "identity"), ("Content-Encoding", "identity")]
+    not_modified = reply([("ETag", '"v1"'), *codings], status="304 Not Modified", body=b"")
+    async with RawServer(stored, not_modified) as server:
+        controller = controller_for(server.url, transport, client=cached(transport))
+
+        for _ in range(2):
+            response = await controller(HttpRequest())
+
+            assert response.status == 200
+            assert await read_all(response) == b"ok"
+
+
+@pytest.mark.parametrize("note", ["not a note", "", "1 2"])
+async def test_an_upstream_cannot_write_the_notes_the_cache_keeps(transport, note):  # noqa: F811
+    headers = [("X-Harp-Lines-Link", note), ("Link", "</a>"), ("Cache-Control", "max-age=300")]
+    async with RawServer(reply(headers)) as server:
+        controller = controller_for(server.url, transport, client=cached(transport))
+
+        for _ in range(2):
+            response = await controller(HttpRequest())
+
+            assert response.status == 200
+            assert await read_all(response) == b"ok"
+            assert response.headers.getall("link") == ["</a>"]
+
+
 @pytest.mark.parametrize(
     ["revalidation", "expected"],
     [

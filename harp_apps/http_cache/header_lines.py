@@ -14,7 +14,12 @@ SEPARATOR = ", "
 
 
 def remember_lines(headers, lines: list[tuple[str, str]]) -> None:
-    """Note in ``headers``, hishel's, where the lines of every name sent more than once end."""
+    """Note in ``headers``, hishel's, where the lines of every name sent more than once end.
+
+    The notes are HARP's alone: a header the upstream sends under their prefix is dropped, not read as one.
+    """
+    for name in [name for name in headers if name.startswith(PREFIX)]:
+        del headers[name]
     repeated: dict[str, list[str]] = {}
     for name, value in lines:
         repeated.setdefault(name.lower(), []).append(value)

@@ -160,6 +160,7 @@ transaction records them all, and a response served from the :doc:`http cache </
 Not passed on, on any line: the hop-by-hop headers (those ``Connection`` names included), ``Server`` and ``Date``.
 ``Content-Encoding`` follows :ref:`the content codings rules <proxy-content-codings>`, its lines joined into one. The names are
 sent in lower case.
+With the http cache, an upstream header named ``x-harp-lines-*`` is dropped: HARP keeps that prefix for itself.
 
 .. _proxy-content-codings:
 
