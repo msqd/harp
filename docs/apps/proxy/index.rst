@@ -176,6 +176,10 @@ the transaction carries the ``truncated-request-body`` marker.
       # a byte count, or a size with its unit: 512KiB, 1MiB, 10MB
       max_recorded_body_size: 4MiB
 
+**The** ``Expect`` **header is not forwarded.** HARP answers ``Expect: 100-continue`` itself over HTTP/1.1, and reads the
+whole request body before it sends the request upstream. The header stops there whatever its value, one set by a rule
+included; the recorded request keeps the client's.
+
 .. _proxy-client-read-timeout:
 
 **A silent client is cut.** A client that stops sending in the middle of a request body is answered ``408`` and
