@@ -33,7 +33,7 @@ class ServiceDefinition(BaseModel):
 
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     #: service name (todo: constraints ?)
     name: str
@@ -102,6 +102,9 @@ class BaseServiceDefinitionCollection(BaseModel):
     the service definitions in the collection and its children, ordered.
 
     """
+
+    # The outermost model decides what its validation errors print, and collections load the service files.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     services: Sequence[
         Annotated[

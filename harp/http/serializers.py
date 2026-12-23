@@ -2,6 +2,7 @@ from functools import cached_property
 from urllib.parse import urlencode
 
 from httpx import codes
+from multidict import MultiDict
 
 from harp.models.redaction import REDACTED, HeaderNames, Redaction
 from harp.utils.bytes import header_display
@@ -66,7 +67,9 @@ class HttpRequestSerializer(BaseHttpMessageSerializer):
 
     @cached_property
     def query_string(self) -> str:
-        query = [(k, REDACTED if k in self.redaction.query else v) for k, v in (self.wrapped.query or {}).items()]
+        query = [
+            (k, REDACTED if k in self.redaction.query else v) for k, v in MultiDict(self.wrapped.query or ()).items()
+        ]
         return urlencode(query) if query else ""
 
     @cached_property

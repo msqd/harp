@@ -223,6 +223,9 @@ with a ``2xx`` or ``3xx`` status, HARP invalidates:
 An error response (``4xx``, ``5xx``) invalidates nothing. Invalidation applies within the endpoint that
 handled the request, like the cache itself, and also when the request carries ``Cache-Control: no-store``.
 
+A request whose ``Range`` header the cache cannot read (``Range: x``) bypasses it: the upstream gets the header as
+sent, and the client gets the upstream's answer (:rfc:`9110#section-14.2`).
+
 
 .. _http-cache-purge:
 
@@ -292,6 +295,9 @@ endpoint name instead of the actual backend host.
 This ensures that requests to different backend instances (e.g., ``backend-1``, ``backend-2``) that
 represent the same logical endpoint share the same cache key. The endpoint name is extracted from the
 request extensions set by the proxy application.
+
+The rest of the URL is part of the key as forwarded: ``?a=x,y`` and ``?a=x%2Cy`` are two entries, and a ``PURGE`` or an
+invalidating request only drops the entry spelled like its own query string.
 
 
 Cache debugging headers

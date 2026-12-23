@@ -6,6 +6,7 @@ import httpx
 from hishel import Request, Response
 from hishel._async_httpx import _httpx_to_internal as _hishel_httpx_to_internal
 from hishel._async_httpx import _IteratorStream
+from hishel._core._headers import Range
 from hishel._core._spec import parse_date
 from hishel._core.models import ResponseMetadata
 from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
@@ -13,7 +14,7 @@ from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
 from harp import get_logger
 from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
-from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
+from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
@@ -33,7 +34,7 @@ logger = get_logger(__name__)
 #: The request extensions handed on to the request that goes upstream, for the transports below to read: ``on_forward``
 #: fires on a miss only, ``harp`` tells the http client the endpoint and the redaction, the others shape the call.
 #: Handing on is not storing: only ``KNOWN_REQUEST_EXTENSIONS`` reach the cache entry.
-UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, HARP_EXTENSION, "timeout", "sni_hostname")
+UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, DELIVERY_EXTENSION, HARP_EXTENSION, "timeout", "sni_hostname")
 
 
 def _httpx_to_internal(value):
@@ -146,6 +147,17 @@ def _forbids_storage(request: httpx.Request) -> bool:
     return bool(parse_cache_control(request.headers.get("cache-control")).no_store)
 
 
+def _has_unreadable_range(request: Request) -> bool:
+    """Whether hishel would raise on the request's ``Range``, which a cache ignores (RFC 9110 §14.2)."""
+    if "range" not in request.headers:
+        return False
+    try:
+        Range.try_from_str(request.headers["range"])
+    except ValueError:
+        return True
+    return False
+
+
 def _peer_address(request: httpx.Request):
     """The address of the peer HARP is talking to, as the proxy saw it; ``None`` when unknown or unparsable."""
     try:
@@ -179,6 +191,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         """Wraps the request to use a rewritten url (for cache key handling)."""
+        request.extensions.get(DELIVERY_EXTENSION, Delivery()).held = True
         if request.method == "PURGE" and self._purge.enabled:
             return await self._handle_purge(request)
 
@@ -209,8 +222,8 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             },
         )
 
-        if _forbids_storage(request):
-            logger.debug("Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5)", url=str(request.url))
+        if _forbids_storage(request) or _has_unreadable_range(internal_request):
+            logger.debug("Bypassing cache: no-store request, or unreadable Range", url=str(request.url))
             internal_response = await self._send_without_caching(wrapped_request)
         else:
             internal_response = await self._handle_cacheable_request(wrapped_request)
@@ -289,7 +302,9 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         ``content-length`` is deliberately kept: it describes the body being stored, and the
         controller drops it on the way out to the client anyway.
         """
-        httpx_response = await self.next_transport.handle_async_request(_internal_to_httpx(request.unwrap()))
+        httpx_request = _internal_to_httpx(request.unwrap())
+        request.metadata.get(DELIVERY_EXTENSION, Delivery()).held = False
+        httpx_response = await self.next_transport.handle_async_request(httpx_request)
         if httpx_response.status_code == 304:
             await httpx_response.aread()  # never leave a stream unconsumed
         response = _httpx_to_internal(httpx_response)
