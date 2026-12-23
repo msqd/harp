@@ -86,7 +86,9 @@ transport honours them or refuses them at startup. The aiohttp one refuses ``ret
 a message naming ``httpx.AsyncHTTPTransport``. ``verify: true`` trusts what httpx trusts: ``SSL_CERT_FILE``, else ``SSL_CERT_DIR``, else
 certifi. The ``write`` timeout is not applied, an ``Expect`` header is left out, the upstream connection is HTTP/1.1 only (responses always report
 HTTP/1.1), and response parsing is stricter than httpx's: a response with both ``Content-Length`` and
-``Transfer-Encoding``, or a 204 with a body, answers 502. The ``read`` timeout bounds each wait for a chunk of the body. A response head is refused (502) past 16 KiB for one line and 256 headers.
+``Transfer-Encoding``, or a 204 with a body, answers 502. The ``read`` timeout bounds each wait: for the
+upstream to take a part of the request body (about 64 KiB, so a slow upstream is not cut while it reads), for the
+response head, for a chunk of the response body. An interim response (1xx) restarts the wait for the head. A response head is refused (502) past 16 KiB for one line and 256 headers.
 
 The startup log names the upstream transport and the event loop in use.
 
