@@ -3,6 +3,7 @@ that does not read the response must not keep the body alive."""
 
 import asyncio
 import gc
+import os
 
 import httpx
 import pytest
@@ -35,13 +36,14 @@ def _client(transport_type: str, cache: bool) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=transport)
 
 
-def _large_buffers() -> list[type]:
-    """The types of the objects holding a buffer as large as a part of the request body."""
+def _holders_of(token: bytes) -> list[type]:
+    """The types of the objects holding a buffer as large as a part of the request body and carrying the token: the
+    body of the request under test only, whatever large buffers other tests leave alive in the process."""
     return [
         type(holder)
         for holder in gc.get_objects()
         for referent in gc.get_referents(holder)
-        if isinstance(referent, (bytes, bytearray, memoryview)) and len(referent) >= PART
+        if isinstance(referent, (bytes, bytearray, memoryview)) and len(referent) >= PART and token in bytes(referent)
     ]
 
 
@@ -58,8 +60,13 @@ async def test_the_request_body_is_released_while_the_response_waits_for_the_cli
         kernel = ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller))
         await ASGICommunicator(kernel).asgi_lifespan_startup()
 
+        token = os.urandom(16)  # marks every part of this request's body
         messages = [
-            {"type": "http.request", "body": bytes([65 + index]) * PART, "more_body": index < PARTS - 1}
+            {
+                "type": "http.request",
+                "body": token + bytes([65 + index]) * (PART - len(token)),
+                "more_body": index < PARTS - 1,
+            }
             for index in range(PARTS)
         ]
 
@@ -94,7 +101,7 @@ async def test_the_request_body_is_released_while_the_response_waits_for_the_cli
             upstream.requests.clear()  # the upstream's own copy
             gc.collect()
 
-            assert _large_buffers() == []
+            assert _holders_of(token) == []
         finally:
             call.cancel()
             await asyncio.gather(call, return_exceptions=True)
