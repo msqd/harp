@@ -557,3 +557,29 @@ def test_aiohttp_processing_errors_are_translated_as_protocol_errors():
     error = _translate(aiohttp.http_exceptions.TransferEncodingError("bad chunk"), get("http://x"))
 
     assert isinstance(error, httpx.RemoteProtocolError)
+
+
+# --- Expect ----------------------------------------------------------------------------------------------------------
+
+
+async def _chunks():
+    yield b"pay"
+    yield b"load"
+
+
+@pytest.mark.parametrize("value", ["100-continue", "100-Continue"])
+@pytest.mark.parametrize(
+    ["body", "sent"],
+    [(lambda: b"payload", b"payload"), (_chunks, b"pay\r\nload\r\n"), (lambda: None, b"")],
+    ids=["body", "streamed-body", "no-body"],
+)
+async def test_an_expect_header_never_holds_the_request_nor_its_connection(make_transport, value, body, sent):
+    """The upstream never sends `100 Continue`: waiting for it would last forever, the read timeout not being started."""
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with RawServer() as server:
+        for _ in range(2):
+            request = httpx.Request("POST", server.url, headers=[("host", "stub"), ("eXpect", value)], content=body())
+            request.extensions["timeout"] = {"read": 1, "connect": 1, "write": 1, "pool": 1}
+            response, _ = await asyncio.wait_for(send(transport, request), timeout=3)
+            assert response.status_code == 200
+    assert [request.partition(b"\r\n\r\n")[2] for request in server.requests] == [sent, sent]
