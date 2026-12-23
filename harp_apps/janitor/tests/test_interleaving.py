@@ -22,6 +22,25 @@ from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.types import IBlobStorage
 
 
+async def assert_served_at_each_checkpoint(sql_storage: SqlStorage, monkeypatch, sweep, expected: int):
+    served = []
+
+    async def query_as_request():
+        async with sql_storage.session_factory() as session:
+            return (await session.execute(select(1))).scalar_one()
+
+    async def checkpoint(delay):
+        assert delay == 0
+        # The duration is only a deadlock guard. Await the request while the sweep is paused.
+        served.append(await asyncio.wait_for(query_as_request(), timeout=10))
+
+    # Replace only the module's checkpoint seam, not asyncio.sleep for the whole process.
+    monkeypatch.setattr(blobs, "asyncio", SimpleNamespace(sleep=checkpoint))
+    await sweep()
+
+    assert served == [1] * expected
+
+
 @parametrize_with_blob_storages_urls("sql")
 @pytest.mark.parametrize(
     ("pass_name", "expected_checkpoints"),
@@ -38,22 +57,17 @@ async def test_request_completes_at_each_batch_checkpoint(
         await session.execute(insert(SqlBlob), [{"id": f"{i:040d}", "data": b"x", "created_at": old} for i in range(3)])
         await session.commit()
 
-    async def query_as_request():
+    await assert_served_at_each_checkpoint(sql_storage, monkeypatch, getattr(worker, pass_name), expected_checkpoints)
+
+
+@parametrize_with_blob_storages_urls("sql")
+async def test_a_sweep_that_never_yields_is_caught(sql_storage: SqlStorage, blob_storage: IBlobStorage, monkeypatch):
+    async def never_yields():
         async with sql_storage.session_factory() as session:
-            return (await session.execute(select(1))).scalar_one()
+            await session.execute(select(SqlBlob.id))
 
-    served = []
-
-    async def checkpoint(delay):
-        assert delay == 0
-        # The duration is only a deadlock guard. Await the request while the sweep is paused.
-        served.append(await asyncio.wait_for(query_as_request(), timeout=10))
-
-    # Replace only the module's checkpoint seam, not asyncio.sleep for the whole process.
-    monkeypatch.setattr(blobs, "asyncio", SimpleNamespace(sleep=checkpoint))
-    await getattr(worker, pass_name)()
-
-    assert served == [1] * expected_checkpoints
+    with pytest.raises(AssertionError):
+        await assert_served_at_each_checkpoint(sql_storage, monkeypatch, never_yields, 1)
 
 
 @parametrize_with_database_urls("sqlite")
