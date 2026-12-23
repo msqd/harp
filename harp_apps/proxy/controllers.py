@@ -411,10 +411,10 @@ class HttpProxyController(AbstractHttpProxyController):
         # client's do on the way out. The identifying `server`/`date` are dropped for their own
         # reasons, unrelated to the hop.
         dropped = hop_by_hop_names(response.headers) | {"server", "date"}
-        headers = {k: v for k, v in response.headers.multi_items() if k.lower() not in dropped}
+        headers = CIMultiDict((k, v) for k, v in response.headers.multi_items() if k.lower() not in dropped)
         # A body HARP decodes goes out decoded, without its `content-encoding`; any other goes out as it came.
         if is_decodable(response.headers.get("content-encoding")):
-            headers.pop("content-encoding", None)
+            headers.popall("content-encoding", None)
         elif "content-encoding" in headers:
             headers["content-encoding"] = response.headers["content-encoding"]  # every line of it
 

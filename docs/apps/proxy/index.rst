@@ -146,6 +146,21 @@ An IPv4-mapped peer (``::ffff:127.0.0.1``, as a dual-stack listener sees IPv4 cl
 form (``::ffff:10.0.0.0/104``, ``::ffff:0:0/96``) or ``::/0`` does not match IPv4 peers any more. Write the IPv4 form
 instead.
 
+.. _proxy-repeated-response-headers:
+
+Repeated response headers
+:::::::::::::::::::::::::
+
+.. versionchanged:: 0.15.1
+
+    A header the upstream sends on several lines reaches the client on as many lines.
+
+Every header line of the upstream reaches the client, in order within a name: two ``Set-Cookie`` lines stay two. The
+transaction records them all, and a response served from the :doc:`http cache </apps/http_cache/index>` keeps them.
+Not passed on, on any line: the hop-by-hop headers (those ``Connection`` names included), ``Server`` and ``Date``.
+``Content-Encoding`` follows :ref:`the content codings rules <proxy-content-codings>`, its lines joined into one. The names are
+sent in lower case.
+
 .. _proxy-content-codings:
 
 Content codings

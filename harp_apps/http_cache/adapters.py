@@ -9,6 +9,7 @@ from hishel._core.models import AnyIterable
 from harp.models import Blob
 from harp.models.redaction import Redaction
 from harp.utils.urls import _convert_url_to_string
+from harp_apps.http_cache.header_lines import drop_orphan_notes
 from harp_apps.http_cache.utils import (
     deserialize_headers,
     prepare_headers_for_serialization,
@@ -219,6 +220,7 @@ class AsyncStorageAdapter:
         )
 
     async def _serialize_response(self, response: Response) -> SerializedResponse:
+        drop_orphan_notes(response.headers)
         headers, varying_headers, metadata = prepare_headers_for_serialization(
             response.headers,
             varying=(

@@ -41,6 +41,10 @@ You can modify the response before it's sent back to the client:
     response.headers['X-Goodbye'] = 'World'
     """
 
+A header the upstream sent on several lines (:ref:`proxy-repeated-response-headers`) is held as such:
+``response.headers['Link']`` and ``.get('Link')`` read its first line, ``.getall('Link')`` reads them all. Assigning
+the name replaces every line, ``del`` removes every line, and ``response.headers.add('Link', value)`` adds one. In an
+:doc:`on_remote_response` script, reading the name gives the lines joined with ``", "``.
 
 Switching the response
 ::::::::::::::::::::::
