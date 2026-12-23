@@ -170,7 +170,7 @@ Slow clients
   window, may be cut too: the connection is reset (HTTP/1.1) or the stream reset (HTTP/2) and the transaction is marked
   ``client-disconnected``. This applies to the
   dashboard too. Lower ``proxy.min_response_body_rate`` if your clients read responses slower than that, or if you
-  raised the kernel's ``net.ipv4.tcp_wmem``. See :ref:`proxy-client-write-timeout`.
+  raised the kernel's ``net.ipv4.tcp_wmem``. See :ref:`client write timeout <proxy-client-write-timeout>`.
 - **A client reading in bursts can be cut where 0.14.1 served it**: a client limiting its own rate, such as
   ``curl --limit-rate``, takes what the kernel buffered for it (several MiB) in one burst, then pauses until its
   average falls back to its limit. It can be cut on a large body even when its average rate is above
