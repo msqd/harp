@@ -223,6 +223,9 @@ with a ``2xx`` or ``3xx`` status, HARP invalidates:
 An error response (``4xx``, ``5xx``) invalidates nothing. Invalidation applies within the endpoint that
 handled the request, like the cache itself, and also when the request carries ``Cache-Control: no-store``.
 
+A request whose ``Range`` header the cache cannot read (``Range: x``) bypasses it: the upstream gets the header as
+sent, and the client gets the upstream's answer (:rfc:`9110#section-14.2`).
+
 
 .. _http-cache-purge:
 
