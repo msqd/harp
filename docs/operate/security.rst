@@ -176,6 +176,8 @@ Callers and request handling
   (or ``null``) the share protects no one, and a body is still bounded by half of the budget. See :ref:`request body budget <proxy-request-body-budget>`.
 - **Paths.** A path that could leave the subtree of the endpoint URL (dot segments in any encoding, control bytes)
   gets ``400`` and nothing is sent upstream. See the path guard in :doc:`/apps/proxy/index`.
+- **Headers.** A header value holding a control character other than a tab gets ``400`` and nothing is sent upstream.
+  See :doc:`/apps/proxy/index`.
 
 
 .. _operate-security-metrics:
