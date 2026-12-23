@@ -173,8 +173,9 @@ Slow clients
   raised the kernel's ``net.ipv4.tcp_wmem``. See :ref:`proxy-client-write-timeout`.
 - **A client reading in bursts can be cut where 0.14.1 served it**: a client limiting its own rate, such as
   ``curl --limit-rate``, takes what the kernel buffered for it (several MiB) in one burst, then pauses until its
-  average falls back to its limit. With the defaults, one limited to less than about 4 KiB/s can be cut on a large
-  body. Raise ``proxy.client_write_timeout`` above its longest pause, or lower ``proxy.min_response_body_rate``.
+  average falls back to its limit. It can be cut on a large body even when its average rate is above
+  ``proxy.min_response_body_rate``. Raise ``proxy.client_write_timeout`` above its longest pause, or lower
+  ``proxy.min_response_body_rate``.
 - **A client that reads nothing no longer holds its connection**: HTTP/1.1 connections are reset when their response
   is cut, and a connection closed while it holds bytes its client did not take is reset after about 19 minutes with
   the defaults. A response the upstream breaks resets the connection too (HTTP/1.1 and HTTP/1.0), where 0.14.1 closed
