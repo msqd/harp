@@ -146,6 +146,29 @@ An IPv4-mapped peer (``::ffff:127.0.0.1``, as a dual-stack listener sees IPv4 cl
 form (``::ffff:10.0.0.0/104``, ``::ffff:0:0/96``) or ``::/0`` does not match IPv4 peers any more. Write the IPv4 form
 instead.
 
+.. _proxy-content-codings:
+
+Content codings
+:::::::::::::::
+
+.. versionchanged:: 0.15.1
+
+    The upstream is only asked for codings HARP decodes, and a response in another coding keeps its
+    ``Content-Encoding``.
+
+HARP decodes ``gzip`` (``x-gzip`` included) and ``deflate`` response bodies: the client receives them decoded, without
+``Content-Encoding``.
+
+**What HARP asks for.** The ``Accept-Encoding`` sent upstream holds the codings the client accepts among those HARP
+decodes, with the client's weights: ``br, gzip;q=0.5`` is sent as ``gzip;q=0.5``. A client accepting none of them
+(``br`` alone, say) is sent as ``identity``. A client sending no ``Accept-Encoding`` accepts any coding, and is sent as
+``gzip, deflate``. The dashboard records the request as the client sent it.
+
+**What HARP does not decode.** An upstream may still answer in another coding (``br``, ``zstd``, ``compress``...). The
+body and its ``Content-Encoding`` then reach the client unchanged, whether the response comes from the upstream or from
+the :doc:`http cache </apps/http_cache/index>`. A list holding such a coding (``gzip, br``) is left whole. The
+transaction records the body encoded, as sent.
+
 .. _proxy-buffering-and-streaming:
 
 Buffering and streaming
@@ -336,8 +359,9 @@ it is cut short, and the transaction is recorded as the client saw it (status, h
 HTTP/1.0 the connection is reset at once, on HTTP/2 the stream is reset. Any other failure while reading the body (a
 decoding error, for example) is recorded as an error, and logged with its traceback.
 
-The cap applies to the body as the client receives it: a compressed upstream body is measured once decoded, for the
-recording and for the cache alike.
+The cap applies to the body as the client receives it, for the recording and for the cache alike: a ``gzip`` or
+``deflate`` upstream body is measured once decoded, one in another coding
+(:ref:`left encoded <proxy-content-codings>`) as it is.
 
 Still buffered:
 

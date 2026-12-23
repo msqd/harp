@@ -40,8 +40,9 @@ class UpstreamBody:
 class StoredOnceRead:
     """Passes a body through and awaits ``on_end`` with it once read to its end, unless it is over ``limit`` bytes.
 
-    The body is measured decoded, as the client receives it, whatever its size on the wire. At most ``limit`` bytes are
-    held. A body left unread, undecodable or longer than the limit never reaches ``on_end``.
+    The body is measured as the client receives it: decoded, whatever its size on the wire, or as it is when its coding
+    is left encoded. At most ``limit`` bytes are held. A body left unread, corrupt or longer than the limit never reaches
+    ``on_end``.
     """
 
     def __init__(
