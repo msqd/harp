@@ -935,7 +935,7 @@ wheels = [
 
 [[package]]
 name = "harp-proxy"
-version = "0.14.1"
+version = "0.14.2"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
