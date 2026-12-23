@@ -70,6 +70,9 @@ class HttpRequestStubBridge(HttpRequestBridge):
     def get_query(self) -> MultiDict:
         return self._query
 
+    def get_raw_query(self) -> None:
+        return None
+
     def get_headers(self) -> CIMultiDict:
         return self._headers
 

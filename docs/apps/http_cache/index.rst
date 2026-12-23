@@ -173,9 +173,10 @@ Response size
 .. versionadded:: 0.12
 
 The cache passes an origin's body on as it arrives and stores the response once the whole body has gone
-through. A body larger, once decoded, than the proxy's recording cap (``proxy.max_recorded_body_size``, 1 MiB by default, see
+through. A body larger than the proxy's recording cap (``proxy.max_recorded_body_size``, 1 MiB by default, see
 :ref:`proxy-buffering-and-streaming`) is sent to the client whole and **not stored**: the next request for it goes
-to the origin again. A response the client stopped reading before its end is not stored either.
+to the origin again. A ``gzip`` or ``deflate`` body is measured once decoded, one in another coding
+(:ref:`left encoded <proxy-content-codings>`) as it is. A response the client stopped reading before its end is not stored either.
 
 
 Revalidation
@@ -291,6 +292,9 @@ endpoint name instead of the actual backend host.
 This ensures that requests to different backend instances (e.g., ``backend-1``, ``backend-2``) that
 represent the same logical endpoint share the same cache key. The endpoint name is extracted from the
 request extensions set by the proxy application.
+
+The rest of the URL is part of the key as forwarded: ``?a=x,y`` and ``?a=x%2Cy`` are two entries, and a ``PURGE`` or an
+invalidating request only drops the entry spelled like its own query string.
 
 
 Cache debugging headers
