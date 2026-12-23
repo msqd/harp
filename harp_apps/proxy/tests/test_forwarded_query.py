@@ -289,6 +289,45 @@ async def test_the_documented_deny_rule_denies_the_parameter(transport, target):
     assert origin.requests == []
 
 
+def _strip_with_pop(request):
+    request.query = request.query.copy()
+    request.query.pop("admin", None)
+
+
+def _strip_with_popall(request):
+    request.query = request.query.copy()
+    request.query.popall("admin", None)
+
+
+def _strip_with_del(request):
+    request.query = request.query.copy()
+    if "admin" in request.query:
+        del request.query["admin"]
+
+
+def _default_with_setdefault(request):
+    request.query = request.query.copy()
+    request.query.setdefault("role", "user")
+
+
+@pytest.mark.parametrize(
+    ["rule", "target", "forwarded"],
+    [
+        (_strip_with_pop, b"/q?a=1;admin=1", b"/q?a=1%3Badmin%3D1"),
+        (_strip_with_popall, b"/q?a=1;admin=1", b"/q?a=1%3Badmin%3D1"),
+        (_strip_with_del, b"/q?a=1;admin=1", b"/q?a=1%3Badmin%3D1"),
+        (_default_with_setdefault, b"/q?role=user&x=1;role=admin", b"/q?role=user&x=1%3Brole%3Dadmin"),
+    ],
+)
+async def test_the_documented_first_line_makes_a_rule_that_strips_or_defaults_hold(transport, rule, target, forwarded):
+    async with RawServer() as origin:
+        controller = controller_for(origin.url, transport, dispatcher=dispatcher_with(rule=rule))
+        async with harp_server(controller) as get:
+            assert await get(target) == b"HTTP/1.1 200 "
+
+    assert request_lines(origin) == [b"GET " + forwarded + b" HTTP/1.1"]
+
+
 def controller_for_the_deny_recipe(url, transport) -> HttpProxyController:
     settings = RulesSettings()
     settings.load(os.path.join(harp.ROOT_DIR, "docs/apps/rules/examples/deny-query.toml"))
