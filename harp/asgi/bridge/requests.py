@@ -74,6 +74,10 @@ class HttpRequestAsgiBridge(HttpRequestBridge):
             raise RejectedRequest("Request query string is not valid UTF-8.", status=400) from exc
         return MultiDict(parse_qsl(query_string, keep_blank_values=True))
 
+    def get_raw_query(self) -> bytes:
+        """Get the query string from asgi scope, as received."""
+        return self.asgi_scope.get("query_string", b"")
+
     def get_headers(self) -> CIMultiDict:
         """Get the headers from asgi scope, as a case-insensitive multidict."""
         headers = CIMultiDict()

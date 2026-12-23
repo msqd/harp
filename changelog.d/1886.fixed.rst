@@ -1,0 +1,1 @@
+Forward the query string as received unless a rule changes it, so signed URLs stay valid; the HTTP cache now keeps different spellings of a query apart, and entries stored under a re-encoded one are fetched again once.

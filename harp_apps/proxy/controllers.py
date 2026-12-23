@@ -1,4 +1,5 @@
 import re
+import string
 import unicodedata
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
@@ -9,7 +10,7 @@ from httpx import AsyncClient, codes
 from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
-from urllib.parse import unquote_to_bytes, urlencode, urlsplit
+from urllib.parse import quote_from_bytes, unquote_to_bytes, urlencode, urlsplit
 from whistle import IAsyncEventDispatcher
 
 from harp import get_logger
@@ -90,9 +91,21 @@ ProxyFilterResult = Optional[ProxyFilterEvent | HttpResponse | dict]
 MAX_FORWARDED_URL_LENGTH = 65_536
 """Longest URL httpx accepts; anything longer is refused before it gets there."""
 
+#: What of a received query string is forwarded as is: every printable ASCII character but the ones httpx would encode
+#: anyway (``"``, ``<``, ``>``) or read as the end of the query (``#``). Spaces, controls and non-ASCII bytes are
+#: percent-encoded, so nothing a client sends can leave the request line.
+_QUERY_SAFE = "".join(c for c in string.punctuation if c not in '"#<>')
+
 
 #: Response extension telling whether the upstream's response is a stream (see :func:`_is_streamed`).
 STREAMED_EXTENSION = "harp_streamed"
+
+
+def _query_of(request: HttpRequest) -> str:
+    """The query string to forward: as received, unless a rule changed it (or there never was one to receive)."""
+    if (raw_query := request.raw_query) is not None:
+        return quote_from_bytes(raw_query, safe=_QUERY_SAFE)
+    return urlencode(request.query) if request.query else ""
 
 
 class ProxyRoutingError(Exception):
@@ -459,7 +472,8 @@ class HttpProxyController(AbstractHttpProxyController):
             raise ProxyRoutingError(context.request.path)
         base = urlsplit(base_url)
         forwarded_url = f"{base.scheme}://{base.netloc}{_base_path_of(base_url)}{raw_path.lstrip('/')}"
-        full_url = forwarded_url + (f"?{urlencode(context.request.query)}" if context.request.query else "")
+        query = _query_of(context.request)
+        full_url = forwarded_url + (f"?{query}" if query else "")
         if len(full_url) > MAX_FORWARDED_URL_LENGTH:
             raise RejectedRequest("Request path is too long.", status=414)
         return base_url, full_url
