@@ -170,8 +170,11 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         if len(content_lengths) > 1:
             raise httpx.LocalProtocolError("Several distinct Content-Length values.", request=request)
         headers = CIMultiDict()
+        # `Expect` would make aiohttp wait for a `100 Continue` that may never come, and no timeout bounds that wait.
+        # It sets `Transfer-Encoding` itself when asked to chunk.
+        left_out = {b"expect", b"transfer-encoding"} if chunked else {b"expect"}
         for name, value in request.headers.raw:
-            if not (chunked and name.lower() == b"transfer-encoding"):  # aiohttp sets it when asked to chunk
+            if name.lower() not in left_out:
                 headers.add(name.decode(HEADER_ENCODING), value.decode(HEADER_ENCODING))
         try:
             response = await self._get_session().request(
