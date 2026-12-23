@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import click
 import pytest
 from click import Context, UsageError
@@ -155,3 +158,22 @@ def test_set_values_parsed_as_non_strings_reach_the_command():
     argv = shlex.split(" ".join(options.as_list()))
 
     assert argv == ["--set", "x=true", "--set", "y=false", "--set", "n=3"]
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize("command", [["server"], ["system", "config"]])
+def test_a_config_file_that_is_not_utf8_fails_on_one_stderr_line(tmp_path, command):
+    config = tmp_path / "latin1.yml"
+    config.write_bytes("# café\n".encode("latin-1"))
+
+    result = subprocess.run(
+        [sys.executable, "-m", "harp", *command, "--file", str(config)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 1
+    lines = result.stderr.strip().splitlines()
+    assert len(lines) == 1, result.stderr
+    assert str(config) in lines[0]
