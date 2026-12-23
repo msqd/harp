@@ -41,10 +41,14 @@ You can modify the response before it's sent back to the client:
     response.headers['X-Goodbye'] = 'World'
     """
 
-A header the upstream sent on several lines (:ref:`proxy-repeated-response-headers`) is held as such:
-``response.headers['Link']`` and ``.get('Link')`` read its first line, ``.getall('Link')`` reads them all. Assigning
-the name replaces every line, ``del`` removes every line, and ``response.headers.add('Link', value)`` adds one. In an
-:doc:`on_remote_response` script, reading the name gives the lines joined with ``", "``.
+A header the upstream sent on several lines (:ref:`proxy-repeated-response-headers`) reads as one text:
+``response.headers['Link']`` and ``.get('Link')`` give its lines joined with ``", "``. Assigning the name replaces every
+line, ``del`` and ``.pop('Link', None)`` remove every line.
+
+To work on the lines, ``response.headers.getall('Link')`` lists them, ``.add('Link', value)`` adds one,
+``.popall('Link')`` removes and lists them, and ``.items()`` gives one pair per line: a loop over it removes a name with
+``.pop(name, None)``, as ``del`` fails on the second line. Read ``Set-Cookie`` with
+``.getall('Set-Cookie')``: a cookie may hold a comma, so the joined text cannot be cut back into cookies.
 
 Switching the response
 ::::::::::::::::::::::

@@ -1,8 +1,8 @@
 """
 Keeps the lines of a repeated response header through hishel.
 
-hishel holds one text per header name: repeated lines come joined with ``", "``, which ``Set-Cookie`` cannot be
-(RFC 9110 §5.3). hishel reads that text (``Cache-Control``, ``Vary``), so it is left as it is, and where to cut it
+hishel is handed one text per header name, a list it holds itself: httpx joins repeated lines with ``", "``, which
+``Set-Cookie`` cannot be (RFC 9110 §5.3). hishel reads that text (``Cache-Control``, ``Vary``), so it is left as it is, and where to cut it
 back is noted in a header of its own, which follows the response into the cache entry and never leaves HARP. The note
 holds a checksum of the joined text: a ``304`` that replaced the header must not be cut where the stored one was.
 """
@@ -50,14 +50,17 @@ def _checksum(value: str) -> int:
 
 
 def _cut(value: str, note: str | None) -> list[str]:
-    """``value`` as the lines the note describes, or whole if it no longer is what the note was taken from."""
+    """``value`` as the lines the note describes, or whole if they do not make it up or the note cannot be read."""
     if note is None:
         return [value]
-    checksum, *sizes = map(int, note.split())
+    try:
+        checksum, *sizes = map(int, note.split())
+    except ValueError:
+        return [value]
     if checksum != _checksum(value):
         return [value]
     lines, start = [], 0
     for size in sizes:
         lines.append(value[start : start + size])
         start += size + len(SEPARATOR)
-    return lines
+    return lines if SEPARATOR.join(lines) == value else [value]
