@@ -16,6 +16,7 @@ from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
 from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
+from harp_apps.http_cache.header_lines import remember_lines, restore_lines
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
 from harp_apps.http_cache.storages import (
@@ -44,8 +45,10 @@ def _httpx_to_internal(value):
     fills: the body is passed on as it arrives instead."""
     value.headers.encoding = HEADER_ENCODING
     internal = _hishel_httpx_to_internal(value)
-    if isinstance(value, httpx.Response) and not value.is_stream_consumed:
-        internal = replace(internal, stream=UpstreamBody(value))
+    if isinstance(value, httpx.Response):
+        remember_lines(internal.headers, value.headers.multi_items())
+        if not value.is_stream_consumed:
+            internal = replace(internal, stream=UpstreamBody(value))
     return internal
 
 
@@ -53,7 +56,8 @@ def _internal_to_httpx(value):
     """The reverse, handing httpx bytes: given text it would insist on ascii, and refuse obs-text.
 
     Closing the httpx response closes its body, so an upstream body the client stops reading is released at once."""
-    headers = [(header_bytes(name), header_bytes(val)) for name, val in value.headers.items()]
+    lines = restore_lines(value.headers) if isinstance(value, Response) else value.headers.items()
+    headers = [(header_bytes(name), header_bytes(val)) for name, val in lines]
     if isinstance(value, Response):
         stream = ClosableByteStream(value.stream)
         return httpx.Response(value.status_code, headers=headers, stream=stream, extensions=value.metadata)
