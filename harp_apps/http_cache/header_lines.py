@@ -1,10 +1,11 @@
 """
 Keeps the lines of a repeated response header through hishel.
 
-hishel is handed one text per header name, a list it holds itself: httpx joins repeated lines with ``", "``, which
-``Set-Cookie`` cannot be (RFC 9110 §5.3). hishel reads that text (``Cache-Control``, ``Vary``), so it is left as it is, and where to cut it
-back is noted in a header of its own, which follows the response into the cache entry and never leaves HARP. The note
-holds a checksum of the joined text: a ``304`` that replaced the header must not be cut where the stored one was.
+hishel is handed one text per header name, the lines joined with ``", "`` by httpx, and keeps it as a list of one. It
+reads that text (``Cache-Control``, ``Vary``), so it is left as it is. A joined ``Set-Cookie`` cannot be cut back at its
+commas (RFC 9110 §5.3): where to cut each text is noted in a header of its own, which follows the response into the cache
+entry and never leaves HARP. The note holds a checksum of the text: a ``304`` that replaced the header must not be cut
+where the stored one was.
 """
 
 from zlib import crc32

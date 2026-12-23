@@ -3,10 +3,10 @@ from contextlib import aclosing, suppress
 from typing import TYPE_CHECKING, Optional
 
 from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
-from multidict import CIMultiDictProxy
 
 from harp import get_logger
 from harp.http.errors import UpstreamDisconnected
+from harp.http.responses import ReadOnlyResponseHeaders
 from harp.settings import DEFAULT_CLIENT_WRITE_TIMEOUT, DEFAULT_MIN_RESPONSE_BODY_RATE
 from harp.utils.bytes import ensure_bytes, header_bytes
 
@@ -175,10 +175,10 @@ class HttpResponseAsgiBridge:  # todo protocol HttpResponseBridge
 
     async def _send_start(self):
         # set the headers as read only
-        self.response._headers = CIMultiDictProxy(self.response._headers)
+        self.response._headers = ReadOnlyResponseHeaders(self.response._headers)
 
         # prepare headers for asgi
-        headers = tuple((header_bytes(k), header_bytes(v)) for k, v in self.response.headers.items())
+        headers = tuple((header_bytes(k), header_bytes(v)) for k, v in self.response.headers.multi_items())
 
         # start the response
         await self.asgi_send(
