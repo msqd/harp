@@ -25,6 +25,10 @@ class ConfigurationRuntimeError(ConfigurationError, RuntimeError):
     pass
 
 
+class ConfigurationFileError(ConfigurationValueError):
+    """Raised when a configuration file cannot be read. The message names the file, on one line."""
+
+
 class OutdatedSchemaError(ConfigurationRuntimeError):
     """Raised when the storage schema is older than the one this version of HARP expects."""
 
