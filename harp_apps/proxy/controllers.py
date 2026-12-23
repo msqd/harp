@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from functools import cached_property, lru_cache, partial
 from ipaddress import IPv4Network, IPv6Network
 from time import time
-from httpx import URL, AsyncBaseTransport, AsyncClient, LocalProtocolError, codes
+from httpx import URL, AsyncClient, LocalProtocolError, codes
 from multidict import CIMultiDict
 from pyheck import shouty_snake
 from typing import Optional, Sequence, cast, override
@@ -34,7 +34,7 @@ from harp.settings import (
     DEFAULT_MIN_REQUEST_BODY_RATE,
     DEFAULT_REQUEST_BODY_GRACE_PERIOD,
 )
-from harp_apps.http_client.transports import AsyncFilterableTransport
+from harp_apps.http_client.extensions import DELIVERY_EXTENSION, Delivery
 from harp_apps.storage.constants import (
     CLIENT_DISCONNECTED,
     DEFAULT_MAX_RECORDED_BODY_SIZE,
@@ -90,8 +90,6 @@ ProxyFilterResult = Optional[ProxyFilterEvent | HttpResponse | dict]
 
 MAX_FORWARDED_URL_LENGTH = 65_536
 """Longest URL httpx accepts; anything longer is refused before it gets there."""
-#: Request extension set once the request is handed to the transport: before that, no failure is the upstream's.
-FORWARDED_EXTENSION = "harp_forwarded"
 
 
 #: Response extension telling whether the upstream's response is a stream (see :func:`_is_streamed`).
@@ -258,7 +256,7 @@ class HttpProxyController(AbstractHttpProxyController):
             idle_timeout=self.client_read_timeout,
         )
         # Looked for in the headers as received: some are consumed, dropped or rewritten from here on.
-        invalid_header = _find_header_with_control_character(request.headers)
+        invalid_header = _find_invalid_header(request.headers)
         tags, dropped_tags = extract_tags_from_request(request, self.tags)
         context = await self.start_transaction(request, tags=tags)
         for name, reason in dropped_tags:
@@ -267,9 +265,9 @@ class HttpProxyController(AbstractHttpProxyController):
         # If nothing prepared a ready to send response, it's time to forward the request.
         if not context.response:
             if invalid_header is not None:
-                # ascii(): the name is the client's too, and ends up in the logs.
-                message = f"Bad Request (header {ascii(invalid_header)} holds a control character)"
-                return await self._reject(context.transaction, base_url, RejectedRequest(message))
+                return await self._reject(
+                    context.transaction, base_url, RejectedRequest(f"Bad Request ({invalid_header})")
+                )
 
             # do we have an available remote url? if not, we can stop there.
             try:
@@ -307,15 +305,19 @@ class HttpProxyController(AbstractHttpProxyController):
                 return await self.failure(context.transaction, base_url, response)
 
             # Attempt to forward the request to the remote server.
+            delivery = Delivery()
             try:
                 self.debug(
                     f"▶▶ {context.request.method} {strip_credentials(full_url)}",
                     transaction=context.transaction,
                     extensions=request.extensions,
                 )
+                context.request.extensions[DELIVERY_EXTENSION] = delivery
                 response = await self.forward(context.transaction, context, base_url, full_url)
             except Exception as exc:
-                return await self.failure(context.transaction, self._answerable_for(request, base_url), exc)
+                return await self.failure(context.transaction, None if delivery.held else base_url, exc)
+            if delivery.held:  # answered by the cache or a filter: what follows is not the remote's
+                base_url = None
             context.set_response(response)
 
         response = context.response
@@ -324,7 +326,7 @@ class HttpProxyController(AbstractHttpProxyController):
             # A filter answered in place of the upstream, whose body nobody will read.
             await response.stream.aclose()
 
-        return self.stream_and_record(context.transaction, self._answerable_for(request, base_url), context.response)
+        return self.stream_and_record(context.transaction, base_url, context.response)
 
     def stream_and_record(self, transaction: Transaction, base_url: Optional[str], response: HttpResponse):
         """Hand the response body to the client as it arrives, and end the transaction once it is over.
@@ -382,9 +384,6 @@ class HttpProxyController(AbstractHttpProxyController):
         :return: The HTTP response received from the remote server, its body streamed from the remote as it is read.
         """
 
-        # Not the request itself: it holds the body, which must not live as long as the response does.
-        extensions = context.request.extensions
-
         async def record_forwarded(remote_request) -> None:
             forwarded = ForwardedHttpRequest(
                 method=remote_request.method,
@@ -393,7 +392,6 @@ class HttpProxyController(AbstractHttpProxyController):
                 headers=[(header_str(k), header_str(v)) for k, v in remote_request.headers.raw],
             )
             await self.adispatch(EVENT_TRANSACTION_MESSAGE, HttpMessageEvent(transaction, forwarded))
-            extensions[FORWARDED_EXTENSION] = True
 
         response = await self.proxy.send(
             context.request, full_url, transaction=transaction, on_forward=record_forwarded
@@ -453,24 +451,6 @@ class HttpProxyController(AbstractHttpProxyController):
         )
         proxied.stream = UpstreamResponseStream(response, on_complete=on_complete)
         return proxied
-
-    @cached_property
-    def _tells_when_forwarding(self) -> bool:
-        """Whether the http client says when a request leaves for the transport (``on_forward``), as HARP's does."""
-        transport = getattr(self.proxy.http_client, "_transport", None)
-        while isinstance(transport, AsyncBaseTransport):
-            if isinstance(transport, AsyncFilterableTransport):
-                return True
-            transport = getattr(transport, "next_transport", None)
-        return False
-
-    def _answerable_for(self, request: HttpRequest, base_url: Optional[str]) -> Optional[str]:
-        """The remote a failure counts against: none for a request which never reached the transport.
-
-        A client which does not tell (custom ``proxy_transport``) leaves every failure to the remote."""
-        if self._tells_when_forwarding and not request.extensions.get(FORWARDED_EXTENSION):
-            return None
-        return base_url
 
     async def _get_next_url_for(self, context) -> tuple[str, str]:
         base_url = self.remote.get_url()
@@ -755,9 +735,20 @@ def _has_control_or_space(raw_path: str) -> bool:
 _HEADER_CONTROL_CHARACTER = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
 
-def _find_header_with_control_character(headers) -> Optional[str]:
-    """The name of the first header whose value holds a control character, if any."""
-    return next((name for name, value in headers.items() if _HEADER_CONTROL_CHARACTER.search(value)), None)
+#: What a header name is made of (RFC 9110 §5.6.2).
+_TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+
+
+def _find_invalid_header(headers) -> Optional[str]:
+    """What is wrong with the first header no request may hold, if any: its name, or a control character in its value.
+
+    The value is never told, and the name, which is the client's too and ends up in the logs, is escaped."""
+    for name, value in headers.items():
+        if not _TOKEN.fullmatch(name):
+            return f"invalid header name {ascii(name)}"
+        if _HEADER_CONTROL_CHARACTER.search(value):
+            return f"header {ascii(name)} holds a control character"
+    return None
 
 
 _PATH_SEPARATOR = re.compile(r"[/\\]")

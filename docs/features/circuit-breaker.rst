@@ -114,11 +114,12 @@ success once its body has been read. They count towards ``failure_threshold`` an
 successes: only a probe or ``check_after`` brings it back.
 
 An error raised before a request reaches the HTTP transport, in a rule or in the cache for instance, is never a failure
-of the upstream. Neither is a request refused for a control character in a header, or one the transport refuses to send
+of the upstream. Neither is a request refused for an invalid header, or one the transport refuses to send
 (``LocalProtocolError``, for example an invalid header value set by a rule). With
-``transport.type: httpx.AsyncHTTPTransport`` and ``http2: true``, httpx reports an upstream's invalid HTTP/2 frames with
-that same error: they are not counted either. With a custom ``proxy_transport.type``, HARP cannot tell whether a request
-was sent, and errors raised before it count.
+``transport.type: httpx.AsyncHTTPTransport`` and ``http2: true``, httpx reports with that same error an upstream's
+invalid HTTP/2 frames, and an upstream refusing every stream (``SETTINGS_MAX_CONCURRENT_STREAMS`` at 0): they are not
+counted either. When HARP cannot tell whether a request was sent, the error counts: this is the case of any error raised
+inside a custom ``proxy_transport.type``, or while sending through ``http_client.arguments.proxy``.
 
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~

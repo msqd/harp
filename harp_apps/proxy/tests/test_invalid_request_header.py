@@ -21,6 +21,7 @@ from harp.asgi import ASGIKernel
 from harp.controllers import DefaultControllerResolver
 from harp.utils.network import get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
+from harp_apps.http_cache.settings import PurgeSettings
 from harp_apps.http_cache.storages import AsyncStorage
 from harp_apps.http_cache.transports import AsyncCacheTransport
 from harp_apps.http_client.aiohttp_transport import AiohttpTransport
@@ -56,24 +57,31 @@ async def proxy(
     bottom=None,
     storage=None,
     break_on=None,
+    egress_proxy=None,
+    chain=None,
+    purge=False,
 ):
     """HARP in front of ``url``: yields the port it listens on and its remote.
 
     The http client is the one HARP builds: the cache (unless ``cache`` is off), then the client filters, then the
-    transport (``bottom`` stands in for it). ``client_dispatcher`` holds the ``on_remote_*`` filters.
+    transport (``bottom`` stands in for it). ``client_dispatcher`` holds the ``on_remote_*`` filters. With an
+    ``egress_proxy`` (``http_client.arguments.proxy``), httpx sends through a transport of its own instead. ``chain`` stands in for the client filters and the transport.
     """
     settings = {"endpoints": [{"url": url}], "liveness": {"type": liveness}}
     if break_on:
         settings["break_on"] = break_on
     remote = Remote.from_settings_dict(settings)
-    chain = AsyncFilterableTransport(bottom or TRANSPORTS[transport](), client_dispatcher or AsyncEventDispatcher())
+    chain = chain or AsyncFilterableTransport(
+        bottom or TRANSPORTS[transport](), client_dispatcher or AsyncEventDispatcher()
+    )
     if cache:
         chain = AsyncCacheTransport(
             next_transport=chain,
             storage=storage or AsyncStorage(MemoryBlobStorage()),
+            purge=PurgeSettings(enabled=purge, allow=["127.0.0.1"]),
             policy=SpecificationPolicy(cache_options=CacheOptions(shared=True, supported_methods=["GET", "HEAD"])),
         )
-    async with httpx.AsyncClient(transport=chain, timeout=5) as client:
+    async with httpx.AsyncClient(transport=chain, timeout=5, proxy=egress_proxy) as client:
         controller = HttpProxyController(remote, http_client=client, name="api", dispatcher=dispatcher)
         kernel = ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller))
         await ASGICommunicator(kernel).asgi_lifespan_startup()
@@ -172,6 +180,31 @@ async def test_every_header_received_is_checked_the_dropped_ones_included(lines)
         assert origin.requests == []
 
 
+#: What h2 lets through of the names which are no token: it refuses the others itself, closing the connection.
+INVALID_HTTP2_NAMES = [b"x(", b'"x"', b"x@y"]
+
+
+@pytest.mark.parametrize("liveness, requests", [("naive", 1), ("leaky", 12)])
+@pytest.mark.parametrize("name", INVALID_HTTP2_NAMES, ids=repr)
+async def test_a_header_name_which_is_no_token_is_refused_and_never_counts(name, liveness, requests, transport):
+    async with RawServer() as origin, proxy(origin.url, transport, liveness=liveness) as (port, remote):
+        for _ in range(requests):
+            status, body = await get_http2(port, name, b"secret")
+
+            assert status == 400
+            assert f"Bad Request (invalid header name {ascii(name.decode('latin-1'))})".encode() in body
+
+        assert origin.requests == []
+        assert status_of(remote) != DOWN
+
+
+async def test_every_character_of_a_token_is_accepted_in_a_header_name(transport):
+    async with RawServer() as origin, proxy(origin.url, transport) as (port, _):
+        for name in [b"x!", b"x!#$%&'*+-.^_`|~09az"]:
+            assert (await get_http2(port, name))[0] == 200
+            assert b"\r\n" + name + b": ok\r\n" in origin.requests[-1].lower()
+
+
 @pytest.mark.parametrize("value", [b"a\tb", b"caf\xc3\xa9", b"a\x80b\xffc"], ids=["tab", "utf-8", "obs-text"])
 async def test_tab_and_bytes_above_0x7f_are_forwarded_as_before(value, transport):
     # only the start of the value is compared: how each transport writes bytes above 0x7f is not this test's subject
@@ -242,20 +275,32 @@ async def test_an_unreachable_upstream_still_counts(transport):
         assert status_of(remote) == DOWN
 
 
+async def bare_kernel():
+    """The ASGI kernel without a server, for what Hypercorn refuses itself: a client of it, and its remote."""
+    remote = Remote.from_settings_dict({"endpoints": [{"url": "http://127.0.0.1:9/"}], "liveness": {"type": "naive"}})
+    controller = HttpProxyController(remote, http_client=httpx.AsyncClient(), name="api")
+    communicator = ASGICommunicator(ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller)))
+    await communicator.asgi_lifespan_startup()
+    return communicator, remote
+
+
 @pytest.mark.parametrize("code", [0x00, 0x0A, 0x0D], ids=hex)
 async def test_nul_cr_and_lf_are_refused_should_a_server_let_them_through(code):
-    # Hypercorn refuses these itself: hand them straight to the ASGI kernel.
-    controller = HttpProxyController(
-        Remote.from_settings_dict({"endpoints": [{"url": "http://127.0.0.1:9/"}]}),
-        http_client=httpx.AsyncClient(),
-        name="api",
-    )
-    kernel = ASGIKernel(resolver=DefaultControllerResolver(default_controller=controller))
-    communicator = ASGICommunicator(kernel)
-    await communicator.asgi_lifespan_startup()
+    communicator, _ = await bare_kernel()
 
-    # a name no server here lets through either, to check it is escaped before it is printed
-    response = await communicator.http_get("/", headers=[(b"x-\x1b", b"a" + bytes([code]) + b"b")])
+    response = await communicator.http_get("/", headers=[(b"x-other", b"a" + bytes([code]) + b"b")])
 
     assert response["status"] == 400
-    assert b"header 'x-\\x1b' holds a control character" in response["body"]
+    assert b"header 'x-other' holds a control character" in response["body"]
+
+
+@pytest.mark.parametrize("name", [b"x(", b"x y", b"", b"caf\xc3\xa9", b"x\x80", b"x-\x1b", b"x\n"], ids=repr)
+async def test_a_name_which_is_no_token_is_refused_should_a_server_let_it_through(name):
+    communicator, remote = await bare_kernel()
+
+    response = await communicator.http_get("/", headers=[(name, b"secret")])
+
+    # escaped: it ends up in the logs
+    assert response["status"] == 400
+    assert response["body"] == f"Bad Request (invalid header name {ascii(name.decode('latin-1'))})".encode()
+    assert status_of(remote) != DOWN
