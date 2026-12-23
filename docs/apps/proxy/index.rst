@@ -176,11 +176,12 @@ the transaction carries the ``truncated-request-body`` marker.
       # a byte count, or a size with its unit: 512KiB, 1MiB, 10MB
       max_recorded_body_size: 4MiB
 
-**A control character in a header is refused.** A request whose header value holds a control character other than a tab
-(``0x00`` to ``0x1F``, ``0x7F``) is answered ``400``, naming the header, and never forwarded upstream. This applies to
-every header received, including those HARP would not forward. Bytes above ``0x7F`` are accepted. Some characters
-(NUL, CR, LF, and VT and FF over HTTP/1.1) are refused by the server itself, with a bare ``400`` that names no header
-and records no transaction.
+**An invalid header is refused.** A request whose header value holds a control character other than a tab
+(``0x00`` to ``0x1F``, ``0x7F``), or whose header name is not a token (:rfc:`9110#section-5.6.2`, ``x(`` for instance),
+is answered ``400``, naming the header, and never forwarded upstream. This applies to every header received, including
+those HARP would not forward. Bytes above ``0x7F`` are accepted in a value. Some characters are refused by the server
+itself: NUL, CR, LF, and VT and FF over HTTP/1.1, in a value, with a bare ``400`` that names no header, and most invalid
+names, with that same ``400`` over HTTP/1.1 or by closing the connection over HTTP/2. No transaction is recorded then.
 
 .. _proxy-client-read-timeout:
 

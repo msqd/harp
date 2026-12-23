@@ -14,7 +14,7 @@ from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
 from harp import get_logger
 from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
-from harp_apps.http_client.transports import ON_FORWARD_EXTENSION
+from harp_apps.http_client.transports import DELIVERY_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
@@ -31,8 +31,9 @@ from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 logger = get_logger(__name__)
 
 
-#: The request extensions the upstream transport reads: ``on_forward`` fires on a miss only, the others shape the call.
-UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, "timeout", "sni_hostname")
+#: The request extensions the transports below read: ``on_forward`` fires on a miss only, the delivery says who holds the
+#: request, the others shape the call.
+UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, DELIVERY_EXTENSION, "timeout", "sni_hostname")
 
 
 def _httpx_to_internal(value):
@@ -189,6 +190,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         """Wraps the request to use a rewritten url (for cache key handling)."""
+        request.extensions.get(DELIVERY_EXTENSION, Delivery()).held = True
         if request.method == "PURGE" and self._purge.enabled:
             return await self._handle_purge(request)
 
@@ -299,7 +301,9 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         ``content-length`` is deliberately kept: it describes the body being stored, and the
         controller drops it on the way out to the client anyway.
         """
-        httpx_response = await self.next_transport.handle_async_request(_internal_to_httpx(request.unwrap()))
+        httpx_request = _internal_to_httpx(request.unwrap())
+        request.metadata.get(DELIVERY_EXTENSION, Delivery()).held = False
+        httpx_response = await self.next_transport.handle_async_request(httpx_request)
         if httpx_response.status_code == 304:
             await httpx_response.aread()  # never leave a stream unconsumed
         response = _httpx_to_internal(httpx_response)
