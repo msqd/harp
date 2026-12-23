@@ -422,7 +422,8 @@ stays valid: ``?a=x,y&flag&b=%ff`` is forwarded as is. Rules and the dashboard r
   characters, ``"``, ``#``, ``<``, ``>`` and non-ASCII characters sent raw as valid UTF-8. Raw bytes that are not valid
   UTF-8 are answered ``400 Bad Request``.
 - Once an ``on_request`` rule writes to ``request.query``, by assigning it or changing it in place, the whole query is
-  encoded again from the decoded names and values the rule sees, even if the values did not change.
+  encoded again from the decoded names and values the rule sees, even if the values did not change. A call which
+  changes nothing, such as ``pop`` of a name the rule does not see or ``setdefault`` of one it does, is not a write.
 - A lone trailing ``?`` is dropped: the server does not tell ``/path?`` from ``/path``.
 - A query string in the endpoint url is not forwarded.
 
@@ -435,7 +436,8 @@ While no rule writes to the query, a rule reads it decoded and the upstream rece
 - bytes that are not UTF-8 text once decoded: a rule reads ``%ff`` as the replacement character ``U+FFFD``;
 - malformed escapes, such as ``%zz``: a rule reads them as is, an upstream may reject or decode them differently.
 
-To make the upstream read what the rule reads, write to the query. This forces the encoding:
+A rule that denies on, strips or defaults a query parameter should make the upstream read what it reads. Put this line
+first, which forces the encoding:
 
 .. code-block:: python
 
@@ -444,4 +446,4 @@ To make the upstream read what the rule reads, write to the query. This forces t
 See :doc:`the deny rule recipe </apps/rules/patterns>`.
 
 ``on_remote_request`` and ``on_remote_response`` patterns that match a query string see it as forwarded: as spelled by
-the client while no rule wrote to it, apart from the characters encoded above.
+the client while no rule wrote to it, apart from the characters encoded above. Do not deny on a query there.

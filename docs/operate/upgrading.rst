@@ -10,8 +10,9 @@ Proxy
   it was decoded and encoded again (``a=x,y`` was sent as ``a=x%2Cy``). Check three things:
 
   - Rules reading ``request.query`` see it decoded, the upstream receives it raw, and the two can differ, on ``;``
-    above all. A rule that denies on a query parameter should first force the encoding with
-    ``request.query = request.query.copy()``.
+    above all. A rule that denies on, strips or defaults a query parameter should start with
+    ``request.query = request.query.copy()``, which forces the encoding: a call which changes nothing, such as ``pop``
+    of a name the rule does not see, is not a write.
   - ``on_remote_request`` and ``on_remote_response`` patterns that match a query string now see it as spelled by the
     client.
   - The HTTP cache keeps different spellings of a query apart (``a=x,y`` and ``a=x%2Cy``), for lookup, invalidation
