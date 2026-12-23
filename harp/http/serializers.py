@@ -7,7 +7,7 @@ from harp.models.redaction import REDACTED, HeaderNames, Redaction
 from harp.utils.bytes import header_display
 
 from .errors import HttpError
-from .requests import HttpRequest
+from .requests import ForwardedHttpRequest, HttpRequest
 from .responses import HttpResponse
 from .typing import BaseHttpMessage, BaseMessage, MessageSerializer
 
@@ -26,12 +26,16 @@ class BaseHttpMessageSerializer(MessageSerializer):
     def summary(self) -> str:
         raise NotImplementedError
 
+    @property
+    def recorded_headers(self):
+        return self.wrapped.headers
+
     @cached_property
     def headers(self) -> str:
         return "\n".join(
             [
                 f"{header_display(k)}: {REDACTED if k.lower() in self.redaction.headers else header_display(v)}"
-                for k, v in self.wrapped.headers.items()
+                for k, v in self.recorded_headers.items()
             ]
         )
 
@@ -52,7 +56,13 @@ class HttpRequestSerializer(BaseHttpMessageSerializer):
 
     """
 
-    wrapped: HttpRequest
+    wrapped: HttpRequest | ForwardedHttpRequest
+
+    @property
+    def recorded_headers(self):
+        """What the client sent, not what the rules made of it since."""
+        received = self.wrapped.received_headers
+        return self.wrapped.headers if received is None else received
 
     @cached_property
     def query_string(self) -> str:
@@ -63,6 +73,16 @@ class HttpRequestSerializer(BaseHttpMessageSerializer):
     def summary(self) -> str:
         query = f"?{self.query_string}" if self.query_string else ""
         return f"{self.wrapped.method} {self.wrapped.path}{query} HTTP/1.1"
+
+
+class ForwardedHttpRequestSerializer(HttpRequestSerializer):
+    """Serialize the request HARP sent upstream: same request line and redaction as the inbound one, no body."""
+
+    wrapped: ForwardedHttpRequest
+
+    @property
+    def recorded_headers(self):
+        return self.wrapped.headers
 
 
 class HttpResponseSerializer(BaseHttpMessageSerializer):
@@ -105,6 +125,9 @@ class HttpErrorSerializer(BaseHttpMessageSerializer):
 
 
 def get_serializer_for(message: BaseMessage, redaction: Redaction | None = None) -> MessageSerializer:
+    if isinstance(message, ForwardedHttpRequest):
+        return ForwardedHttpRequestSerializer(message, redaction)
+
     if isinstance(message, HttpRequest):
         return HttpRequestSerializer(message, redaction)
 

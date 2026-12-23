@@ -50,7 +50,7 @@ class PgTrgmOptional(BaseOptional):
                 await self._install_pg_trgm_extension_if_possible()
                 is_pg_trm_available = await self._is_pg_trgm_extension_installed()
             except DatabaseError as e:
-                logger.error(f"Failed to install pg_trgm extension: {e}")
+                logger.error("Failed to install pg_trgm extension", error=str(e))
 
         if not is_pg_trm_available:
             logger.error(
@@ -88,7 +88,7 @@ class PgTrgmOptional(BaseOptional):
         try:
             await self._run_sql("CREATE EXTENSION IF NOT EXISTS pg_trgm;")
         except DatabaseError as e:
-            logger.error(f"Failed to install pg_trgm extension: {e}")
+            logger.error("Failed to install pg_trgm extension", error=str(e))
 
     async def _create_gin_index(self, table_name, column_name):
         """Create a GIN index on a column, using the pg_trgm extension."""

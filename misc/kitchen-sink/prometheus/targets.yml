@@ -1,0 +1,3 @@
+# HARP runs on the host (local and uvx modes): reached through the docker host gateway.
+- targets:
+    - host.docker.internal:9100

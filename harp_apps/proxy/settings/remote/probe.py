@@ -73,12 +73,12 @@ class RemoteProbe(Stateful[RemoteProbeSettings]):
                 return endpoint.success()
             else:
                 failure = f"PROBE_HTTP_{response.status_code}"
-                logger.warning(f"Probe failure: {probe_url} -> {failure}")
+                logger.warning("Probe failure", url=probe_url, failure=failure)
                 return endpoint.failure(failure)
         except Exception as exc:
             failure = "PROBE_" + shouty_snake(type(exc).__name__)
-            logger.error(f"Probe failure: {probe_url} -> {failure}")
+            logger.error("Probe failure", url=probe_url, failure=failure)
             return endpoint.failure(failure)
         finally:
             if response:
-                logger.debug(f"Probe request: {probe_url} -> {response.status_code}")
+                logger.debug("Probe request", url=probe_url, status=response.status_code)

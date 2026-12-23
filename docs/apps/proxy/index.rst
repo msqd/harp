@@ -138,7 +138,8 @@ is appended after it, so the upstream sees the whole chain.
         - fd00::/8
 
 ``trusted_proxies`` is a list of CIDR ranges (a single address works too) and is empty by default. Only list proxies you
-operate: anything in these ranges can set the client address your upstream sees.
+operate: anything in these ranges can set the client address your upstream sees, and the client each request body is
+counted for (see :ref:`request body budget <proxy-request-body-budget>`).
 
 An IPv4-mapped peer (``::ffff:127.0.0.1``, as a dual-stack listener sees IPv4 clients) is read as plain IPv4:
 ``127.0.0.0/8`` trusts it, and the upstream sees ``127.0.0.1``. The reverse no longer holds: a range written in mapped
@@ -192,8 +193,10 @@ client that sends nothing meanwhile, is not cut. A client that keeps sending too
 **A slow upload is cut.** A client must send its request body at ``min_request_body_rate`` bytes per second on average
 (1 KiB/s by default), once ``request_body_grace_period`` seconds (10 by default) have elapsed. A slower one, such as a
 client sending a byte every few seconds, is answered ``408`` and disconnected, and its request is never forwarded
-upstream. A normal slow upload above the rate completes, however long it takes. Set ``min_request_body_rate`` to ``0``
-to disable the check. The silence timeout above does not catch such a client, since it keeps sending.
+upstream. A client sending faster gets ahead of the rate by ``client_read_timeout`` seconds at most: a fast start does
+not pay for a trickle afterwards. A normal slow upload above the rate completes, however long it takes. Set
+``min_request_body_rate`` to ``0`` to disable the check. The silence timeout above does not catch such a client, since
+it keeps sending.
 
 .. code-block:: yaml
 
@@ -201,22 +204,123 @@ to disable the check. The silence timeout above does not catch such a client, si
       min_request_body_rate: 1KiB
       request_body_grace_period: 10.0
 
+.. _proxy-client-write-timeout:
+
+**A client too slow to take a response is cut.** HARP sends a response in parts of 64 KiB at most. A client must take
+each part within ``client_write_timeout`` seconds (30 by default), plus the time the part, the 96 KiB the server may hold
+ahead of it and 1 MiB of the kernel's socket send buffer take at ``min_response_body_rate`` bytes per second (1 KiB/s by
+default). A client that stops reading, or an HTTP/2 client that opens no flow control window, is cut after about 20
+minutes with the defaults (1214 seconds), whatever the size of the response: the response ends there, and the
+transaction is recorded with the ``client-disconnected`` marker. Over HTTP/1.1 the connection is reset at once: what
+HARP and the kernel still held for the client is dropped and the socket released, without waiting for the client to
+read again. Over HTTP/2 the stream is reset. These settings apply to every response HARP sends, the dashboard's static
+files included.
+
+**A client that reads nothing holds no connection for long.** When HARP closes a connection (the client asked for it,
+or it stayed idle for hypercorn's keep-alive timeout of 5 seconds) while it still holds bytes the client did not take,
+it gives the client as long as a part, without the part: ``client_write_timeout`` plus the time 1120 KiB take at
+``min_response_body_rate``, about 19 minutes with the defaults (1150 seconds), ``client_write_timeout`` alone with
+``min_response_body_rate`` set to ``0``. The connection is reset then. An HTTP/2
+connection whose client reads nothing gets the same time to send the reset of a cut stream, then is reset.
+
+**A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
+limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
+one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it:
+such a client can be cut on a large body even when its average rate is above ``min_response_body_rate``, where 0.14.1
+served it. Raise ``client_write_timeout`` above the longest pause of such clients, or lower ``min_response_body_rate``.
+
+What a client reading slowly must keep up depends on the kernel. Linux grows the send buffer of a connection up to the
+limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than the 1 MiB counted has drained from
+it. Over HTTP/1.1, and over HTTP/2 for a client opening a large flow control window (browsers, curl and Go open windows
+of several MiB), a client needs about 1.4 KiB/s with the defaults, and up to one and a half times
+``min_response_body_rate`` with other settings. Only an HTTP/2 client keeping a small window (64 KiB, the protocol's
+default) gets the whole response at ``min_response_body_rate``. Where ``tcp_wmem`` was raised, a client needs more:
+lower ``min_response_body_rate`` there. Set ``min_response_body_rate`` to ``0`` to give each part
+``client_write_timeout`` alone: over HTTP/1.1, a client then needs about 64 KiB/s with the default
+``client_write_timeout`` and kernel limits.
+
+``min_response_body_rate`` sets the deadline of each part, not a floor on the rate a client reads at: a client reading
+slower is not always cut. An HTTP/2 client keeping a small window takes each part out of the kernel's buffer, so the
+1 MiB counted for that buffer lets it read at about 54 bytes per second with the defaults without being cut. What a
+slow client holds in memory stays bounded per connection either way.
+
+.. code-block:: yaml
+
+    proxy:
+      client_write_timeout: 30.0
+      min_response_body_rate: 1KiB
+
 .. _proxy-max-request-body-size:
 
-**An oversized request can be refused.** There is no limit on the request body size by default. Set
-``max_request_body_size`` and a request body larger than it is answered ``413``, and its request is never forwarded
-upstream. A declared ``Content-Length`` above the cap is refused before any of the body is read; a chunked body is
-refused as soon as it crosses the cap. Without a cap, the proxy holds the whole body in memory, so set one when HARP is
-exposed to untrusted clients. An endpoint may set its own cap, in place of the global one.
+**An oversized request is refused.** A request body larger than ``max_request_body_size`` (32 MiB by default) is
+answered ``413``, and its request is never forwarded upstream. A declared ``Content-Length`` above the cap is refused
+before any of the body is read; a chunked body is refused as soon as it crosses the cap. An endpoint may set its own
+cap, in place of the global one.
+
+``unlimited`` removes the per-request cap: it is accepted globally and per endpoint, from YAML, ``--set`` and the
+environment (``HARP_PROXY__MAX_REQUEST_BODY_SIZE=unlimited``), in any case. YAML ``null`` does the same for the global
+cap; an endpoint's ``null`` (its default) keeps the global one, so an endpoint sets ``unlimited`` to lift a global cap.
+The strings ``null``, ``None`` and ``""`` from the environment or ``--set`` are not YAML ``null``: they are refused.
+Removing the cap does not unbound the bodies: a body is still bounded by half of ``request_body_budget``, and answered
+``413`` above it. ``request_body_budget`` itself refuses ``unlimited``.
 
 .. code-block:: yaml
 
     proxy:
       max_request_body_size: 100MiB
+      request_body_budget: 512MiB
       endpoints:
         - name: uploads
           url: http://uploads:8080
-          max_request_body_size: 1GiB
+          max_request_body_size: 200MiB
+
+.. _proxy-request-body-budget:
+
+.. versionadded:: 0.15
+
+**Request bodies share a memory budget.** The proxy holds each request body in memory, about twice its size, until
+its request is answered. ``request_body_budget`` (128 MiB by default) bounds the bytes all requests in flight hold
+together, every endpoint included. A body is charged twice its size as its bytes arrive (never on what its
+``Content-Length`` declares), and given back once its request is answered, whatever the outcome. A request whose body
+does not fit in what is left is answered ``503`` with ``Retry-After`` and ``Connection: close`` and never forwarded
+upstream: at once when its declared ``Content-Length`` does not fit, or as soon as its body crosses the budget. HARP
+never queues it. A transaction recorded for such a request carries the ``over-budget-request-body`` marker. A body
+whose two copies exceed the whole budget could never fit, even alone (possible only with the cap removed): it is
+answered ``413`` with ``Connection: close`` and no ``Retry-After``, in the same two places.
+
+The trade-off: under a burst of large uploads, some requests get ``503`` while others are in flight, even though each
+body is under the cap. Clients that retry after ``Retry-After`` go through once the burst is over. Size the budget for
+the uploads you expect at once, and keep it, plus the rest of HARP's memory, under the process's memory limit.
+
+Twice the largest cap, global or per endpoint, must fit in the budget, or HARP refuses to start: a body at the cap
+would otherwise never be accepted. Raise both together, as in the example above. A cap set to ``unlimited`` is not
+checked: it is bounded by half of the budget, at runtime.
+
+**One client holds a share of the budget.** The request bodies of one client may hold together at most
+``request_body_budget_client_share`` percent of the budget (``25`` by default, up to ``100``), so one client sending
+many bodies at once, or many HTTP/2 streams on one connection, cannot leave nothing for the others. A request that would
+take its client over its share is answered ``503`` with ``Retry-After`` and ``Connection: close``, at once or as soon
+as its body crosses the share, while other clients are still admitted. A client's only body in flight is never held to
+its share, only to the cap and the budget: the share bounds a client's concurrent bodies, not the size of one. With
+``max_request_body_size`` set to ``unlimited`` the share therefore protects no one: a single body may take the whole
+budget (charged twice).
+
+The client is the peer address. When the peer is in ``trusted_proxies``, the client is the nearest address in
+``X-Forwarded-For`` that is not a trusted proxy (see :ref:`proxy-forwarding-headers`). All streams of one HTTP/2
+connection count for the same client.
+
+.. warning::
+
+    Behind a load balancer or gateway that is not listed in ``trusted_proxies``, every request comes from the balancer's
+    address: all clients count as one, and their share is that single client's. List the balancer's ranges in
+    ``trusted_proxies`` for each client to get its own share, or set the share to ``100`` to rely on the budget alone.
+
+.. code-block:: yaml
+
+    proxy:
+      request_body_budget_client_share: 10
+      trusted_proxies:
+        - 10.0.0.0/8
 
 The transaction ends once the body has been sent, so its duration, and the :doc:`TPDEX </user/performances>`
 computed from it, cover the whole exchange including the transfer to the client. When the client goes away before the
@@ -224,11 +328,9 @@ end of the body, HARP stops reading the upstream and releases its connection at 
 with the body read until then and the ``client-disconnected`` marker. When
 the upstream's connection breaks halfway through a body (a network error, a read timeout included: the upstream stalled and HARP gave up), the client's response has already started, so
 it is cut short, and the transaction is recorded as the client saw it (status, headers and the body received) with the
-``upstream-disconnected`` marker, as one warning line. The cut shows differently per protocol: on HTTP/1.1 the
-connection is closed at once, leaving a truncated chunked body the client notices; on HTTP/2 the stream is not reset
-yet (see `#1824 <https://github.com/msqd/harp/issues/1824>`_); on HTTP/1.0 the body runs until the connection closes,
-so the client cannot tell it is short. Any other failure while reading the body (a decoding error, for example) is
-recorded as an error, and logged with its traceback.
+``upstream-disconnected`` marker, as one warning line. The client notices the body is short: on HTTP/1.1 and
+HTTP/1.0 the connection is reset at once, on HTTP/2 the stream is reset. Any other failure while reading the body (a
+decoding error, for example) is recorded as an error, and logged with its traceback.
 
 The cap applies to the body as the client receives it: a compressed upstream body is measured once decoded, for the
 recording and for the cache alike.

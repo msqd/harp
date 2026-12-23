@@ -302,7 +302,7 @@ __parsed_version__ = _parse_version(__version__)
         import subprocess
 
         result = subprocess.run(
-            ["uv", "run", "harp-proxy", "version"],
+            ["uv", "run", "--no-sync", "harp-proxy", "version"],
             capture_output=True,
             text=True,
             cwd=Path(__file__).parent.parent,

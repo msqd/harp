@@ -9,6 +9,7 @@
       ]),
       'method': 'GET',
       'no_cache': False,
+      'remote': None,
       'status_class': '2',
     }),
     'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -31,6 +32,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -44,6 +46,7 @@
       ]),
       'method': 'GET',
       'no_cache': False,
+      'remote': None,
       'status_class': '2',
     }),
     'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -66,6 +69,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -79,6 +83,7 @@
       ]),
       'method': 'GET',
       'no_cache': False,
+      'remote': None,
       'status_class': '2',
     }),
     'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -101,6 +106,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -114,6 +120,7 @@
       ]),
       'method': 'GET',
       'no_cache': False,
+      'remote': None,
       'status_class': '2',
     }),
     'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -136,6 +143,7 @@
       'a': 'b',
     }),
     'tpdex': 87,
+    'ttfb': 0.5,
     'type': 'http',
   })
 # ---
@@ -148,16 +156,19 @@
       ]),
       'method': None,
       'no_cache': False,
+      'remote': None,
       'status_class': None,
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -170,16 +181,19 @@
       ]),
       'method': None,
       'no_cache': False,
+      'remote': None,
       'status_class': None,
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -192,16 +206,19 @@
       ]),
       'method': None,
       'no_cache': False,
+      'remote': None,
       'status_class': None,
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
@@ -214,21 +231,25 @@
       ]),
       'method': None,
       'no_cache': False,
+      'remote': None,
       'status_class': None,
     }),
     'id': 'tx-json-2',
     'markers': list([
+      'abandoned',
     ]),
     'messages': list([
     ]),
     'started_at': '2024-01-01T12:00:05Z',
     'tags': dict({
     }),
+    'ttfb': None,
     'type': 'http',
   })
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-redis]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -238,16 +259,19 @@
           ]),
           'method': None,
           'no_cache': False,
+          'remote': None,
           'status_class': None,
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -259,6 +283,7 @@
           ]),
           'method': 'GET',
           'no_cache': False,
+          'remote': None,
           'status_class': '2',
         }),
         'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -281,6 +306,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -291,6 +317,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[postgresql|postgres:16-alpine|asyncpg-sql]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -300,16 +327,19 @@
           ]),
           'method': None,
           'no_cache': False,
+          'remote': None,
           'status_class': None,
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -321,6 +351,7 @@
           ]),
           'method': 'GET',
           'no_cache': False,
+          'remote': None,
           'status_class': '2',
         }),
         'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -343,6 +374,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -353,6 +385,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-redis]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -362,16 +395,19 @@
           ]),
           'method': None,
           'no_cache': False,
+          'remote': None,
           'status_class': None,
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -383,6 +419,7 @@
           ]),
           'method': 'GET',
           'no_cache': False,
+          'remote': None,
           'status_class': '2',
         }),
         'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -405,6 +442,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),
@@ -415,6 +453,7 @@
 # ---
 # name: TestTransactionsJsonThroughASGI.test_list_json[sqlite||aiosqlite-sql]
   dict({
+    'inProgress': 0,
     'items': list([
       dict({
         'endpoint': 'foo',
@@ -424,16 +463,19 @@
           ]),
           'method': None,
           'no_cache': False,
+          'remote': None,
           'status_class': None,
         }),
         'id': 'tx-json-2',
         'markers': list([
+          'abandoned',
         ]),
         'messages': list([
         ]),
         'started_at': '2024-01-01T12:00:05Z',
         'tags': dict({
         }),
+        'ttfb': None,
         'type': 'http',
       }),
       dict({
@@ -445,6 +487,7 @@
           ]),
           'method': 'GET',
           'no_cache': False,
+          'remote': None,
           'status_class': '2',
         }),
         'finished_at': '2024-01-01T12:00:01.500000Z',
@@ -467,6 +510,7 @@
           'a': 'b',
         }),
         'tpdex': 87,
+        'ttfb': 0.5,
         'type': 'http',
       }),
     ]),

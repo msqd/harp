@@ -41,9 +41,9 @@ def test_run_command_ends_the_transaction(httpbin, monkeypatch):
     ended = []
     end_transaction = HttpProxyController.end_transaction
 
-    async def spy(self, transaction, response):
+    async def spy(self, transaction, response, **kwargs):
         ended.append(transaction.id)
-        return await end_transaction(self, transaction, response)
+        return await end_transaction(self, transaction, response, **kwargs)
 
     monkeypatch.setattr(HttpProxyController, "end_transaction", spy)
 

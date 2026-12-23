@@ -27,3 +27,12 @@ Implementation (python): :class:`BlobStorageSettings <harp_apps.storage.settings
 
 .. jsonschema:: ./schema.json
    :pointer: /$defs/BlobStorageSettings
+
+
+.sampling
+---------
+
+Implementation (python): :class:`SamplingSettings <harp_apps.storage.settings.sampling.SamplingSettings>`
+
+.. jsonschema:: ./schema.json
+   :pointer: /$defs/SamplingSettings

@@ -26,6 +26,7 @@ Submodules
     .errors <harp.errors>
     .event_dispatcher <harp.event_dispatcher>
     .http <harp.http>
+    .lifecycle <harp.lifecycle>
     .meta <harp.meta>
     .models <harp.models>
     .services <harp.services>

@@ -23,3 +23,13 @@ Liveness = Union[
     LeakyBucketLiveness,
     NaiveLiveness,
 ]
+
+
+def build_liveness(settings) -> Liveness:
+    """The liveness object implementing ``settings``, or ``NotImplementedError`` if its type cannot build one."""
+    if not hasattr(settings, "build_impl"):
+        raise NotImplementedError(
+            f"Unsupported liveness type: {settings.type}. The underlying setting of type "
+            f"{type(settings).__name__} must implement a build_impl method."
+        )
+    return settings.build_impl()

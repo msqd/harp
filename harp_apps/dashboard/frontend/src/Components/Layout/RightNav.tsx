@@ -2,6 +2,7 @@ import { QuestionMarkCircleIcon, TagIcon, UserCircleIcon } from "@heroicons/reac
 
 import { getDocumentationUrl } from "Utils/Documentation"
 import { DevelopmentOnlyWarning } from "ui/Components/DevelopmentOnlyWarning"
+import { UpdateAvailable } from "ui/Components/UpdateAvailable"
 
 import { useSystemQuery } from "../../Domain/System"
 
@@ -22,6 +23,14 @@ export function RightNav() {
           {`v.${systemQuery.data.version}`}
         </span>
       </div>
+      {/* Below `md` this component sits in the hamburger menu; the pill is then shown in the bar by the Layout. */}
+      {systemQuery.data.update?.enabled ? (
+        <UpdateAvailable
+          latestPatch={systemQuery.data.update.latest_patch}
+          latest={systemQuery.data.update.latest}
+          className="hidden md:block"
+        />
+      ) : null}
       {/* Below `md` this component sits in the hamburger menu; the pill is then shown in the bar by the Layout. */}
       <DevelopmentOnlyWarning
         settings={systemQuery.data.development_only_settings ?? []}

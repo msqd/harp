@@ -22,3 +22,4 @@ Submodules
     .blobs <harp_apps.storage.settings.blobs>
     .database <harp_apps.storage.settings.database>
     .redis <harp_apps.storage.settings.redis>
+    .sampling <harp_apps.storage.settings.sampling>

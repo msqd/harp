@@ -36,7 +36,13 @@ whole transactions are not stored. A level engages only once the backlog has sta
   after every job, so a busy proxy reports it too), when the worker has been idle for 10 seconds, or when the
   application shuts down.
 * ``harp_dropped_total{kind="transactions|messages|bodies"}`` counts the same items.
+* ``harp_storage_unsampled_total`` counts the transactions left out of storage by ``storage.sampling``.
 * ``harp_async_worker_queue_backlog`` reports the queue depth, 0 when the queue is empty.
+* The drop counts are also kept in the storage, as the ``storage.dropped.transactions``, ``storage.dropped.messages``
+  and ``storage.dropped.bodies`` values of the ``metric_values`` table, so they survive a restart. They are written at
+  most once a minute (and at shutdown), only when non-zero. The shutdown tries once: counts it cannot write because
+  the database is unreachable are lost. ``GET /api/overview`` uses them to flag the incomplete time
+  buckets: see :ref:`dashboard-overview-partial`.
 
 These two metrics are always available on ``/metrics``, whether or not the ``metrics`` application is enabled.
 
@@ -122,13 +128,54 @@ Metrics about the http cache, for the ``GET`` and ``HEAD`` requests that look in
 with ``Cache-Control: no-store`` does not).
 
 * ``harp_http_cache_lookups_total``, a counter of lookups. Label: ``result``, one of ``hit`` (answered from the cache),
-  ``stale`` (a stored response had expired, was revalidated with the upstream and confirmed by a ``304``) or ``miss``.
+  ``stale`` (a stored response had expired, was revalidated with the upstream and confirmed by a ``304``) or ``miss`` (anything else, including an expired response refreshed with a ``200``).
 * ``harp_http_cache_store_errors_total``, a counter of cache writes that failed. The response is served anyway.
 
 Every label has a bounded set of values: request paths and request URLs are never used as labels. The only urls used
 are the configured endpoint urls above, without credentials, query or fragment.
 
 Additionally, a few python-related metrics and info are available, check the metrics endpoint.
+
+
+Lifecycle state
+:::::::::::::::
+
+``harp_state`` is an enum with the states ``setup``, ``up``, ``teardown`` and ``down``, set by the server process
+(``setup`` until the ports are bound, ``up`` once they are, ``teardown`` when a shutdown starts, ``down`` at exit).
+``/metrics`` is served by the process itself, so a scrape only ever observes ``harp_state{harp_state="up"}``: before
+the ports are bound nothing listens, at shutdown connections are closed, and a process that is gone leaves no series.
+The other states are for readers inside the process. To know that HARP is not serving, alert on the absence of
+``harp_state{harp_state="up"}``: the series goes stale when the target is down. ``absent()`` cannot name an instance, or
+see one instance down while another is up, so the rules use two: ``HarpInstanceNotServing`` fires for each target that
+is still discovered, fails its scrape (``up == 0``) and served ``harp_state="up"`` in the last hour, and
+``HarpNotServing`` for a whole fleet gone. An instance replaced by a new one (rolling update, new instance label) leaves
+the service discovery and stays silent.
+
+
+Alert rules
+:::::::::::
+
+``misc/prometheus/alerts.yml`` (in the source repository) holds ready-made alert rules: HARP not serving, an endpoint
+with no url available in its default pool, an endpoint going ``DOWN`` repeatedly (first ``DOWN`` included), storage
+shedding, a high storage backlog and a high ratio of ``5xx`` responses as clients saw them (a connection error to the
+upstream is a ``503``), per endpoint: the ``dashboard`` and ``metrics`` controllers are not counted.
+
+``HarpEndpointFlapping`` counts the ``DOWN`` transitions of a url over 10 minutes, the first one included. A series
+that Prometheus has no sample of from 10 minutes earlier (fresh Prometheus, new target, scrape gap) counts only if HARP
+created it in the last 10 minutes (``harp_proxy_endpoint_state_changes_created``: without it, the first ``DOWN`` of a
+new url are not counted), so a lifetime counter does not fire. A HARP restart resets the counters and hides
+flapping until the 10 minutes have passed.
+
+Add it to ``rule_files`` and adjust the thresholds to your traffic:
+
+.. code-block:: yaml
+
+    rule_files:
+      - /etc/prometheus/harp-alerts.yml
+
+The endpoint alert reads ``harp_proxy_pool_size == 0`` rather than ``harp_proxy_endpoint_up == 0``, see above. Routing
+the alerts is up to your Alertmanager. Check the file with ``promtool check rules``;
+``misc/prometheus/alerts.test.yml`` holds its unit tests (``promtool test rules``).
 
 
 Scrape configuration
@@ -149,6 +196,15 @@ authentication: add ``basic_auth`` credentials, or scrape ``dashboard.metrics_po
         static_configs:
           - targets:
               - url.or.ip.for.harp.example.com:4080
+
+
+Demo with Grafana
+:::::::::::::::::
+
+The kitchen-sink demo (``misc/kitchen-sink`` in the source repository) runs Prometheus, with the alert rules above, and
+Grafana with a provisioned dashboard: request rate, latency (p50, p95, p99), error rate, upstream requests and the urls
+available in each pool, per endpoint. See its ``README.md``. ``misc/kitchen-sink/grafana/dashboards/harp.json`` can be
+imported in your own Grafana: pick your Prometheus datasource, its uid is ``prometheus`` in the demo.
 
 
 .. seealso::

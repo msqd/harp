@@ -236,6 +236,15 @@ class TestRemoteStateful(BaseConfigurableTest):
         remote.notify_url_status("http://example.com", 200)
         assert remote["http://example.com"].status == UP
 
+    def test_liveness_type_that_cannot_build_is_unsupported(self, monkeypatch):
+        from harp_apps.proxy.settings.liveness import NaiveLivenessSettings
+
+        monkeypatch.delattr(NaiveLivenessSettings, "build_impl")
+        with pytest.raises(NotImplementedError, match="Unsupported liveness type: naive"):
+            Remote.from_settings_dict({"endpoints": [{"url": "http://example.com"}], "liveness": {"type": "naive"}})
+        with pytest.raises(NotImplementedError, match="Unsupported liveness type: naive"):
+            Remote.from_settings_dict({"endpoints": [{"url": "http://example.com", "liveness": {"type": "naive"}}]})
+
     def test_liveness_attribute_error_is_reported_as_itself(self, monkeypatch):
         from harp_apps.proxy.settings.liveness import NaiveLivenessSettings
 

@@ -9,7 +9,7 @@ System requirements
 You will need the following tools installed on your machine:
 
 - Git and GNU Make
-- A working Python 3.13 or 3.14 environment with the ``uv`` package manager installed.
+- A working Python 3.13, 3.14 or 3.15 environment with the ``uv`` package manager installed.
 - A working NodeJS (lts/iron) environment with the ``pnpm`` package manager installed.
 - A working Docker + Docker Compose environment.
 

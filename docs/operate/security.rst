@@ -132,10 +132,12 @@ Logs
 HARP's own logs avoid secrets: the generated dashboard password is shown once, and :doc:`Sentry
 </apps/contrib/sentry/index>` events never include the command line or local variables. Still:
 
-- **The server access log** (logger ``hypercorn.access``, ``INFO`` by default, set by ``LOGGING_HTTP``) writes the
-  request line with its full target, query string included, plus the ``Referer`` and ``User-Agent`` headers, for every
-  request on every port. Redaction does not cover it. Raise ``LOGGING_HTTP`` to ``WARNING`` to silence it, or keep the
-  log where you keep secrets. See :doc:`logging`.
+- **The server access log** (logger ``hypercorn.access``, ``INFO`` by default, set by ``LOGGING_HTTP``) writes, for
+  every request on every port, the method, the path (not the query string), the status, the duration, the client
+  address, the ``User-Agent`` (cut to 256 characters), the transaction id and a well-formed ``x-request-id`` sent by
+  the client. The query string and the ``Referer`` are not logged. The transaction id is the key of
+  ``GET /api/transactions/<id>``, which only the dashboard authentication protects: keep the log where you keep
+  recorded traffic. Raise ``LOGGING_HTTP`` to ``WARNING`` to silence it. See :doc:`logging`.
 - At ``DEBUG`` level HARP logs more, request URLs included: do not run production at ``DEBUG``.
 - ``LOGGING_SQL`` logs the SQL statements, which can carry recorded data.
 
@@ -163,8 +165,15 @@ Callers and request handling
 - **Request framing.** A request carrying both ``Content-Length`` and ``Transfer-Encoding`` is refused with ``400`` and
   the connection is closed, before anything goes upstream.
 - **Slow clients.** A client silent for longer than ``proxy.client_read_timeout``, or uploading under
-  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. See
-  :doc:`/apps/proxy/index`.
+  ``proxy.min_request_body_rate``, gets ``408`` and its request is not forwarded. A client that stops taking a
+  response is cut after about 20 minutes with the defaults of ``proxy.client_write_timeout`` and
+  ``proxy.min_response_body_rate``, and its connection released. See :doc:`/apps/proxy/index`.
+- **Request bodies.** A body over ``proxy.max_request_body_size`` (32 MiB by default) gets ``413``. The bodies held in
+  memory by all requests in flight are bounded by ``proxy.request_body_budget`` (128 MiB by default): a request that
+  does not fit gets ``503`` with ``Retry-After``, and one that could never fit, even alone, ``413``. One client holds at
+  most ``proxy.request_body_budget_client_share`` percent of it (25 by default); behind a load balancer, list it in
+  ``proxy.trusted_proxies`` or all clients share one share. With ``proxy.max_request_body_size`` set to ``unlimited``
+  (or ``null``) the share protects no one, and a body is still bounded by half of the budget. See :ref:`request body budget <proxy-request-body-budget>`.
 - **Paths.** A path that could leave the subtree of the endpoint URL (dot segments in any encoding, control bytes)
   gets ``400`` and nothing is sent upstream. See the path guard in :doc:`/apps/proxy/index`.
 

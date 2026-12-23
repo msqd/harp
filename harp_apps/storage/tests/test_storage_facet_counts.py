@@ -49,6 +49,7 @@ class TestFacetCounts(StorageTestFixtureMixin):
             "method": {"GET": 2, "POST": 1},
             "status": {"2xx": 2, "5xx": 1},
             "flag": {"favorite": 1, "NULL": 2},
+            "tags": {},
         }
 
     @parametrize_with_database_urls("sqlite", "postgresql")
@@ -100,4 +101,5 @@ class TestFacetCounts(StorageTestFixtureMixin):
             "method": {},
             "status": {},
             "flag": {},
+            "tags": {},
         }

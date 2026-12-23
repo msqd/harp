@@ -11,6 +11,7 @@ import pytest
 from httpx import AsyncClient
 
 from harp.http import HttpRequest
+from harp_apps.http_client.aiohttp_transport import AiohttpTransport
 from harp_apps.proxy.adapters import HttpClientProxyAdapter
 
 from .test_adapters_hop_by_hop import _forward, _header_lines
@@ -28,6 +29,19 @@ async def test_credentials_are_sent_as_basic_authorization_not_in_host():
     assert f"authorization: {_basic('user:p@ss')}".lower() in lines
     assert not any(line.startswith("host:") and "@" in line for line in lines)
     assert any(line.startswith("host: 127.0.0.1:") for line in lines)
+
+
+@pytest.mark.asyncio
+async def test_credentials_reach_the_upstream_through_the_aiohttp_transport():
+    transport = AiohttpTransport()
+    try:
+        wire = await _forward({}, url_userinfo="user:p%40ss", transport=transport)
+    finally:
+        await transport.aclose()
+
+    lines = _header_lines(wire)
+    assert f"authorization: {_basic('user:p@ss')}".lower() in lines
+    assert not any("@" in line for line in lines)
 
 
 @pytest.mark.asyncio

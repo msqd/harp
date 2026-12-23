@@ -2,7 +2,7 @@ import copy
 import os
 from typing import Iterable, Self, cast
 
-import orjson
+import json
 from config.common import ConfigurationBuilder as BaseConfigurationBuilder
 from config.common import MapSource, merge_values
 from config.env import EnvVars
@@ -288,7 +288,7 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
             if enabled is False:
                 apps_to_remove.append(app_name)
                 logger.warning(
-                    f"Application '{app_name}' is disabled as per configuration directive.",
+                    "Application is disabled as per configuration directive.",
                     app=app_name,
                 )
         return apps_to_remove
@@ -319,7 +319,7 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
                     )
                 else:
                     logger.warning(
-                        f"Configuration found for application '{key}' which is not loaded.",
+                        "Configuration found for an application which is not loaded.",
                         app=key,
                         hint="Use --strict to enforce this as an error",
                     )
@@ -498,5 +498,5 @@ class ConfigurationBuilder(BaseConfigurationBuilder):
         Returns:
             ConfigurationBuilder: An instance of ConfigurationBuilder initialized with the deserialized configuration data.
         """
-        unserialized = orjson.loads(serialized)
+        unserialized = json.loads(serialized)
         return cls(unserialized, use_default_applications=False, **kwargs)

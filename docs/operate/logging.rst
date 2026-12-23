@@ -66,11 +66,44 @@ HARP supports multiple log formats to suit different needs:
 * ``json``: Structured JSON output for integration with log processing systems.
 * ``keyvalue``: Key-value pair output with timestamp, level, event, and logger fields.
 
-Set the ``LOGGING_FORMAT`` environment variable to choose a format (defaults to ``pretty`` if unset or invalid):
+Set the ``LOGGING_FORMAT`` environment variable to choose a format. It defaults to ``pretty``, except in the Docker
+image where it is ``json``: one JSON object per line, without colors.
 
 .. code-block:: bash
 
     LOGGING_FORMAT=json harp-proxy server ...
+
+.. warning::
+
+   When ``dashboard.auth`` is not set, HARP generates credentials and logs them once per boot in a WARNING line. In
+   ``json`` format that line is the ``event`` of the log record, so any log pipeline collecting the output captures the
+   generated password. Set ``dashboard.auth`` to choose your own credentials.
+
+An unknown value is refused at startup: the command exits with a non-zero status and a single line on stderr naming the
+accepted values.
+
+
+Access Log and Request Ids
+::::::::::::::::::::::::::
+
+Every response HARP answers for an endpoint carries an ``x-request-id`` header set to the transaction id, whoever
+produced it (the upstream, the cache, a rule, an error). ``GET /api/transactions/<that id>`` finds the stored
+transaction. An ``x-request-id`` sent by the client or set by the upstream never stands in for it: it is replaced.
+
+Responses refused before a transaction exists (a ``413`` on a declared body length, the server's own ``400`` and
+``431``) carry no ``x-request-id``.
+
+The access log (``hypercorn.access``) has one record per request, with the fields ``method``, ``path`` (without the
+query string), ``status``, ``duration_ms``, ``client`` (the address, without the port), ``user_agent`` (cut to 256
+characters, non-printable characters replaced by ``?``) and ``transaction`` (the response's ``x-request-id``). The
+``Referer`` is not logged. The ``x-request-id``
+the client sent is logged as ``client_request_id`` when it is 1 to 128 printable ASCII characters; any other value is
+ignored, to keep forged lines and oversized values out of the logs.
+
+.. code-block:: json
+
+    {"event": "access", "logger": "hypercorn.access", "method": "GET", "path": "/slow", "status": 200,
+     "duration_ms": 10070.0, "transaction": "3N5pAmOIX9C13W0sBSe6EuhtFM2", "client_request_id": "abc-123"}
 
 
 Using Logging in Code
@@ -84,6 +117,10 @@ HARP provides a ``get_logger`` function to obtain loggers in your code:
 
     logger = get_logger(__name__)
     logger.info("message", key="value")
+
+Pass values as fields, never interpolated in the message (``logger.info("user logged in", user=name)``, not an
+f-string): the message stays constant and the values stay searchable. A disabled call still builds its fields, so keep them cheap.
+Ruff's ``G`` rules enforce this. Never put a secret in a field.
 
 The ``get_logger`` function normalizes logger names by:
 

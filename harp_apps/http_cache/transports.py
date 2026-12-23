@@ -13,6 +13,7 @@ from hishel.httpx import AsyncCacheTransport as HishelAsyncCacheTransport
 from harp import get_logger
 from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
+from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
@@ -27,6 +28,12 @@ from harp_apps.http_cache.streams import ClosableByteStream, UpstreamBody
 from harp_apps.metrics.constants import HTTP_CACHE_LOOKUPS
 
 logger = get_logger(__name__)
+
+
+#: The request extensions handed on to the request that goes upstream, for the transports below to read: ``on_forward``
+#: fires on a miss only, ``harp`` tells the http client the endpoint and the redaction, the others shape the call.
+#: Handing on is not storing: only ``KNOWN_REQUEST_EXTENSIONS`` reach the cache entry.
+UPSTREAM_EXTENSIONS = (ON_FORWARD_EXTENSION, HARP_EXTENSION, "timeout", "sni_hostname")
 
 
 def _httpx_to_internal(value):
@@ -81,7 +88,7 @@ def _restore_original_expires(response: httpx.Response) -> None:
 
 
 def _endpoint_name(request: httpx.Request) -> str:
-    endpoint_name = request.extensions.get("harp", {}).get("endpoint")
+    endpoint_name = request.extensions.get(HARP_EXTENSION, {}).get("endpoint")
     if not endpoint_name:
         raise ValueError(
             f"The cache transport requires an endpoint name in request.extensions['harp']['endpoint'] "
@@ -92,7 +99,7 @@ def _endpoint_name(request: httpx.Request) -> str:
 
 def _max_recorded_body_size(request: httpx.Request) -> int | None:
     """The proxy's recording cap for this request, if it set one: the cache stores no body larger."""
-    return request.extensions.get("harp", {}).get("max_recorded_body_size")
+    return request.extensions.get(HARP_EXTENSION, {}).get("max_recorded_body_size")
 
 
 def _cache_url(url: httpx.URL, endpoint_name: str) -> str:
@@ -122,7 +129,7 @@ def _invalidated_urls(request: httpx.Request, response: httpx.Response) -> list[
         try:
             url = request.url.join(value)
         except httpx.InvalidURL:
-            logger.debug(f"Ignoring unparsable {name} header for invalidation: value={value!r}")
+            logger.debug("Ignoring unparsable header for invalidation", header=name, value=value)
             continue
         if (url.host, url.port, url.scheme) == (request.url.host, request.url.port, request.url.scheme):
             urls.append(url)
@@ -142,7 +149,7 @@ def _forbids_storage(request: httpx.Request) -> bool:
 def _peer_address(request: httpx.Request):
     """The address of the peer HARP is talking to, as the proxy saw it; ``None`` when unknown or unparsable."""
     try:
-        address = ip_address(request.extensions.get("harp", {}).get("client_ip"))
+        address = ip_address(request.extensions.get(HARP_EXTENSION, {}).get("client_ip"))
     except ValueError:
         return None
     return address
@@ -176,10 +183,17 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             return await self._handle_purge(request)
 
         internal_request = _httpx_to_internal(request)
+        # Handed on with the request that goes upstream, which is the unwrapped one: hishel keeps only its own
+        # extensions, and the transports read these (#1891).
+        for name in UPSTREAM_EXTENSIONS:
+            if name in request.extensions:
+                internal_request.metadata[name] = request.extensions[name]
         url = _rewrite_request_url(request)
 
         logger.debug(
-            f"Handling async request with rewritten URL for caching: original_url={request.url}, rewritten_url={url}"
+            "Handling async request with rewritten URL for caching",
+            original_url=str(request.url),
+            rewritten_url=str(url),
         )
 
         wrapped_request = WrappedRequest(
@@ -188,15 +202,15 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
             metadata={
                 **internal_request.metadata,
                 MAX_BODY_SIZE_METADATA: _max_recorded_body_size(request),
-                REDACTION_METADATA: request.extensions.get("harp", {}).get("redaction"),
-                MARKERS_METADATA: request.extensions.get("harp", {}).get("markers"),
+                REDACTION_METADATA: request.extensions.get(HARP_EXTENSION, {}).get("redaction"),
+                MARKERS_METADATA: request.extensions.get(HARP_EXTENSION, {}).get("markers"),
                 # Taken before going upstream: what the origin answers may predate an invalidation that lands meanwhile.
                 STAMP_METADATA: self.storage.stamp,
             },
         )
 
         if _forbids_storage(request):
-            logger.debug(f"Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5): url={request.url}")
+            logger.debug("Bypassing cache, the request forbids storage (RFC 9111 §5.2.1.5)", url=str(request.url))
             internal_response = await self._send_without_caching(wrapped_request)
         else:
             internal_response = await self._handle_cacheable_request(wrapped_request)
@@ -222,7 +236,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         endpoint_name = _endpoint_name(request)
         for url in _invalidated_urls(request, response):
             await self.storage.invalidate(await self._key_for(url, endpoint_name))
-            logger.debug(f"Cache invalidated by {request.method} {request.url}: url={url}")
+            logger.debug("Cache invalidated", method=request.method, request_url=str(request.url), url=str(url))
 
     async def _key_for(self, url: httpx.URL, endpoint_name: str) -> str:
         return await self._cache_proxy._get_key_for_request(Request(method="GET", url=_cache_url(url, endpoint_name)))
@@ -231,13 +245,13 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         """Answer ``PURGE`` here, never upstream: ``403`` for a peer out of the allow-list, else ``200`` or ``404``."""
         peer = _peer_address(request)
         if peer is None or not any(peer in network for network in self._purge.allow):
-            logger.warning(f"Cache purge refused, peer is not allowed: peer={peer} url={request.url}")
+            logger.warning("Cache purge refused, peer is not allowed", peer=peer, url=str(request.url))
             return httpx.Response(403, text="Forbidden")
         key = await self._key_for(request.url.copy_with(fragment=None), _endpoint_name(request))
         if not await self.storage.get_entries(key):
             return httpx.Response(404, text="Not in cache")
         await self.storage.invalidate(key)
-        logger.info(f"Cache purged: url={request.url}")
+        logger.info("Cache purged", url=str(request.url))
         return httpx.Response(200, text="Purged")
 
     async def _send_without_caching(self, request: WrappedRequest) -> Response:

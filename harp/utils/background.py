@@ -41,7 +41,7 @@ class AsyncWorkerQueue:
                 await item()
             except Exception as e:
                 if not ignore_errors:
-                    logger.exception(f"Error while executing queued task: {e}")
+                    logger.exception("Error while executing queued task", error=str(e))
             finally:
                 self._queue.task_done()
                 # Measure after each job: the backlog drains without any push.
@@ -53,7 +53,7 @@ class AsyncWorkerQueue:
         try:
             hook()
         except Exception as e:
-            logger.exception(f"Error in {hook.__name__} of the worker queue: {e}")
+            logger.exception("Error in a hook of the worker queue", hook=hook.__name__, error=str(e))
 
     def after_job(self):
         """Called after each job, once the backlog is measured."""

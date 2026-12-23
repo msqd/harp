@@ -1,0 +1,7 @@
+Version 0.14.2 (2026-12-23)
+===========================
+
+Security
+::::::::
+
+- Fixed a security vulnerability, GHSA-p959-fjwq-cwvp: slow clients could hold request and response bodies in memory, and connections open, without bound.

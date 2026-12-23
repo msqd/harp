@@ -21,9 +21,14 @@ Redacted values are replaced in every copy HARP keeps:
 
 - the **request summary** (``GET /oauth/token?client_secret=REDACTED``): the value of each named query parameter, every
   occurrence, the name stays;
-- the **headers** of each request and response message: the whole value, every occurrence, the name stays. ``Bearer xyz``
+- the **headers** of each request, forwarded request and response message: the whole value, every occurrence, the name stays. ``Bearer xyz``
   becomes ``REDACTED``, and a ``Cookie`` or ``Set-Cookie`` value is replaced whole, cookie names included;
 - the **headers of the cache entry**, under the conditions below.
+
+The ``request`` message keeps the headers as the client sent them, before any rule ran. A header a rule removes
+(for instance a client ``X-Api-Key`` swapped for upstream credentials) is therefore still stored, in clear unless it is
+redacted: add it to ``transaction.redaction.headers``. Since 0.14, ``Authorization``, ``Cookie`` and the other default
+headers are redacted in the ``forwarded-request`` message too, including those a rule or the endpoint's credentials add.
 
 Header names match case-insensitively; query parameter names match exactly. The request forwarded to the origin and
 the response returned to the caller are never changed: only what is stored.
@@ -73,6 +78,14 @@ again, and stores them in clear.
 
 A transaction marked ``skip-request-storage`` or ``skip-response-storage`` is not cached either: what an operator keeps
 out of storage stays out of every store. See :doc:`markers`.
+
+The debug log
+:::::::::::::
+
+With ``LOGGING_HTTP_CLIENT=debug`` (see :doc:`/operate/logging`), the HTTP client logs the headers of each request it
+sends upstream, cache revalidations and credentials added by rules and endpoint urls included. The four default headers
+and the headers the transaction redacts read ``REDACTED`` there too. Opting a header out of redaction stores it in clear
+but does not log it in clear: the four default headers are always redacted in the log.
 
 What is not covered
 :::::::::::::::::::

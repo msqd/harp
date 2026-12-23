@@ -41,7 +41,7 @@ from typing import cast
 
 from click import Command
 
-from harp._logging import configure_logging
+from harp._logging import InvalidLoggingFormat, configure_logging
 from harp.commandline.system import system
 from harp.commandline.create import create
 from harp.commandline.examples import entrypoint as examples
@@ -68,7 +68,11 @@ def entrypoint():
     The following commands are available to help you setup and run your HTTP proxy application.
 
     """
-    configure_logging()
+    try:
+        configure_logging()
+    except InvalidLoggingFormat as exc:
+        click.echo(str(exc), err=True)
+        raise SystemExit(1) from exc
 
 
 if IS_DEVELOPMENT_ENVIRONMENT:

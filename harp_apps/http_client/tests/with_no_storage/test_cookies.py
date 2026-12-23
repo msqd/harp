@@ -4,12 +4,13 @@ from httpx import AsyncClient, Response
 from harp_apps.http_client.tests._base import BaseTestDefaultsWith
 
 URL = "http://www.example.com/"
+HTTPX_TRANSPORT = {"http_client": {"transport": {"type": "httpx.AsyncHTTPTransport"}}}
 
 
 class TestSharedClientCookies(BaseTestDefaultsWith):
     @respx.mock
     async def test_upstream_cookies_are_not_replayed_to_other_clients(self):
-        system = await self.create_system()
+        system = await self.create_system(HTTPX_TRANSPORT)  # respx mocks httpx
         http_client = system.provider.get(AsyncClient)
         route = respx.get(URL).mock(return_value=Response(200, headers={"set-cookie": "session=A; Path=/"}))
 
@@ -22,7 +23,7 @@ class TestSharedClientCookies(BaseTestDefaultsWith):
 
     @respx.mock
     async def test_request_cookie_header_is_forwarded(self):
-        system = await self.create_system()
+        system = await self.create_system(HTTPX_TRANSPORT)  # respx mocks httpx
         http_client = system.provider.get(AsyncClient)
         route = respx.get(URL).mock(return_value=Response(200))
 

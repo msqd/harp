@@ -44,7 +44,12 @@ def default_session_fixture():
 @pytest.fixture(autouse=True, scope="session")
 def patch_wrapt_for_pycharm():
     from wrapt import FunctionWrapper, decorators
-    from wrapt.decorators import AdapterWrapper, _AdapterFunctionSurrogate
+
+    try:
+        from wrapt.decorators import AdapterWrapper, _AdapterFunctionSurrogate
+    except ImportError:  # newer wrapt dropped them: nothing to patch.
+        yield
+        return
 
     class _PatchedAdapterFunctionSurrogate(_AdapterFunctionSurrogate):
         @property

@@ -10,6 +10,10 @@ from .messages import Message
 from .redaction import Redaction
 
 
+REMOTE_MAX_LENGTH = 2048
+"""Longest remote base URL a transaction records (the width of its storage column)."""
+
+
 def encode_markers(markers) -> str | None:
     """Encode transaction markers for the ``markers`` storage column (sorted, comma separated)."""
     return ",".join(sorted(markers)) or None
@@ -56,6 +60,10 @@ class Transaction(Entity):
     elapsed: float = None
     """Elapsed time in seconds, if the transaction has ended."""
 
+    ttfb: float = None
+    """Time to first byte in milliseconds: from the request start to the first response byte sent to the client. Set
+    once the transaction has ended, and ``None`` for transactions stored before it was recorded."""
+
     tpdex: int = None
     """TPDEX score, if the transaction has ended."""
 
@@ -89,10 +97,15 @@ class Transaction(Entity):
         data["markers"] = encode_markers(self.markers)
         data["x_cached"] = encode_cache_flag(extras.get("cached"))
         data["x_method"] = extras.get("method")
+        data["x_remote"] = extras.get("remote")
         data["x_no_cache"] = bool(extras.get("no_cache"))
         data["x_status_class"] = extras.get("status_class")
 
         return data
+
+    def to_dict(self) -> dict:
+        """JSON-compatible dict of this transaction. ``ttfb`` is always there: ``null`` where it was not recorded."""
+        return {"ttfb": None, **super().to_dict()}
 
     def _asdict(self, /, *, secure=True):
         result = dataclasses.asdict(self)

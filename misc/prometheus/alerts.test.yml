@@ -1,0 +1,174 @@
+# Unit tests of alerts.yml. Run with: promtool test rules misc/prometheus/alerts.test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - name: a healthy idle proxy fires nothing
+    interval: 15s
+    input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x120'
+      - series: 'harp_state{harp_state="up",instance="h:1",job="harp"}'
+        values: '1x120'
+      - series: 'harp_async_worker_queue_backlog{instance="h:1",job="harp"}'
+        values: '0x120'
+      - series: 'harp_proxy_endpoint_up{endpoint="api",url="u",instance="h:1",job="harp"}'
+        values: '0x120'
+      - series: 'harp_proxy_pool_size{endpoint="api",pool="default",instance="h:1",job="harp"}'
+        values: '1x120'
+      - series: 'harp_proxy_pool_size{endpoint="api",pool="fallback",instance="h:1",job="harp"}'
+        values: '0x120'
+      - series: 'harp_dropped_total{kind="bodies",instance="h:1",job="harp"}'
+        values: '0x120'
+      - series: 'harp_controller_responses_total{name="metrics",port="9100",method="GET",status="200",instance="h:1",job="harp"}'
+        values: '1+1x120'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: HarpInstanceNotServing}
+      - {eval_time: 25m, alertname: HarpNotServing}
+      - {eval_time: 25m, alertname: HarpEndpointDown}
+      - {eval_time: 25m, alertname: HarpEndpointFlapping}
+      - {eval_time: 25m, alertname: HarpStorageShedding}
+      - {eval_time: 25m, alertname: HarpStorageBacklogHigh}
+      - {eval_time: 25m, alertname: HarpHigh5xxRatio}
+
+  - name: one of two static instances down fires HarpInstanceNotServing for it only
+    interval: 15s
+    input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x20 0x100'
+      - series: 'harp_state{harp_state="up",instance="h:1",job="harp"}'
+        values: '1x20 _x100'
+      - series: 'up{instance="h:2",job="harp"}'
+        values: '1x120'
+      - series: 'harp_state{harp_state="up",instance="h:2",job="harp"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HarpInstanceNotServing
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: "h:1", job: harp}
+            exp_annotations:
+              summary: "HARP instance h:1 is not serving"
+              description: 'Target h:1 is discovered but not scraped for 5 minutes, after serving harp_state="up".'
+      # the fleet is not gone
+      - {eval_time: 25m, alertname: HarpNotServing}
+
+  - name: a rolling replacement with a new instance label is silent
+    interval: 15s
+    input_series:
+      - series: 'up{instance="10.0.0.1:9100",job="harp"}'
+        values: '1x40 _x200'
+      - series: 'harp_state{harp_state="up",instance="10.0.0.1:9100",job="harp"}'
+        values: '1x40 _x200'
+      - series: 'up{instance="10.0.0.2:9100",job="harp"}'
+        values: '_x40 1x200'
+      - series: 'harp_state{harp_state="up",instance="10.0.0.2:9100",job="harp"}'
+        values: '_x40 1x200'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: HarpInstanceNotServing}
+      - {eval_time: 20m, alertname: HarpNotServing}
+
+  - name: a whole fleet gone fires HarpNotServing only
+    interval: 15s
+    input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x20 _x100'
+      - series: 'harp_state{harp_state="up",instance="h:1",job="harp"}'
+        values: '1x20 _x100'
+      - series: 'up{instance="h:2",job="harp"}'
+        values: '1x20 _x100'
+      - series: 'harp_state{harp_state="up",instance="h:2",job="harp"}'
+        values: '1x20 _x100'
+    alert_rule_test:
+      - {eval_time: 25m, alertname: HarpInstanceNotServing}
+      - eval_time: 25m
+        alertname: HarpNotServing
+        exp_alerts:
+          - exp_labels: {severity: critical, harp_state: up}
+            exp_annotations:
+              summary: "HARP is not serving"
+              description: 'No harp_state="up" series for 5 minutes: the target is down, missing or not serving.'
+
+  - name: a missing harp_state series fires one HarpNotServing
+    interval: 15s
+    input_series:
+      - series: 'up{instance="h:1",job="harp"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HarpNotServing
+        exp_alerts:
+          - exp_labels: {severity: critical, harp_state: up}
+            exp_annotations:
+              summary: "HARP is not serving"
+              description: 'No harp_state="up" series for 5 minutes: the target is down, missing or not serving.'
+
+  - name: three DOWN in ten minutes fire HarpEndpointFlapping, the first one included
+    interval: 1m
+    input_series:
+      # the series appears at the first DOWN, created 5 minutes in
+      - series: 'harp_proxy_endpoint_state_changes_total{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x5 1 1 2 2 3 3 3 3 3 3'
+      - series: 'harp_proxy_endpoint_state_changes_created{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x5 300x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HarpEndpointFlapping
+        exp_alerts:
+          - exp_labels: {severity: warning, endpoint: e, url: u}
+            exp_annotations:
+              summary: "Endpoint e went DOWN several times"
+              description: "u went DOWN 3 times in 10 minutes."
+
+  - name: two DOWN in ten minutes do not fire HarpEndpointFlapping
+    interval: 1m
+    input_series:
+      - series: 'harp_proxy_endpoint_state_changes_total{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x5 1 1 2 2 2 2 2 2 2 2'
+      - series: 'harp_proxy_endpoint_state_changes_created{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x5 300x10'
+    alert_rule_test:
+      - {eval_time: 10m, alertname: HarpEndpointFlapping}
+
+  - name: a lifetime counter first seen by a fresh Prometheus or a new target does not fire HarpEndpointFlapping
+    interval: 1m
+    input_series:
+      # no sample 10 minutes earlier, the counter was created long before
+      - series: 'harp_proxy_endpoint_state_changes_total{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x15 7x5'
+      - series: 'harp_proxy_endpoint_state_changes_created{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '_x15 1x5'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: HarpEndpointFlapping}
+
+  - name: a scrape gap does not fire HarpEndpointFlapping on a lifetime counter
+    interval: 1m
+    input_series:
+      - series: 'harp_proxy_endpoint_state_changes_total{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '7x3 _x9 7x8'
+      - series: 'harp_proxy_endpoint_state_changes_created{endpoint="e",url="u",from="CHECKING",to="DOWN"}'
+        values: '1x3 _x9 1x8'
+    alert_rule_test:
+      - {eval_time: 18m, alertname: HarpEndpointFlapping}
+
+  - name: a 503 only endpoint fires HarpHigh5xxRatio, dashboard and metrics 5xx do not
+    interval: 15s
+    input_series:
+      # every request fails to connect to the upstream: a 503, nothing in harp_remote_responses_total
+      - series: 'harp_controller_responses_total{name="dead",port="8001",method="GET",status="503",instance="h:1",job="harp"}'
+        values: '0+1x120'
+      - series: 'harp_controller_responses_total{name="api",port="8002",method="GET",status="200",instance="h:1",job="harp"}'
+        values: '0+10x120'
+      - series: 'harp_controller_responses_total{name="dashboard",port="4080",method="GET",status="500",instance="h:1",job="harp"}'
+        values: '0+10x120'
+      - series: 'harp_controller_responses_total{name="metrics",port="9100",method="GET",status="500",instance="h:1",job="harp"}'
+        values: '0+10x120'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HarpHigh5xxRatio
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: "h:1", name: dead}
+            exp_annotations:
+              summary: "More than 5% of the responses of endpoint dead are 5xx"
+              description: "100% of its responses were 5xx over the last 5 minutes."

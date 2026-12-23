@@ -60,8 +60,35 @@ Below is an example configuration for the HTTP client:
 Configuration options:
 
 - **timeout:** Specifies the request timeout duration in seconds (default: ``30.0``)
-- **transport:** The base HTTP transport implementation (default: ``httpx.AsyncHTTPTransport``)
+- **transport:** The base HTTP transport implementation (default: ``harp_apps.http_client.aiohttp_transport.AiohttpTransport``)
 - **proxy_transport:** The proxy transport wrapper (default: ``AsyncFilterableTransport``)
+
+Alternative transports
+::::::::::::::::::::::
+
+``transport.type`` takes the full class path of any httpx ``AsyncBaseTransport``. The default is
+``harp_apps.http_client.aiohttp_transport.AiohttpTransport``, which sends requests with aiohttp instead of httpcore, and
+the server runs on uvloop where it is available. To get httpx's own transport back (HTTP/2 upstream, retries, a CA path
+as ``verify``, ``max_keepalive_connections``, client certificates, proxies):
+
+.. code-block:: yaml
+
+    http_client:
+      transport:
+        type: httpx.AsyncHTTPTransport
+
+A transport must keep headers as given (order, duplicates, casing), add none, hand the body over undecoded, follow no
+redirects, and raise the httpx exceptions for timeouts and network errors: the proxy classifies failures from those.
+The common arguments are ``verify``, ``retries`` and ``limits`` (``httpx.Limits``); the timeout comes from the client. A
+transport honours them or refuses them at startup. The aiohttp one refuses ``retries`` above 0,
+``limits.max_keepalive_connections``, a ``verify`` that is neither a boolean nor an ``ssl.SSLContext`` (a CA path),
+``http2``, ``http1: false``, ``cert``, ``proxy``, ``uds``, ``local_address``, ``socket_options`` and ``trust_env``, with
+a message naming ``httpx.AsyncHTTPTransport``. ``verify: true`` trusts what httpx trusts: ``SSL_CERT_FILE``, else ``SSL_CERT_DIR``, else
+certifi. The ``write`` timeout is not applied, the upstream connection is HTTP/1.1 only (responses always report
+HTTP/1.1), and response parsing is stricter than httpx's: a response with both ``Content-Length`` and
+``Transfer-Encoding``, or a 204 with a body, answers 502. The ``read`` timeout bounds each wait for a chunk of the body. A response head is refused (502) past 16 KiB for one line and 256 headers.
+
+The startup log names the upstream transport and the event loop in use.
 
 For caching configuration, see the :doc:`http_cache </apps/http_cache/index>` application documentation.
 

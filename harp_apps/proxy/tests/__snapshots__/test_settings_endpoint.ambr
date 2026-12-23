@@ -400,6 +400,10 @@
             'type': 'integer',
           }),
           dict({
+            'const': 'unlimited',
+            'type': 'string',
+          }),
+          dict({
             'type': 'null',
           }),
         ]),
@@ -850,6 +854,10 @@
             'gt': 0,
           }),
           dict({
+            'const': 'unlimited',
+            'type': 'string',
+          }),
+          dict({
             'type': 'null',
           }),
         ]),
@@ -1290,6 +1298,10 @@
             'gt': 0,
             'minimum': 0,
             'type': 'integer',
+          }),
+          dict({
+            'const': 'unlimited',
+            'type': 'string',
           }),
           dict({
             'type': 'null',
@@ -1742,6 +1754,10 @@
             'gt': 0,
           }),
           dict({
+            'const': 'unlimited',
+            'type': 'string',
+          }),
+          dict({
             'type': 'null',
           }),
         ]),
@@ -1850,6 +1866,10 @@
                 'gt': 0,
                 'minimum': 0,
                 'type': 'integer',
+              }),
+              dict({
+                'const': 'unlimited',
+                'type': 'string',
               }),
               dict({
                 'type': 'null',
@@ -2431,6 +2451,10 @@
                   }),
                 ]),
                 'gt': 0,
+              }),
+              dict({
+                'const': 'unlimited',
+                'type': 'string',
               }),
               dict({
                 'type': 'null',
@@ -3025,6 +3049,10 @@
                 'type': 'integer',
               }),
               dict({
+                'const': 'unlimited',
+                'type': 'string',
+              }),
+              dict({
                 'type': 'null',
               }),
             ]),
@@ -3604,6 +3632,10 @@
                   }),
                 ]),
                 'gt': 0,
+              }),
+              dict({
+                'const': 'unlimited',
+                'type': 'string',
               }),
               dict({
                 'type': 'null',

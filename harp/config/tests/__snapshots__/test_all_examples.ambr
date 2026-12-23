@@ -12,6 +12,7 @@
     'docs/apps/http_client/examples/full.yml',
     'docs/apps/http_client/examples/reference.yml',
     'docs/apps/http_client/examples/simple.yml',
+    'docs/apps/http_server/examples/reference.yml',
     'docs/apps/notifications/examples/dashboard.yml',
     'docs/apps/notifications/examples/main.yml',
     'docs/apps/proxy/examples/basics.yml',
@@ -62,6 +63,7 @@
           password: '***'
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -77,6 +79,7 @@
       type: none
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -96,6 +99,7 @@
           password: '***'
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -111,6 +115,7 @@
       port: 11111
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -124,6 +129,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -137,6 +143,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -150,6 +157,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -165,6 +173,7 @@
     transport:
       type: harp_apps.http_cache.transports.AsyncCacheTransport
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -180,7 +189,8 @@
   http_client:
     timeout: 10.0
     transport:
-      type: httpx.AsyncHTTPTransport
+      type: harp_apps.http_client.aiohttp_transport.AiohttpTransport
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -194,6 +204,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -208,12 +219,21 @@
   http_cache: {}
   http_client:
     timeout: 10.0
-    transport:
-      http1: true
-      http2: false
-      retries: 0
-      type: httpx.AsyncHTTPTransport
-      verify: true
+  http_server: {}
+  janitor: {}
+  proxy: {}
+  rules: {}
+  storage: {}
+  update_check: {}
+  
+  '''
+# ---
+# name: test_load_documentation_example[docs/apps/http_server/examples/reference.yml]
+  '''
+  dashboard: {}
+  http_cache: {}
+  http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -228,6 +248,7 @@
     public_url: http://localhost:4080
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -241,6 +262,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -254,6 +276,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -273,6 +296,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -297,6 +321,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -317,6 +342,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -350,6 +376,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -374,6 +401,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -404,6 +432,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -431,6 +460,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -461,6 +491,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -481,6 +512,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -510,6 +542,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -529,6 +562,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -551,6 +585,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -570,6 +605,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -587,6 +623,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -611,6 +648,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -631,6 +669,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -649,6 +688,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -668,6 +708,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -687,6 +728,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -701,6 +743,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -717,6 +760,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -730,6 +774,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -743,6 +788,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -764,6 +810,7 @@
           password: '***'
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -776,6 +823,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -786,6 +834,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -799,6 +848,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -809,6 +859,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -827,6 +878,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -837,6 +889,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -869,6 +922,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -879,6 +933,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -912,6 +967,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -922,6 +978,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy:
     endpoints:
@@ -1001,6 +1058,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -1011,6 +1069,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules:
@@ -1028,6 +1087,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -1038,6 +1098,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
@@ -1050,6 +1111,7 @@
   '''
   applications:
   - harp_apps.http_client
+  - harp_apps.http_server
   - harp_apps.http_cache
   - harp_apps.proxy
   - harp_apps.storage
@@ -1060,6 +1122,7 @@
   dashboard: {}
   http_cache: {}
   http_client: {}
+  http_server: {}
   janitor: {}
   proxy: {}
   rules: {}
