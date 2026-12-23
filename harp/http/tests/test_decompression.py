@@ -4,7 +4,7 @@ import zlib
 import httpx
 import pytest
 
-from harp.http.decompression import MAX_CODINGS, MAX_DECODED_STEP, BoundedDecoder
+from harp.http.decompression import MAX_CODINGS, MAX_DECODED_STEP, BoundedDecoder, is_decodable
 
 
 def decode_all(encoding, data, *, step=MAX_DECODED_STEP):
@@ -104,3 +104,16 @@ def test_codings_are_counted_after_normalising(encoding, rejected):
             list(decoder.decode(b""))
     else:
         assert list(decoder.decode(b"")) == []
+
+
+@pytest.mark.parametrize(
+    "encoding",
+    ["br", "zstd", "compress", "gzip, br", "br, gzip", "br, br, br, br, br", "gzip,identity,identity,identity,br"],
+)
+def test_a_body_that_cannot_be_decoded_comes_out_as_it_went_in(encoding):
+    assert not is_decodable(encoding)
+    assert decode_all(encoding, b"as sent") == [b"as sent"]
+
+
+def test_x_gzip_is_gzip():
+    assert b"".join(decode_all(" X-GZip ", gzip.compress(b"payload"))) == b"payload"
