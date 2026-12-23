@@ -26,8 +26,9 @@ on the lifecycle event:
     not tell the client anything about the failure, the log does.
 
 ``on_remote_request``, ``on_remote_response``, ``on_response``
-    Fail open. The transaction goes on as if the rule had not changed anything, and a ``WARNING`` log names the rule
-    level, the script, the endpoint and the error.
+    Fail open. The transaction goes on, and a ``WARNING`` log names the rule level, the script, the endpoint and the
+    error. What the script changed in the request or the response before failing (a header set or removed) stays; what
+    it assigned to a name of the context (``response = ...``) is ignored.
 
 Every failure also increments the ``harp_rules_failures_total`` Prometheus counter, labelled by ``endpoint``, ``rule`` (the
 lifecycle event) and ``reason`` (``error`` or ``timeout``).
@@ -58,4 +59,5 @@ Reading the response body
 
 Responses are streamed: ``response.body`` is not available to ``on_response`` scripts, and reading it raises a
 ``RuntimeError``. The failure policy applies: the script is logged as failed with a warning naming it, and the
-response is sent unchanged. Scripts are synchronous and cannot await ``response.aread()``.
+response is sent, with what the script changed in it before failing. Scripts are synchronous and cannot await
+``response.aread()``.

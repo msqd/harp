@@ -1,7 +1,6 @@
 import json
-from collections.abc import KeysView
 from httpx import AsyncByteStream, ByteStream, codes
-from multidict import CIMultiDict
+from multidict import CIMultiDict, CIMultiDictProxy
 from typing import Optional
 
 from harp.utils.bytes import ensure_bytes, header_str
@@ -11,12 +10,12 @@ from .typing import BaseHttpMessage
 _MISSING = object()
 
 
-class ResponseHeaders(CIMultiDict):
-    """Response headers, where a name sent on several lines reads as one text, its lines joined with ``", "``.
+class _JoinedLines:
+    """Reads a multidict as one entry per name, the lines of a repeated one joined with ``", "``."""
 
-    ``[]``, ``get``, ``pop`` and ``setdefault`` give that text, and iterating gives each name once. ``getall``,
-    ``popall``, ``popone``, ``add`` and ``items`` work on the lines. Removing or assigning a name acts on every line.
-    """
+    def multi_items(self) -> list[tuple[str, str]]:
+        """The header lines, one pair each, in order."""
+        return list(CIMultiDict(self).items())  # a plain copy: it keeps the lines, and reads them as such
 
     def __getitem__(self, name):
         return self._join(self.getall(name))
@@ -24,24 +23,63 @@ class ResponseHeaders(CIMultiDict):
     def get(self, name, default=None):
         return self[name] if name in self else default
 
+    def getone(self, name, default=_MISSING):
+        return self[name] if default is _MISSING else self.get(name, default)
+
+    def items(self):
+        return self._joined().items()
+
+    def values(self):
+        return self._joined().values()
+
+    def keys(self):
+        return self._joined().keys()
+
+    def __iter__(self):
+        return iter(self.keys())
+
+    def __len__(self):
+        return len(self._joined())
+
+    def _joined(self) -> CIMultiDict:
+        lines = {}
+        for name, value in self.multi_items():
+            lines.setdefault(name.lower(), (name, []))[1].append(value)
+        return CIMultiDict((name, self._join(values)) for name, values in lines.values())
+
+    @staticmethod
+    def _join(lines):
+        return lines[0] if len(lines) == 1 else ", ".join(map(header_str, lines))
+
+
+class ResponseHeaders(_JoinedLines, CIMultiDict):
+    """Response headers, where a name sent on several lines reads as one text, its lines joined with ``", "``.
+
+    Reading, looping, removing and assigning act on whole names. Only ``getall``, ``popall``, ``add`` and
+    ``multi_items`` know about the lines.
+    """
+
     def pop(self, name, default=_MISSING):
         if default is not _MISSING and name not in self:
             return default
         return self._join(self.popall(name))
 
+    popone = pop
+
+    def popitem(self):
+        name, value = super().popitem()
+        return name, self._join([*self.popall(name, []), value])
+
     def setdefault(self, name, default=None):
         super().setdefault(name, default)
         return self[name]
 
-    def __iter__(self):
-        return iter({name.lower(): name for name, _ in self.items()}.values())
+    def __reduce__(self):
+        return type(self), (self.multi_items(),)
 
-    def keys(self):
-        return KeysView(self)
 
-    @staticmethod
-    def _join(lines):
-        return lines[0] if len(lines) == 1 else ", ".join(map(header_str, lines))
+class ReadOnlyResponseHeaders(_JoinedLines, CIMultiDictProxy):
+    """The headers of a response already sent: they read as :class:`ResponseHeaders`, and cannot change."""
 
 
 class HttpResponse(BaseHttpMessage):
