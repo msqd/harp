@@ -74,6 +74,15 @@ whichever form matched it.
     When the upstream is the authority on access, deny there as well: the rules only know the path as the proxy
     receives it.
 
+    To deny on a query parameter, write to the query before reading it. Otherwise the rule reads it decoded while the
+    upstream receives it as the client spelled it, and ``a=1;admin=1`` shows the rule no ``admin`` parameter (see
+    :ref:`query string <proxy-query-string>`):
+
+    .. literalinclude:: examples/deny-query.toml
+        :language: toml
+
+    The upstream then receives ``a=1%3Badmin%3D1``, one parameter. Names are matched exactly, case included.
+
 This is the string matched by ``on_request`` and ``on_response``, and the one the storage markers set by those rules
 rely on.
 
@@ -83,6 +92,11 @@ rely on.
     query string included (``GET /api/users/42?page=2``, not normalised). A rule that matches only thanks to the query
     string logs a deprecation warning, and remote levels will match the path only in the next release: write the
     pattern as ``GET /api/users/42*`` or ``GET /api/users/*`` to be ready.
+
+.. versionchanged:: 0.15.1
+
+    The query string ``on_remote_request`` and ``on_remote_response`` patterns see is spelled as the client sent it,
+    unless a rule wrote to the query (see :ref:`query string <proxy-query-string>`).
 
 .. code-block:: toml
 

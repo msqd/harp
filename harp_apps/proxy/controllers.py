@@ -101,7 +101,7 @@ STREAMED_EXTENSION = "harp_streamed"
 
 
 def _query_of(request: HttpRequest) -> str:
-    """The query string to forward: as received, unless a rule changed it (or there never was one to receive)."""
+    """The query string to forward: as received, unless a rule wrote to it (or there never was one to receive)."""
     if (raw_query := request.raw_query) is not None:
         return quote_from_bytes(raw_query, safe=_QUERY_SAFE)
     return urlencode(request.query) if request.query else ""
