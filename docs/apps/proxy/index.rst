@@ -224,21 +224,17 @@ connection whose client reads nothing gets the same time to send the reset of a 
 
 **A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
 limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
-one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it,
-though its average rate is above ``min_response_body_rate``. With the defaults, a client limited to less than about 4
-KiB/s can be cut on a large body (5 MiB of kernel buffers take more than 19 minutes at that rate), where 0.13.1 served
-it. Measured on Linux with curl 8.5 and both settings scaled 64 times: limits of 1.5 to 4 times
-``min_response_body_rate`` were cut after 27 to 47 seconds, 16 times was not. Raise ``client_write_timeout`` above the
-longest pause of such clients, or lower ``min_response_body_rate``.
+one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it:
+such a client can be cut on a large body even when its average rate is above ``min_response_body_rate``, where 0.13.1
+served it. Raise ``client_write_timeout`` above the longest pause of such clients, or lower ``min_response_body_rate``.
 
 What a client reading slowly must keep up depends on the kernel. Linux grows the send buffer of a connection up to the
 limit of ``net.ipv4.tcp_wmem`` (4 MiB by default) and wakes HARP only once more than the 1 MiB counted has drained from
 it. Over HTTP/1.1, and over HTTP/2 for a client opening a large flow control window (browsers, curl and Go open windows
-of several MiB), a client needs about 1.4 KiB/s with the defaults (measured on Linux with that limit: HTTP/1.1 readers
-at 1.4 KiB/s and faster were not cut in 75 minutes, readers at 1.2 KiB/s and slower were), and up to one and a half
-times ``min_response_body_rate`` with other settings. Only an HTTP/2 client keeping a small window (64 KiB, the
-protocol's default) gets the whole response at ``min_response_body_rate``. Where ``tcp_wmem`` was raised, a client
-needs more: lower ``min_response_body_rate`` there. Set ``min_response_body_rate`` to ``0`` to give each part
+of several MiB), a client needs about 1.4 KiB/s with the defaults, and up to one and a half times
+``min_response_body_rate`` with other settings. Only an HTTP/2 client keeping a small window (64 KiB, the protocol's
+default) gets the whole response at ``min_response_body_rate``. Where ``tcp_wmem`` was raised, a client needs more:
+lower ``min_response_body_rate`` there. Set ``min_response_body_rate`` to ``0`` to give each part
 ``client_write_timeout`` alone: over HTTP/1.1, a client then needs about 64 KiB/s with the default
 ``client_write_timeout`` and kernel limits.
 
