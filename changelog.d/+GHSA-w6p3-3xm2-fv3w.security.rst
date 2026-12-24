@@ -1,1 +1,1 @@
-Fixed a security vulnerability, GHSA-w6p3-3xm2-fv3w: requests with an ``Expect`` header, and upstreams that sent an interim response or did not read the request body, could exhaust the upstream connections.
+Fixed a security vulnerability in the connections to upstreams, GHSA-w6p3-3xm2-fv3w.
