@@ -4,10 +4,12 @@ import signal
 import socket
 import struct
 import sys
+from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import cast
 
+from hypercorn.config import Config
 from hypercorn.events import Closed, Updated
 
 from harp import get_logger
@@ -40,6 +42,19 @@ def _loggable_user_agent(value: str | None) -> str | None:
     return "".join(char if " " <= char <= "~" or char > "\x9f" else "?" for char in value[:MAX_USER_AGENT_LENGTH])
 
 
+def _loggable(value: str) -> str:
+    """A path or a method, the characters that are not printable escaped: the console formats write some as they are."""
+    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode() for char in value)
+
+
+class AccessLogger(Config.logger_class):
+    """hypercorn's logger, without the query string: HARP does not log it, and hypercorn fails to decode some, an
+    exception that cancels every request of the connection."""
+
+    def atoms(self, request, response, request_time):
+        return super().atoms({**request, "query_string": b""}, response, request_time)
+
+
 class StructuredAccessLog(logging.Logger):
     """
     Stands for hypercorn's access logger: hypercorn hands it a format and the atoms of the request, this one logs the
@@ -53,8 +68,8 @@ class StructuredAccessLog(logging.Logger):
     def info(self, msg, *args, **kwargs):
         (atoms,) = args
         fields = {
-            "method": atoms["m"],
-            "path": atoms["U"],
+            "method": _loggable(atoms["m"]),
+            "path": _loggable(atoms["U"]),
             "status": int(atoms["s"]) if atoms["s"].isdigit() else None,
             "duration_ms": round(int(atoms["D"]) / 1000, 2),
         }
@@ -96,12 +111,22 @@ class ConnectionReset(Closed):
     """Closes the connection resetting it, see :func:`_reset`. A server that does not know it just closes it."""
 
 
-def _resetting_when_asked(protocol_send):
-    """hypercorn's ``TCPServer.protocol_send``, resetting the connection before it closes it when a protocol asks."""
+class AnsweredEarly(Closed):
+    """Ends the connection once the client has the answer to a request it is still sending: closed at once, the socket
+    would be reset by what the client sends, and the answer lost with it."""
+
+
+def _ending_as_asked(protocol_send):
+    """hypercorn's ``TCPServer.protocol_send``, resetting the connection before it closes it when a protocol asks, or
+    ending only what the server sends: the client is told, and has until the keep-alive timeout to stop sending."""
 
     async def send(self, event):
         if isinstance(event, ConnectionReset):
             _reset(self.writer)
+        elif isinstance(event, AnsweredEarly):
+            with suppress(NotImplementedError, OSError, RuntimeError):  # TLS, or a client already gone: just closed
+                self.writer.write_eof()
+                event = Updated(idle=True)
         await protocol_send(self, event)
 
     send.patched = True
@@ -145,6 +170,114 @@ def _resetting_cut_http1_responses(stream_send):
 
     send.patched = True
     return send
+
+
+#: The ``H11Protocol`` attribute telling that the connection only waits for its client to stop sending.
+ANSWERED_EARLY = "harp_answered_early"
+
+
+def _lingering_after_early_answers(stream_send):
+    """hypercorn's ``H11Protocol.stream_send``, ending the connection without losing the answer when the client is still
+    sending the body of the request answered, see :class:`AnsweredEarly`."""
+    from hypercorn.protocol import h11 as protocol  # its h11 library, not a dependency of ours
+    from hypercorn.protocol.events import StreamClosed
+
+    async def send(self, event):
+        if (
+            isinstance(event, StreamClosed)
+            and self.connection.their_state is protocol.h11.SEND_BODY
+            and self.connection.our_state in (protocol.h11.DONE, protocol.h11.MUST_CLOSE)
+        ):
+            setattr(self, ANSWERED_EARLY, True)
+            await self._close_stream()
+            await self.send(AnsweredEarly())
+        else:
+            await stream_send(self, event)
+
+    send.patched = True
+    return send
+
+
+def _discarding_after_early_answers(handle):
+    """hypercorn's ``H11Protocol.handle``, dropping what a client still sends once its connection only waits for it to
+    stop, see :func:`_lingering_after_early_answers`."""
+
+    async def discard(self, event):
+        if not getattr(self, ANSWERED_EARLY, False):
+            await handle(self, event)
+
+    discard.patched = True
+    return discard
+
+
+#: The messages telling an application that its client left.
+CLIENT_LEFT = ("http.disconnect", "websocket.disconnect")
+
+
+class RequestMessages:
+    """What the server tells an application about its request: the parts of the body, then that the client left.
+
+    ``limit`` messages wait for an application that does not read them, then the task reading the connection waits too.
+    It never does once nobody will read: what is left of the body is dropped, its end included, so that an application
+    reading it nonetheless is told that the client left, never handed a body cut short as a complete one."""
+
+    def __init__(self, limit: int):
+        self._limit = limit
+        self._messages: deque = deque()
+        self._dropping = False
+        self._readable = asyncio.Event()
+        self._writable = asyncio.Event()
+
+    def drop_the_rest(self):
+        self._dropping = True
+        self._writable.set()
+
+    async def put(self, message):
+        if message["type"] in CLIENT_LEFT:
+            self.drop_the_rest()
+        else:
+            while len(self._messages) >= self._limit and not self._dropping:
+                self._writable.clear()
+                await self._writable.wait()
+            if self._dropping:
+                return
+        self._messages.append(message)
+        self._readable.set()
+
+    async def get(self):
+        while not self._messages:
+            self._readable.clear()
+            await self._readable.wait()
+        if self._messages[0]["type"] in CLIENT_LEFT:
+            return self._messages[0]  # as many times as it is asked for
+        self._writable.set()
+        return self._messages.popleft()
+
+
+def _never_waiting_for_unread_bodies(spawn_app):
+    """hypercorn's ``TaskGroup.spawn_app``, handing the application its messages through :class:`RequestMessages`. With
+    hypercorn's own queue, the task reading the connection waits forever for an application that answered without reading
+    the body, and that application for room in the queue to be told that the client left.
+
+    The rest of the body is dropped from the start of the response: HARP reads a request before it answers it, and a
+    client may take the response only once it has sent everything, or need the server to read the windows it opens."""
+
+    async def spawn(self, app, config, scope, send):
+        messages = RequestMessages(config.max_app_queue_size)
+
+        async def run(scope, _receive, send, *spawners):
+            async def send_dropping_the_rest(message):
+                if message["type"] == "http.response.start":
+                    messages.drop_the_rest()
+                await send(message)
+
+            await app(scope, messages.get, send_dropping_the_rest, *spawners)
+
+        await spawn_app(self, run, config, scope, send)
+        return messages.put
+
+    spawn.patched = True
+    return spawn
 
 
 async def _pop_resuming_once_drained(self, max_length: int) -> bytes:
@@ -214,7 +347,10 @@ async def _refuse_stream(self, stream_id: int):
 def _failing_one_stream_at_a_time(handle_events):
     """hypercorn's ``H2Protocol._handle_events``, where what the server fails to handle costs the client that request,
     instead of an exception that cancels every request of the connection: a path, method or header it cannot decode, a
-    ``CONNECT`` without a path, body received once the response is complete, more priorities than it keeps."""
+    ``CONNECT`` without a path, body received once the response is complete.
+
+    Priorities are ignored, as RFC 9113 (section 5.3) lets a server do: HARP serves the streams of a connection equally,
+    and hypercorn keeps a bounded number of them, ever, and walks them recursively."""
     from hypercorn.protocol import h2 as protocol  # its h2 library, not a dependency of ours
 
     events_of = protocol.h2.events
@@ -223,18 +359,19 @@ def _failing_one_stream_at_a_time(handle_events):
         for event in events:
             if self.closed:
                 return
+            if isinstance(event, events_of.PriorityUpdated):
+                continue
             if isinstance(event, events_of.DataReceived) and event.stream_id not in self.streams:
                 self.connection.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
                 continue
             try:
                 await handle_events(self, [event])
             except Exception as exc:
-                if isinstance(event, events_of.RequestReceived):
-                    # Not the message of the exception: it can hold the path.
-                    logger.warning("HTTP/2 request refused, it cannot be handled.", error=type(exc).__name__)
-                    await _refuse_stream(self, event.stream_id)
-                elif not isinstance(event, events_of.PriorityUpdated):  # a priority is only a hint
+                if not isinstance(event, events_of.RequestReceived):
                     raise
+                # Not the message of the exception: it can hold the path.
+                logger.warning("HTTP/2 request refused, it cannot be handled.", error=type(exc).__name__)
+                await _refuse_stream(self, event.stream_id)
         await self._flush()
 
     handle.patched = True
@@ -279,7 +416,8 @@ def bound_http2_response_buffers():
     the version pinned."""
     from hypercorn.protocol.h2 import H2Protocol, StreamBuffer
 
-    StreamBuffer.pop = _pop_resuming_once_drained
+    if StreamBuffer.pop is not _pop_resuming_once_drained:
+        StreamBuffer.pop = _pop_resuming_once_drained
     if not getattr(H2Protocol.stream_send, "patched", False):
         H2Protocol.stream_send = _resetting_cut_streams(H2Protocol.stream_send)
 
@@ -292,11 +430,24 @@ def release_stalled_connections():
     from hypercorn.protocol.h11 import H11Protocol
 
     if not getattr(TCPServer.protocol_send, "patched", False):
-        TCPServer.protocol_send = _resetting_when_asked(TCPServer.protocol_send)
+        TCPServer.protocol_send = _ending_as_asked(TCPServer.protocol_send)
         TCPServer._close = _resetting_once_drain_times_out(TCPServer._close)
         TCPServer._initiate_server_close = _resetting_once_drain_times_out(TCPServer._initiate_server_close)
     if not getattr(H11Protocol.stream_send, "patched", False):
         H11Protocol.stream_send = _resetting_cut_http1_responses(H11Protocol.stream_send)
+
+
+def discard_unread_bodies():
+    """A request body the application does not read never blocks its connection, nor keeps it once the client left, and
+    the client gets the whole answer even while it still sends. Written for hypercorn 0.17, the version pinned."""
+    from hypercorn.asyncio.task_group import TaskGroup
+    from hypercorn.protocol.h11 import H11Protocol
+
+    if not getattr(TaskGroup.spawn_app, "patched", False):
+        TaskGroup.spawn_app = _never_waiting_for_unread_bodies(TaskGroup.spawn_app)
+    if not getattr(H11Protocol.handle, "patched", False):
+        H11Protocol.stream_send = _lingering_after_early_answers(H11Protocol.stream_send)
+        H11Protocol.handle = _discarding_after_early_answers(H11Protocol.handle)
 
 
 def contain_http2_failures():
@@ -312,6 +463,14 @@ def contain_http2_failures():
         TCPServer._read_data = _resetting_failed_connections(TCPServer._read_data)
 
 
+def patch_hypercorn():
+    """Applies every patch above, once per process. Raises ``AttributeError`` when hypercorn lacks what one replaces."""
+    bound_http2_response_buffers()
+    release_stalled_connections()
+    discard_unread_bodies()
+    contain_http2_failures()
+
+
 class HypercornAdapter:
     def __init__(self, system: System):
         self.system = system
@@ -322,10 +481,9 @@ class HypercornAdapter:
 
         :return: hypercorn config object
         """
-        from hypercorn.config import Config
-
         config = Config()
         config.bind = [*map(str, binds)]
+        config.logger_class = AccessLogger
         config.accesslog = StructuredAccessLog(logging.getLogger("hypercorn.access"))
         config.errorlog = logging.getLogger("hypercorn.error")
         # The limits apply to every bound port. Without the application (``--disable http_server``), its defaults do.
@@ -359,9 +517,7 @@ class HypercornAdapter:
         from hypercorn.typing import Framework
         from hypercorn.utils import LifespanFailureError
 
-        bound_http2_response_buffers()
-        release_stalled_connections()
-        contain_http2_failures()
+        patch_hypercorn()
         hypercorn_config = self._create_hypercorn_config(self.system.binds)
         setattr(hypercorn_config, DRAIN_TIMEOUT, send_deadline(0, **send_limits(self.system.config)))
         logger.debug("🌎 serve", adapter=type(self).__name__, bind=list(hypercorn_config.bind))
