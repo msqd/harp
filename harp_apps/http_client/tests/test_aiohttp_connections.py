@@ -88,14 +88,12 @@ def refusing_upstream(seen, ssl_context, reads_the_rest=False):
     """
     Answers 200 to a GET, and 413 to a POST before it reads the body, which it leaves unread for ever or reads then. It
     never answers a PUT.
-    In a thread, on plain sockets: a stream of the event loop reads ahead of its handler.
+    In a thread, on plain sockets: a stream of the event loop reads ahead of its handler. Each thread closes its own
+    socket: closed under a thread still reading it, its number goes to another connection, whose bytes the thread takes.
     """
-    sockets = []
+    sockets, threads, over = [], [], threading.Event()
 
     def serve(connection):
-        if ssl_context:
-            connection = ssl_context.wrap_socket(connection, server_side=True)
-        sockets.append(connection)
         methods, received = [], b""
         seen.append(methods)
         while True:
@@ -122,27 +120,46 @@ def refusing_upstream(seen, ssl_context, reads_the_rest=False):
                     return
                 left -= len(data)
 
-    def run():
-        while True:
-            connection, _ = listener.accept()
-            threading.Thread(target=attempt, args=[connection], daemon=True).start()
-
-    def attempt(*args):
+    def answer(connection):
         with suppress(OSError):  # the other side left, or the test is over
-            serve(*args) if args else run()
+            if ssl_context:
+                connection = ssl_context.wrap_socket(connection, server_side=True)
+            sockets.append(connection)
+            serve(connection)
+        over.wait()  # what is left unread stays so until the end of the test
+        connection.close()
+
+    def start(target, *args):
+        thread = threading.Thread(target=target, args=args, daemon=True)
+        threads.append(thread)
+        thread.start()
+
+    def accept():
+        with listener, suppress(OSError):  # the test is over
+            while True:
+                start(answer, listener.accept()[0])
+
+    def shut_down(sock):
+        with suppress(OSError):  # already closed by its thread
+            sock.shutdown(socket.SHUT_RDWR)
 
     listener = socket.socket()
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2**12)
     listener.bind(("127.0.0.1", 0))
     listener.listen()
-    threading.Thread(target=attempt, daemon=True).start()
+    port = listener.getsockname()[1]
+    start(accept)
     try:
-        yield f"{'https' if ssl_context else 'http'}://127.0.0.1:{listener.getsockname()[1]}"
+        yield f"{'https' if ssl_context else 'http'}://127.0.0.1:{port}"
     finally:
-        for sock in [listener, *sockets]:
-            with suppress(OSError):
-                sock.shutdown(socket.SHUT_RDWR)
-            sock.close()
+        over.set()
+        shut_down(listener)
+        threads[0].join(HANGING)  # no more connections once it has ended
+        for sock in sockets:
+            shut_down(sock)
+        for thread in threads:
+            thread.join(HANGING)
+        assert not any(thread.is_alive() for thread in threads)
 
 
 # --- a connection holding unsent bytes is not reused -----------------------------------------------------------------
