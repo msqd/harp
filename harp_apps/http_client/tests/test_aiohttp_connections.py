@@ -7,6 +7,7 @@ import asyncio
 import functools
 import inspect
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -317,6 +318,27 @@ async def test_a_connection_never_answered_is_closed_without_the_upstream(ssl_co
         await asyncio.sleep(READ_TIMEOUT / 4)
         assert open_files() == before - 1
         await transport.aclose()
+
+
+@on_both_loops
+async def test_nothing_is_told_of_a_closed_socket(ssl_context):
+    async def handle(reader, writer):
+        await reader.read()
+
+    async with upstream(handle, ssl=ssl_context) as url:
+        parsed = httpx.URL(url)
+        context = ssl._create_unverified_context() if ssl_context else None
+        _, writer = await asyncio.open_connection(parsed.host, parsed.port, ssl=context)
+        transport = writer.transport
+        transport.get_extra_info("socket")  # as aiohttp does when it connects: uvloop then keeps giving it
+        writer.close()
+        await writer.wait_closed()
+        await asyncio.sleep(0.05)  # the socket is closed after the connection is lost
+        assert aiohttp_transport._Sent.of(transport) is None
+
+
+def test_nothing_is_told_without_a_transport():
+    assert aiohttp_transport._Sent.of(None) is None
 
 
 # --- an upstream that reads is waited for ----------------------------------------------------------------------------

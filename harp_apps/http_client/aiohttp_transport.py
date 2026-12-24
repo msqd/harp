@@ -69,7 +69,7 @@ class _Sent(NamedTuple):
         try:
             info = transport.get_extra_info("socket").getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, _TCP_INFO.size)
             since_acknowledged, acknowledged, unsent = _TCP_INFO.unpack(info)
-        except (AttributeError, OSError, struct.error):
+        except (AttributeError, OSError, ValueError, struct.error):  # ValueError: a closed uvloop socket
             return None
         return cls(since_acknowledged / 1000, acknowledged, unsent)
 
@@ -80,8 +80,9 @@ class _Protocol(ResponseHandler):
     timeout from the end of the request to the first interim (1xx) response.
 
     It runs while the upstream takes no more of the request, and once the request is written. It does not while the
-    request waits for its client. As with httpx, whatever the upstream sends restarts it. So does what it takes of the
-    request: megabytes can be left to read in the socket, which alone says nothing before a large room is free.
+    request waits for its client. As with httpx, whatever the upstream sends restarts it. So does what its system
+    acknowledges of the request, where the kernel tells: megabytes can be left to read in the socket, which alone says
+    nothing before a large room is free.
     """
 
     _awaits_head = False

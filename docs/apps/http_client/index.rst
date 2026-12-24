@@ -90,12 +90,13 @@ HTTP/1.1), and response parsing is stricter than httpx's: a response with both `
 upstream to take more of the request, for the response head, for a chunk of the response body. An interim response (1xx)
 restarts the wait for the head. A response head is refused (502) past 16 KiB for one line and 256 headers.
 
-With the aiohttp transport on Linux, an upstream reading a request body slowly but steadily is not cut: the ``read``
-timeout starts again each time the upstream's system acknowledges some of it. That comes in steps, whose size depends on
-the receive buffer of the upstream: in our measures, 200 kB read in each timeout was always enough, 100 kB was not. With the
-default timeout of 30 seconds, this is less than 10 kB/s. An upstream that stops reading part-way is cut after one to two
-timeouts. On other systems, HARP only knows that its own socket has room again, which can take megabytes: raise the timeout
-for slow upstreams there.
+With the aiohttp transport on Linux, the ``read`` timeout starts again each time the upstream's system acknowledges some
+of the request body. These steps grow with the receive buffer of the upstream (by default, up to 6 MB on many Linux
+systems). Once its system holds the whole body, the upstream has one timeout to read the rest and answer. An upstream
+that reads, in each timeout, less than its receive buffer holds can therefore be cut: raise the ``read`` timeout for it.
+An upstream that stops reading part-way is cut after one to two timeouts. An upstream read slowly but not cut keeps its
+connection, one of ``limits.max_connections``, for the whole upload. On other systems, HARP only knows that its own
+socket has room again, which can take megabytes: raise the timeout for slow upstreams there.
 
 An upstream connection with some of the request left to send when the response ends (the upstream answered before it read
 the body) is closed, not reused.
