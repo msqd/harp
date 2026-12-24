@@ -13,7 +13,9 @@ from importlib.machinery import ModuleSpec
 from types import ModuleType
 from unittest.mock import patch
 
-
+# Imported first within ``patch.dict("sys.modules")``, the storage would be forgotten with it, SQLAlchemy included, which
+# fails when it is imported again.
+import harp_apps.storage.__app__  # noqa: F401
 from harp.config import Application, Configurable
 from harp.config.builders import ConfigurationBuilder
 from harp.config.mixins import ApplicationSettingsMixin
