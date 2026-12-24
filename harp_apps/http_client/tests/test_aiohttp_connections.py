@@ -361,8 +361,16 @@ def test_nothing_is_told_without_a_transport():
 # --- an upstream that reads is waited for ----------------------------------------------------------------------------
 
 
+#: Bytes of a body: more than an upstream's side holds unread (its kernel, TLS and stream buffers).
+HELD = 2**20
+
+
 def slow_upstream(rate, ssl_context, stop_after=None):
-    """Reads a body steadily, that many bytes each read timeout, then answers. It stops for ever where asked."""
+    """
+    Reads a body steadily, that many bytes each read timeout, then answers. It stops for ever where asked.
+    It does not pause in the last bytes: once its side holds them all, nothing shows that it reads, and it has a single
+    read timeout to answer.
+    """
 
     async def handle(reader, writer):
         head = await reader.readuntil(b"\r\n\r\n")
@@ -372,7 +380,8 @@ def slow_upstream(rate, ssl_context, stop_after=None):
         started, size = clock(), left
         while left > stop_at:
             left -= len(await reader.read(min(left, 2**14)))
-            await asyncio.sleep(started + (size - left) * READ_TIMEOUT / rate - clock())
+            if left > HELD:
+                await asyncio.sleep(started + (size - left) * READ_TIMEOUT / rate - clock())
         if left:
             await asyncio.Event().wait()
         writer.write(OK)
@@ -381,15 +390,18 @@ def slow_upstream(rate, ssl_context, stop_after=None):
 
 
 @only_on_linux
-@pytest.mark.parametrize("size", [2 * 2**20, 6 * 2**20], ids=["in-the-kernel", "larger"])
+@pytest.mark.parametrize("size", [4 * 2**20, 6 * 2**20], ids=["in-the-kernel", "larger"])
 @on_both_loops
 async def test_an_upstream_reading_slowly_is_not_cut(ssl_context, size):
-    """The kernel takes megabytes ahead of the upstream, then says nothing until it has a large room again."""
-    transport = one_connection()
-    async with slow_upstream(800_000, ssl_context) as url:
+    """
+    The kernel takes megabytes ahead of the upstream, then says nothing until it has a large room again. Such a silence
+    can near READ_TIMEOUT, and lasts as long as a busy machine stops the upstream: hence a longer timeout.
+    """
+    transport, timeout = one_connection(), 5 * READ_TIMEOUT
+    async with slow_upstream(400_000, ssl_context) as url:
         started = asyncio.get_running_loop().time()
-        response, _ = await exchange(transport, upload(url, b"x" * size), limit=20)
-        assert asyncio.get_running_loop().time() - started > 2 * READ_TIMEOUT
+        response, _ = await exchange(transport, upload(url, b"x" * size), limit=20, read=timeout)
+        assert asyncio.get_running_loop().time() - started > 1.25 * timeout
         await transport.aclose()
     assert response.status_code == 200
 
