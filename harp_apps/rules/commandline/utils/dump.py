@@ -85,7 +85,7 @@ def dump_httpx_request(request: httpx.Request) -> str:
 
 def dump_httpx_response(response: httpx.Response) -> str:
     # Convert the response headers to a string
-    headers_str = "\n".join(f"{name}: {value}" for name, value in response.headers.items())
+    headers_str = "\n".join(f"{name}: {value}" for name, value in response.headers.multi_items())
 
     # Access the response body; for non-streaming bodies, you can directly use response.content
     # For streaming bodies, you might need to handle them differently depending on your use case
