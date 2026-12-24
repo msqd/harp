@@ -8,6 +8,7 @@ from hypercorn.asyncio.task_group import TaskGroup
 from hypercorn.asyncio.tcp_server import TCPServer
 from hypercorn.protocol.h2 import H2Protocol, StreamBuffer
 from hypercorn.protocol.h11 import H11Protocol
+from hypercorn.protocol.ws_stream import WSStream
 
 from harp.config.adapters.hypercorn import patch_hypercorn
 
@@ -15,6 +16,7 @@ originals = {(owner, name): getattr(owner, name) for owner, name in [
     (H11Protocol, "handle"),
     (H11Protocol, "stream_send"),
     (H2Protocol, "_handle_events"),
+    (H2Protocol, "initiate"),
     (H2Protocol, "send_task"),
     (H2Protocol, "stream_send"),
     (StreamBuffer, "pop"),
@@ -23,6 +25,7 @@ originals = {(owner, name): getattr(owner, name) for owner, name in [
     (TCPServer, "_read_data"),
     (TCPServer, "protocol_send"),
     (TaskGroup, "spawn_app"),
+    (WSStream, "_send_error_response"),
 ]}
 patch_hypercorn()
 for (owner, name), original in originals.items():
