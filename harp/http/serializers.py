@@ -31,12 +31,16 @@ class BaseHttpMessageSerializer(MessageSerializer):
     def recorded_headers(self):
         return self.wrapped.headers
 
+    @property
+    def header_lines(self):
+        return self.recorded_headers.items()
+
     @cached_property
     def headers(self) -> str:
         return "\n".join(
             [
                 f"{header_display(k)}: {REDACTED if k.lower() in self.redaction.headers else header_display(v)}"
-                for k, v in self.recorded_headers.items()
+                for k, v in self.header_lines
             ]
         )
 
@@ -101,6 +105,10 @@ class HttpResponseSerializer(BaseHttpMessageSerializer):
     """
 
     wrapped: HttpResponse
+
+    @property
+    def header_lines(self):
+        return self.recorded_headers.multi_items()
 
     @cached_property
     def summary(self) -> str:

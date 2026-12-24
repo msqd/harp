@@ -46,16 +46,28 @@ def test_unknown_format_is_refused_naming_accepted_values(monkeypatch):
     assert "\n" not in message
 
 
+def _log_from_elsewhere():
+    """A record written by another logger after the one under test, as a late asyncio report would be."""
+    logging.getLogger("elsewhere").error("unrelated")
+
+
+def _line_of(err, logger):
+    """The line of the only JSON record written by ``logger``, whatever else is on stderr."""
+    (line,) = [line for line in err.splitlines() if line.startswith("{") and json.loads(line)["logger"] == logger]
+    return line
+
+
 def test_json_format_emits_one_object_per_line_with_fields(monkeypatch, capsys, restore_logging):
     monkeypatch.setenv("LOGGING_FORMAT", "json")
     structlog.reset_defaults()
     configure_logging()
     get_logger("harp.test").info("hello", user="bob")
-    lines = [line for line in capsys.readouterr().err.splitlines() if line]
-    record = json.loads(lines[-1])
+    _log_from_elsewhere()
+    line = _line_of(capsys.readouterr().err, "harp.test")
+    record = json.loads(line)
     assert record["event"] == "hello"
     assert record["user"] == "bob"
-    assert "\x1b[" not in lines[-1]
+    assert "\x1b[" not in line
 
 
 def test_unknown_format_makes_command_line_fail_with_one_stderr_line():
@@ -98,6 +110,7 @@ def _raise_and_log(logger):
         raise ValueError("boom")
     except ValueError:
         logger.exception("failed")
+    _log_from_elsewhere()
 
 
 def test_json_format_keeps_native_tracebacks(monkeypatch, capsys, restore_logging):
@@ -105,7 +118,7 @@ def test_json_format_keeps_native_tracebacks(monkeypatch, capsys, restore_loggin
     structlog.reset_defaults()
     configure_logging()
     _raise_and_log(get_logger("harp.test"))
-    record = json.loads(capsys.readouterr().err.splitlines()[-1])
+    record = json.loads(_line_of(capsys.readouterr().err, "harp.test"))
     (exception,) = record["exception"]
     assert exception["exc_type"] == "ValueError"
     assert exception["exc_value"] == "boom"
@@ -117,7 +130,7 @@ def test_json_format_keeps_stdlib_tracebacks(monkeypatch, capsys, restore_loggin
     structlog.reset_defaults()
     configure_logging()
     _raise_and_log(logging.getLogger("foreign.lib"))
-    record = json.loads(capsys.readouterr().err.splitlines()[-1])
+    record = json.loads(_line_of(capsys.readouterr().err, "foreign.lib"))
     (exception,) = record["exception"]
     assert exception["exc_type"] == "ValueError"
     assert exception["exc_value"] == "boom"
@@ -141,16 +154,20 @@ def _raise_with_secret_local_and_log(logger):
         raise ValueError("boom")
     except ValueError:
         logger.exception("failed")
+    _log_from_elsewhere()
 
 
-@pytest.mark.parametrize("logger_factory", [lambda: get_logger("harp.test"), lambda: logging.getLogger("foreign.lib")])
-def test_json_tracebacks_never_carry_frame_locals(monkeypatch, capsys, restore_logging, logger_factory):
+@pytest.mark.parametrize(
+    "logger, logger_factory",
+    [("harp.test", lambda: get_logger("harp.test")), ("foreign.lib", lambda: logging.getLogger("foreign.lib"))],
+)
+def test_json_tracebacks_never_carry_frame_locals(monkeypatch, capsys, restore_logging, logger, logger_factory):
     monkeypatch.setenv("LOGGING_FORMAT", "json")
     structlog.reset_defaults()
     configure_logging()
     _raise_with_secret_local_and_log(logger_factory())
     err = capsys.readouterr().err
-    (exception,) = json.loads(err.splitlines()[-1])["exception"]
+    (exception,) = json.loads(_line_of(err, logger))["exception"]
     assert exception["exc_type"] == "ValueError"
     assert exception["exc_value"] == "boom"
     assert exception["frames"]
