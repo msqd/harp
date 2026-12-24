@@ -96,6 +96,11 @@ class JanitorWorker:
         if result.rowcount:
             logger.debug("🧹 Deleted %d old transactions", result.rowcount)
 
+        # Delete old metric values
+        result = await self.delete_old_metric_values()
+        if result.rowcount:
+            logger.debug("🧹 Deleted %d old metric values", result.rowcount)
+
         sweep = await self.delete_orphan_blobs()
 
         # Compute and store stored objecg counts as metrics
@@ -112,6 +117,19 @@ class JanitorWorker:
         # TODO to storage
 
         result = await session.execute(self.storage.transactions.delete_old(self.settings.old_after_delta))
+        await session.commit()
+        return result
+
+    @with_session
+    async def delete_old_metric_values(self, /, *, session):
+        """
+        Remove metric values older than `old_after` days, so the samples table stops growing without bound. The
+        current value of each metric is written again at the end of every sweep, so a metric keeps a recent sample.
+        """
+
+        # TODO to storage
+
+        result = await session.execute(self.storage.metrics.values.delete_old(self.settings.old_after_delta))
         await session.commit()
         return result
 
