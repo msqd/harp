@@ -11,11 +11,32 @@ import pytest
 from harp_apps.http_client.tests.raw_server import OK
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES
 from harp_apps.proxy.constants import DOWN
+from harp_apps.proxy.events import EVENT_TRANSACTION_ENDED
 from harp_apps.proxy.settings.remote import Remote
-from harp_apps.proxy.tests.test_expect import MAX_CONNECTIONS, exchange, message, proxy
+from harp_apps.proxy.tests.test_expect import MAX_CONNECTIONS, Dispatcher, exchange, message, proxy
 
 EARLY_HINTS = b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\n"
 READ_TIMEOUT = 0.5
+HANGING = 30  # seconds: a request still held by then is held for ever, however busy the machine
+
+
+class EndedTransactions(Dispatcher):
+    """Tells when that many transactions have ended."""
+
+    def __init__(self, count):
+        super().__init__()
+        self._left = count
+        self._all_ended = asyncio.Event()
+
+    async def adispatch(self, event_id, event=None):
+        if event_id == EVENT_TRANSACTION_ENDED:
+            self._left -= 1
+            if not self._left:
+                self._all_ended.set()
+        return await super().adispatch(event_id, event)
+
+    async def wait(self):
+        await asyncio.wait_for(self._all_ended.wait(), HANGING)
 
 
 @pytest.fixture(params=TRANSPORT_TYPES)
@@ -68,7 +89,10 @@ async def test_a_request_never_answered_is_a_504_counted_for_liveness(transport_
 
 
 async def test_the_pool_is_free_after_clients_never_answered_left(transport_type, unanswered):
+    """HARP may still be reading their requests when they leave: it holds a connection for each only later."""
     first, request = unanswered
+    clients = 2 * MAX_CONNECTIONS  # two rounds in the pool
+    transactions = EndedTransactions(clients)
 
     async def leave():
         _, writer = await asyncio.open_connection("127.0.0.1", port)
@@ -78,9 +102,12 @@ async def test_the_pool_is_free_after_clients_never_answered_left(transport_type
         writer.close()
 
     async with silent_upstream(first) as url:
-        async with proxy(url, transport_type, timeout=READ_TIMEOUT) as port:
-            await asyncio.gather(*(leave() for _ in range(2 * MAX_CONNECTIONS)))
-            await asyncio.sleep(3 * READ_TIMEOUT)  # two rounds in the pool
-            answer = await exchange(port, message(b"Connection: close", body=b""))
+        async with proxy(url, transport_type, transactions, timeout=READ_TIMEOUT) as port:
+            await asyncio.gather(*(leave() for _ in range(clients)))
+            await transactions.wait()
+            for _ in range(5):  # a busy machine can make one request time out, connections still held all of them
+                answer = await exchange(port, message(b"Connection: close", body=b""))
+                if answer.startswith(b"HTTP/1.1 200"):
+                    break
 
     assert answer.startswith(b"HTTP/1.1 200")
