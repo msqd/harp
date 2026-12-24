@@ -117,9 +117,9 @@ An error raised before a request reaches the HTTP transport, in a rule or in the
 of the upstream. Neither is a request refused for an invalid header, or one the transport refuses to send
 (``LocalProtocolError``, for example an invalid header value set by a rule). With
 ``transport.type: httpx.AsyncHTTPTransport`` and ``http2: true``, httpx reports with that same error an upstream's
-invalid HTTP/2 frames, and an upstream refusing every stream (``SETTINGS_MAX_CONCURRENT_STREAMS`` at 0): they are not
-counted either. When HARP cannot tell whether a request was sent, the error counts: this is the case of any error raised
-inside a custom ``proxy_transport.type``, or while sending through ``http_client.arguments.proxy``.
+invalid HTTP/2 frames, and an upstream refusing every stream (``SETTINGS_MAX_CONCURRENT_STREAMS`` at 0) after the first
+refusal on each connection: they are not counted either. When HARP cannot tell whether a request was sent, the error
+counts: this is the case of any error raised inside a custom ``proxy_transport.type``, or while sending through ``http_client.arguments.proxy``.
 
 Liveness algorithms
 ~~~~~~~~~~~~~~~~~~~
