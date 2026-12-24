@@ -79,6 +79,8 @@ class Application:
                 await self.answer.wait()
             return
         if path == "/held":
+            for writer in server_writers():  # a small send buffer, so that the kernel stops taking it at once
+                writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
             while not any(writer.transport.get_write_buffer_size() for writer in server_writers()):
                 await send({"type": "http.response.body", "body": b"x" * 49152, "more_body": True})
                 await asyncio.sleep(0.05)  # the time for the kernel to take it, as long as it can
@@ -258,7 +260,7 @@ async def http2_downloading(server, app):
         http2_downloading,
     ],
 )
-def test_a_client_that_is_gone_ends_its_connection_without_an_exception(serve, caplog, connect, error):
+def test_a_client_that_is_gone_ends_its_connection_without_an_exception(serve, errors, caplog, connect, error):
     async def scenario(server, app):
         client = await connect(server, app)
         await asyncio.sleep(0.05)
@@ -267,6 +269,7 @@ def test_a_client_that_is_gone_ends_its_connection_without_an_exception(serve, c
         del client  # held until there
 
     serve(scenario)
+    assert not errors()
     assert not [record for record in caplog.records if record.exc_info]
 
 
@@ -510,10 +513,15 @@ def test_http2_resetting_a_stream_already_answered_does_not_keep_the_connection(
 
 
 @pytest.fixture
-def errors(monkeypatch):
-    """What the adapter logs of the connections that fail: the errors of each."""
+def logger(monkeypatch):
     logger = Mock()
     monkeypatch.setattr(adapter, "logger", logger)
+    return logger
+
+
+@pytest.fixture
+def errors(logger):
+    """What the adapter logs of the connections that fail: the errors of each."""
     return lambda: [call.kwargs["errors"] for call in logger.error.call_args_list]
 
 
@@ -572,7 +580,7 @@ async def http2_failing_during_a_download(server, app):
         http2_failing_during_a_download,
     ],
 )
-def test_a_failure_ends_its_connection_only_and_is_logged_without_its_message(serve, errors, failure, connect):
+def test_a_failure_ends_its_connection_only_and_is_logged_without_its_message(serve, logger, errors, failure, connect):
     async def scenario(server, app):
         tasks = asyncio.all_tasks()
         client = await connect(server, app)
@@ -589,6 +597,9 @@ def test_a_failure_ends_its_connection_only_and_is_logged_without_its_message(se
         del client  # held until there
 
     serve(scenario)
+    (call,) = logger.error.call_args_list
+    assert list(call.kwargs) == ["errors"]
+    assert "a message that can hold a path" not in repr(logger.method_calls)
     ((error,),) = errors()
     assert re.fullmatch(r"RuntimeError at .*test_hypercorn_endings\.py:\d+", error)
 
