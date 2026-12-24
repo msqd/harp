@@ -117,7 +117,10 @@ class AnsweredEarly(Closed):
 
 def _ending_as_asked(protocol_send):
     """hypercorn's ``TCPServer.protocol_send``, resetting the connection before it closes it when a protocol asks, or
-    ending only what the server sends: the client is told, and has until the keep-alive timeout to stop sending."""
+    ending only what the server sends: the client is told, and has until the keep-alive timeout to stop sending.
+
+    A request cancelled with its connection still answers ``500``, then the connection is idle: its timer, which cannot
+    start any more, is not needed, since hypercorn closes the connection once all its requests have ended."""
 
     async def send(self, event):
         if isinstance(event, ConnectionReset):
@@ -126,7 +129,11 @@ def _ending_as_asked(protocol_send):
             with suppress(NotImplementedError, OSError, RuntimeError):  # TLS, or a client already gone: just closed
                 self.writer.write_eof()
                 event = Updated(idle=True)
-        await protocol_send(self, event)
+        try:
+            await protocol_send(self, event)
+        except RuntimeError:  # the task group of the connection is shutting down
+            if not (isinstance(event, Updated) and asyncio.current_task().cancelling()):
+                raise
 
     send.patched = True
     return send

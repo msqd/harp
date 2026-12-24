@@ -67,9 +67,12 @@ class Server:
         self.running = asyncio.ensure_future(HypercornAdapter(system).serve(shutdown_trigger=self.shutdown.wait))
         await asyncio.to_thread(wait_for_port, self.port, "127.0.0.1")
 
-    async def stop(self):
+    async def stop(self, *, within: float = SOON) -> bool:
+        """Whether the server ends in time; raises what it ended on."""
         self.shutdown.set()
-        done, _ = await asyncio.wait({self.running}, timeout=SOON)
+        done, _ = await asyncio.wait({self.running}, timeout=within)
+        for running in done:
+            running.result()
         return bool(done)
 
     async def released(self) -> bool:
