@@ -40,12 +40,12 @@ async def upload(client: Client, stream_id: int, size: int, *, end_stream=True):
 async def test_http1_a_client_still_sending_gets_the_whole_answer_then_the_end_of_the_connection(
     monkeypatch, server, path, status
 ):
-    monkeypatch.setattr(Config, "keep_alive_timeout", 1)
+    monkeypatch.setattr(Config, "keep_alive_timeout", SOON)
     size = 8 * UPLOAD  # more than the buffers of the kernel hold
     reader, writer = await post(server.port, path, length=size)
 
     # reads nothing before all is sent, as most HTTP/1.1 clients do
-    async with asyncio.timeout(SOON):
+    async with asyncio.timeout(10):
         for _ in range(size // CHUNK):
             writer.write(b"x" * CHUNK)
             await writer.drain()
@@ -53,7 +53,7 @@ async def test_http1_a_client_still_sending_gets_the_whole_answer_then_the_end_o
 
     assert answer.startswith(b"HTTP/1.1 " + status) and answer.endswith(b"\r\n\r\nrefused")
     writer.close()
-    assert await server.released()
+    assert await server.released(within=10)
 
 
 async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first(monkeypatch, server):

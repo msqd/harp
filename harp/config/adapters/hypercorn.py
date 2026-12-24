@@ -121,7 +121,10 @@ def _ending_as_asked(protocol_send):
     ending only what the server sends: the client is told, and has until the keep-alive timeout to stop sending.
 
     A request cancelled with its connection still answers ``500``, then the connection is idle: its timer, which cannot
-    start any more, is not needed, since hypercorn closes the connection once all its requests have ended."""
+    start any more, is not needed, since hypercorn closes the connection once all its requests have ended.
+
+    The protocol is told of any end of the connection, a client the network lost (a timeout, no route) included, where
+    hypercorn only expects a client that left."""
 
     async def send(self, event):
         if isinstance(event, ConnectionReset):
@@ -135,6 +138,10 @@ def _ending_as_asked(protocol_send):
         except RuntimeError:  # the task group of the connection is shutting down
             if not (isinstance(event, Updated) and asyncio.current_task().cancelling()):
                 raise
+        except OSError:
+            event = Closed()
+        if isinstance(event, Closed):
+            await self.protocol.handle(Closed())
 
     send.patched = True
     return send
@@ -148,7 +155,9 @@ def _resetting_once_drain_times_out(close):
     """A ``TCPServer`` closing method, resetting the connection when what it still holds for the client is not taken
     within the drain timeout: asyncio closes a socket only once its write buffer is drained, and a client that reads
     nothing would hold it forever. The connection gets one timer whichever closing methods run, cancelled once it is
-    closed: a pending timer would keep the connection's objects until the drain timeout."""
+    closed: a pending timer would keep the connection's objects until the drain timeout.
+
+    What a client already gone makes the closing fail on is no error: the socket is released all the same."""
 
     async def close_within_drain_timeout(self):
         drain_timeout = getattr(self.config, DRAIN_TIMEOUT, None)
@@ -156,7 +165,8 @@ def _resetting_once_drain_times_out(close):
         if drain_timeout is not None and timer is None and self.writer.transport.get_write_buffer_size():
             timer = asyncio.get_running_loop().call_later(drain_timeout, _reset, self.writer)
             setattr(self, DRAIN_TIMER, timer)
-        await close(self)
+        with suppress(OSError):
+            await close(self)
         if timer is not None and _is_closed(self.writer):
             timer.cancel()
 
@@ -215,6 +225,24 @@ def _discarding_after_early_answers(handle):
 
     discard.patched = True
     return discard
+
+
+def _reading_no_further_request_once_closed(handle):
+    """hypercorn's ``H11Protocol.handle``, releasing the task reading the connection once it is closed: with another
+    request already received, or an upgrade, that task waits for the current response to be complete, and a response cut
+    short never is."""
+    from hypercorn.protocol import h11 as protocol  # its h11 library, not a dependency of ours
+
+    paused = (protocol.h11.DONE, protocol.h11.SWITCHED_PROTOCOL)
+
+    async def release(self, event):
+        await handle(self, event)
+        if isinstance(event, Closed) and self.connection.their_state in paused:
+            self.connection = protocol.H11WSConnection(self.connection)  # still sends, reads no request
+            await self.can_read.set()
+
+    release.patched = True
+    return release
 
 
 #: The messages telling an application that its client left.
@@ -371,8 +399,14 @@ def _failing_one_stream_at_a_time(handle_events):
             if isinstance(event, events_of.DataReceived) and event.stream_id not in self.streams:
                 self.connection.acknowledge_received_data(event.flow_controlled_length, event.stream_id)
                 continue
+            # A stream answered before its client reset it left the connection idle already.
+            may_be_idle = isinstance(event, events_of.RequestReceived) or (
+                isinstance(event, events_of.StreamReset) and event.stream_id in self.streams
+            )
             try:
                 await handle_events(self, [event])
+                if may_be_idle and self.idle:  # the application of a stream reset, or refused, may never say it ended
+                    await self.send(Updated(idle=True))
             except Exception as exc:
                 if not isinstance(event, events_of.RequestReceived):
                     raise
@@ -383,6 +417,31 @@ def _failing_one_stream_at_a_time(handle_events):
 
     handle.patched = True
     return handle
+
+
+def _idle_until_a_request(initiate):
+    """hypercorn's ``H2Protocol.initiate``, starting the keep-alive timeout again: the preface of an HTTP/2 connection
+    is read as an HTTP/1.1 request, which stops it, and it would only start once a request is answered."""
+
+    async def start(self, *args, **kwargs):
+        await initiate(self, *args, **kwargs)
+        await self.send(Updated(idle=self.idle))
+
+    start.patched = True
+    return start
+
+
+def _ending_refused_websockets(send_error_response):
+    """hypercorn's ``WSStream._send_error_response``, ending the stream then: when the server itself refuses a WebSocket
+    (an invalid handshake, or data sent before it is accepted), hypercorn forgets that the stream is over."""
+    from hypercorn.protocol.events import StreamClosed
+
+    async def refuse(self, status_code):
+        await send_error_response(self, status_code)
+        await self.send(StreamClosed(stream_id=self.stream_id))
+
+    refuse.patched = True
+    return refuse
 
 
 def _releasing_blocked_responses(send_task):
@@ -454,7 +513,9 @@ def discard_unread_bodies():
         TaskGroup.spawn_app = _never_waiting_for_unread_bodies(TaskGroup.spawn_app)
     if not getattr(H11Protocol.handle, "patched", False):
         H11Protocol.stream_send = _lingering_after_early_answers(H11Protocol.stream_send)
-        H11Protocol.handle = _discarding_after_early_answers(H11Protocol.handle)
+        H11Protocol.handle = _discarding_after_early_answers(
+            _reading_no_further_request_once_closed(H11Protocol.handle)
+        )
 
 
 def contain_http2_failures():
@@ -470,12 +531,24 @@ def contain_http2_failures():
         TCPServer._read_data = _resetting_failed_connections(TCPServer._read_data)
 
 
+def close_idle_connections():
+    """A connection without a request left is always closed by its keep-alive timeout, see also
+    :func:`_failing_one_stream_at_a_time`. Written for hypercorn 0.17, the version pinned."""
+    from hypercorn.protocol.h2 import H2Protocol
+    from hypercorn.protocol.ws_stream import WSStream
+
+    if not getattr(H2Protocol.initiate, "patched", False):
+        H2Protocol.initiate = _idle_until_a_request(H2Protocol.initiate)
+        WSStream._send_error_response = _ending_refused_websockets(WSStream._send_error_response)
+
+
 def patch_hypercorn():
     """Applies every patch above, once per process. Raises ``AttributeError`` when hypercorn lacks what one replaces."""
     bound_http2_response_buffers()
     release_stalled_connections()
     discard_unread_bodies()
     contain_http2_failures()
+    close_idle_connections()
 
 
 class HypercornAdapter:

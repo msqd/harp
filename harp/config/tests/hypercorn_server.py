@@ -18,6 +18,8 @@ from harp.utils.testing.communicators import ASGICommunicator
 
 #: Far below the time a client is given to take what the server holds for it (a minute), which would release it too.
 SOON = 3
+#: The seconds the servers of the ``run`` fixture give the pending requests once stopped.
+GRACEFUL_TIMEOUT = 0.5
 LARGE = 8 * 1024 * 1024
 
 
@@ -75,10 +77,10 @@ class Server:
             running.result()
         return bool(done)
 
-    async def released(self) -> bool:
-        """Whether every connection ends soon."""
+    async def released(self, *, within: float = SOON) -> bool:
+        """Whether every connection ends in time."""
         tasks = connection_tasks()
-        return not tasks or not (await asyncio.wait(tasks, timeout=SOON))[1]
+        return not tasks or not (await asyncio.wait(tasks, timeout=within))[1]
 
 
 def headers(path: bytes = b"/", method: bytes = b"GET"):
@@ -122,10 +124,10 @@ class Client:
         self.writer.write(self.connection.data_to_send())
         await self.writer.drain()
 
-    async def until(self, found):
+    async def until(self, found, *, within: float = SOON):
         """Reads until an event satisfies ``found``, and returns it: none if the server hangs up or stays silent."""
         try:
-            async with asyncio.timeout(SOON):
+            async with asyncio.timeout(within):
                 while (event := next(filter(found, self.events), None)) is None:
                     if not (data := await self.reader.read(65536)):
                         return None
@@ -135,13 +137,13 @@ class Client:
         except (TimeoutError, ConnectionError):
             return None
 
-    async def status(self, stream_id: int) -> int | None:
+    async def status(self, stream_id: int, *, within: float = SOON) -> int | None:
         """The status of the response, once it is complete."""
 
         def ended(event):
             return isinstance(event, h2.events.StreamEnded) and event.stream_id == stream_id
 
-        if await self.until(ended) is None:
+        if await self.until(ended, within=within) is None:
             return None
         (response,) = (
             event
