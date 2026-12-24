@@ -4,6 +4,7 @@ import signal
 import socket
 import struct
 import sys
+import traceback
 from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
@@ -475,6 +476,61 @@ def _resetting_failed_connections(read_data):
     return read
 
 
+def _refusing_malformed_http1_requests(create_stream):
+    """hypercorn's ``H11Protocol._create_stream``, answering ``400`` to a request with a header it cannot decode (those of
+    a WebSocket handshake), as :func:`_refuse_stream` does over HTTP/2, then closing the connection."""
+
+    async def create(self, request):
+        try:
+            await create_stream(self, request)
+        except UnicodeDecodeError as exc:
+            # Not the message of the exception: it holds the header.
+            logger.warning("HTTP/1.1 request refused, it cannot be handled.", error=type(exc).__name__)
+            await self._send_error_response(400)
+            await self.send(Closed())
+
+    create.patched = True
+    return create
+
+
+def _origins(failure: BaseException) -> list[str]:
+    """The type of each exception of a failure, those it groups and those it was raised after included, and the file and
+    line that raised it. Not their messages: they can hold a path, a query or a header."""
+    origins, seen, pending = {}, set(), deque([failure])
+    while pending:
+        exc = pending.popleft()
+        if exc is None or id(exc) in seen:
+            continue
+        seen.add(id(exc))
+        if isinstance(exc, BaseExceptionGroup):
+            pending.extend(exc.exceptions)
+        elif isinstance(exc, Exception):  # not the cancellations that come with it
+            frames = [f"{frame.f_code.co_filename}:{line}" for frame, line in traceback.walk_tb(exc.__traceback__)]
+            origins[" at ".join([type(exc).__name__, *frames[-1:]])] = None
+        pending.append(exc.__context__)
+    return list(origins)
+
+
+def _failing_alone(run):
+    """hypercorn's ``TCPServer.run``, where whatever the server fails on ends that connection only: an exception leaving
+    it would end the stop of the server for every connection, their requests cut, with exit code 1. The last resort: it
+    costs the connection all its requests, where the patches above keep them.
+
+    A cancelled connection is left to hypercorn, which cancels those still open once the graceful time is over."""
+
+    async def contained(self):
+        try:
+            await run(self)
+        except Exception as exc:
+            _reset(self.writer)  # unless closed already
+            if (timer := getattr(self, DRAIN_TIMER, None)) is not None:
+                timer.cancel()
+            logger.error("Connection ended, the server failed to handle it.", errors=_origins(exc))
+
+    contained.patched = True
+    return contained
+
+
 def bound_http2_response_buffers():
     """An HTTP/2 response waits for its client like an HTTP/1.1 one, instead of piling up in memory, so that the send
     timeout cuts a client that does not read, and a response cut short resets its stream. Written for hypercorn 0.17,
@@ -541,6 +597,17 @@ def close_idle_connections():
         WSStream._send_error_response = _ending_refused_websockets(WSStream._send_error_response)
 
 
+def contain_connection_failures():
+    """Whatever the server fails on costs one connection, never the others nor the stop of the server. Written for
+    hypercorn 0.17, the version pinned."""
+    from hypercorn.asyncio.tcp_server import TCPServer
+    from hypercorn.protocol.h11 import H11Protocol
+
+    if not getattr(TCPServer.run, "patched", False):
+        TCPServer.run = _failing_alone(TCPServer.run)
+        H11Protocol._create_stream = _refusing_malformed_http1_requests(H11Protocol._create_stream)
+
+
 def patch_hypercorn():
     """Applies every patch above, once per process. Raises ``AttributeError`` when hypercorn lacks what one replaces."""
     bound_http2_response_buffers()
@@ -548,6 +615,7 @@ def patch_hypercorn():
     discard_unread_bodies()
     contain_http2_failures()
     close_idle_connections()
+    contain_connection_failures()
 
 
 class HypercornAdapter:
