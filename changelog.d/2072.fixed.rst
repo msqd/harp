@@ -1,0 +1,1 @@
+Dashboard users read from a file (``dashboard.auth.users.fromFile``) are now read as UTF-8 whatever the locale, like the other configuration files: under a non-UTF-8 locale, such as a Windows code page, non-ASCII names and passwords were garbled. A file that is not valid UTF-8 is refused with one line naming it, instead of a traceback.

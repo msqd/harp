@@ -54,6 +54,12 @@ class YAMLFile(_BaseYAMLFile):
 safe_load = yaml_safe_load
 
 
+def safe_load_file(filename):
+    """Reads a YAML file as UTF-8, whatever the locale, refusing one that is not."""
+    with _open_utf8(filename) as f:
+        return yaml_safe_load(f)
+
+
 def dump(data, stream=None, **kwargs):
     return yaml_dump(data, stream, Dumper=Dumper, **kwargs)
 
