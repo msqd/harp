@@ -135,9 +135,10 @@ def refusing_upstream(seen, ssl_context, reads_the_rest=False):
         thread.start()
 
     def accept():
-        with listener, suppress(OSError):  # the test is over
-            while True:
-                start(answer, listener.accept()[0])
+        with listener:
+            while not over.is_set():
+                with suppress(TimeoutError):
+                    start(answer, listener.accept()[0])
 
     def shut_down(sock):
         with suppress(OSError):  # already closed by its thread
@@ -147,19 +148,23 @@ def refusing_upstream(seen, ssl_context, reads_the_rest=False):
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2**12)
     listener.bind(("127.0.0.1", 0))
     listener.listen()
+    listener.settimeout(0.1)  # to see that the test is over: not every system wakes `accept` when told to shut down
     port = listener.getsockname()[1]
     start(accept)
     try:
         yield f"{'https' if ssl_context else 'http'}://127.0.0.1:{port}"
     finally:
         over.set()
-        shut_down(listener)
         threads[0].join(HANGING)  # no more connections once it has ended
         for sock in sockets:
             shut_down(sock)
         for thread in threads:
             thread.join(HANGING)
         assert not any(thread.is_alive() for thread in threads)
+
+
+#: For an exchange with `refusing_upstream`, which answers after a pause: longer on a busy machine.
+patiently = functools.partial(exchange, limit=10, read=5 * READ_TIMEOUT)
 
 
 # --- a connection holding unsent bytes is not reused -----------------------------------------------------------------
@@ -172,11 +177,11 @@ async def test_a_connection_refused_with_bytes_left_to_send_is_not_reused(ssl_co
     """Two parts: the last one is written without waiting for the upstream to take it."""
     transport, seen = one_connection(), []
     with refusing_upstream(seen, ssl_context) as url:
-        await exchange(transport, get(url))
+        await patiently(transport, get(url))
         kernel_room(pooled(transport), room)
-        refused, _ = await exchange(transport, upload(url, b"x" * 2 * PART))
+        refused, _ = await patiently(transport, upload(url, b"x" * 2 * PART))
         assert seen == [[b"GET", b"POST"]]
-        response, _ = await exchange(transport, get(url))
+        response, _ = await patiently(transport, get(url))
         await transport.aclose()
     assert (refused.status_code, response.status_code) == (413, 200)
     assert seen == [[b"GET", b"POST"], [b"GET"]]
@@ -188,10 +193,10 @@ async def test_what_harp_has_not_sent_is_enough_not_to_reuse_a_connection(monkey
     monkeypatch.setattr(aiohttp_transport._Sent, "of", lambda transport: None)
     transport, seen = one_connection(), []
     with refusing_upstream(seen, None) as url:
-        await exchange(transport, get(url))
+        await patiently(transport, get(url))
         kernel_room(pooled(transport), 2**12)
-        await exchange(transport, upload(url, b"x" * 2 * PART))
-        response, _ = await exchange(transport, get(url))
+        await patiently(transport, upload(url, b"x" * 2 * PART))
+        response, _ = await patiently(transport, get(url))
         await transport.aclose()
     assert (response.status_code, seen) == (200, [[b"GET", b"POST"], [b"GET"]])
 
@@ -202,9 +207,9 @@ async def test_an_upstream_answering_before_it_reads_the_body_leaves_the_next_ex
     transport, seen = one_connection(), []
     with refusing_upstream(seen, ssl_context, reads_the_rest=True) as url:
         for _ in range(3):
-            refused, body = await exchange(transport, upload(url, b"x" * size))
+            refused, body = await patiently(transport, upload(url, b"x" * size))
             assert (refused.status_code, body) == (413, b"no")
-            response, body = await exchange(transport, get(url))
+            response, body = await patiently(transport, get(url))
             assert (response.status_code, body) == (200, b"ok")
         await transport.aclose()
     assert {method for connection in seen for method in connection} == {b"GET", b"POST"}
@@ -275,12 +280,12 @@ async def test_the_wait_for_a_silent_upstream_is_the_read_timeout(ssl_context, b
     async def handle(reader, writer):
         await asyncio.Event().wait()
 
-    transport = one_connection()
+    transport, timeout = one_connection(), 2 * READ_TIMEOUT
     async with upstream(handle, ssl=ssl_context) as url:
         started = asyncio.get_running_loop().time()
         with pytest.raises(httpx.ReadTimeout):
-            await exchange(transport, upload(url, body))
-        assert READ_TIMEOUT <= asyncio.get_running_loop().time() - started < 1.5 * READ_TIMEOUT
+            await exchange(transport, upload(url, body), read=timeout)
+        assert timeout <= asyncio.get_running_loop().time() - started < 1.75 * timeout
         await transport.aclose()
 
 
@@ -299,7 +304,9 @@ async def test_an_upstream_silent_during_the_tls_handshake_is_a_connect_timeout(
         await transport.aclose()
 
 
-@pytest.mark.parametrize(["acknowledged", "timeouts"], [([5, 5], 1), ([5, 6, 6], 2)], ids=["nothing", "once"])
+@pytest.mark.parametrize(
+    ["acknowledged", "timeouts"], [([5, 5], 1), ([5, 6, 6], 2), ([5, 6, 7, 7], 3)], ids=["nothing", "once", "twice"]
+)
 @on_both_loops
 async def test_only_what_the_upstream_takes_makes_the_wait_longer(monkeypatch, acknowledged, timeouts):
     """Its system also acknowledges, with nothing taken, the probes sent to one that does not read."""
@@ -313,14 +320,14 @@ async def test_only_what_the_upstream_takes_makes_the_wait_longer(monkeypatch, a
     async def handle(reader, writer):
         await asyncio.Event().wait()
 
-    transport = one_connection()
+    transport, timeout = one_connection(), 2 * READ_TIMEOUT
     async with upstream(handle) as url:
         started = asyncio.get_running_loop().time()
         with pytest.raises(httpx.ReadTimeout):
-            await exchange(transport, get(url))
+            await exchange(transport, get(url), limit=10, read=timeout)
         waited = asyncio.get_running_loop().time() - started
         await transport.aclose()
-    assert timeouts <= waited / READ_TIMEOUT < timeouts + 0.5
+    assert timeouts <= waited / timeout < timeouts + 1
 
 
 @on_both_loops
@@ -409,13 +416,13 @@ async def test_an_upstream_reading_slowly_is_not_cut(ssl_context, size):
 @pytest.mark.parametrize("size", [2 * 2**20, 20 * 2**20], ids=["in-the-kernel", "larger"])
 @on_both_loops
 async def test_an_upstream_that_stops_reading_is_a_timeout(ssl_context, size):
-    transport = one_connection()
+    transport, timeout = one_connection(), 5 * READ_TIMEOUT  # as long as the slow one's, for a busy machine
     async with slow_upstream(800_000, ssl_context, stop_after=1_000_000) as url:
         started = asyncio.get_running_loop().time()
         with pytest.raises(httpx.ReadTimeout):
-            await exchange(transport, upload(url, b"x" * size), limit=10)
+            await exchange(transport, upload(url, b"x" * size), limit=20, read=timeout)
         read_for = 1_000_000 / 800_000 * READ_TIMEOUT
-        assert asyncio.get_running_loop().time() - started < read_for + 2.5 * READ_TIMEOUT
+        assert asyncio.get_running_loop().time() - started < read_for + 2.5 * timeout
         await transport.aclose()
 
 

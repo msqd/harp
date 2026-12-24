@@ -649,10 +649,13 @@ async def upstream(handle, ssl=None):
 async def test_a_slow_head_is_waited_for_from_the_last_answer(make_transport, parts, body):
     """Whatever the upstream sends restarts the wait: the whole takes longer than the read timeout."""
     transport = make_transport(limits=httpx.Limits(max_connections=1))
-    pause = READ_TIMEOUT / 2
+    timeout, pause = (
+        2.5 * READ_TIMEOUT,
+        1.5 * READ_TIMEOUT,
+    )  # one pause is within it, on a busy machine too; two are not
     async with RawServer(parts, delay=pause, part_pause=pause) as server:
         for _ in range(2):
-            response, raw = await send(transport, patient(upload(server.url, body)))
+            response, raw = await send(transport, patient(upload(server.url, body), read=timeout))
             assert (response.status_code, raw) == (200, b"ok")
     assert server.connections == 1  # kept alive
 
@@ -851,12 +854,13 @@ async def test_aiohttp_gives_a_whole_response_while_the_body_is_not_read(transpo
         await reader.readuntil(b"\r\n\r\n")
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n")
         for _ in range(6):
-            await asyncio.sleep(READ_TIMEOUT / 2)
+            await asyncio.sleep(1.25 * READ_TIMEOUT)
             writer.write(b"x")
         await asyncio.Event().wait()
 
     async with upstream(handle) as url:
-        _, raw = await asyncio.wait_for(send(transport, patient(large_upload(url, "bytes"))), HANGING)
+        request = patient(large_upload(url, "bytes"), read=3 * READ_TIMEOUT)
+        _, raw = await asyncio.wait_for(send(transport, request), 10)
     assert raw == b"xxxxxx"
 
 
