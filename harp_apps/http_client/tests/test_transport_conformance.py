@@ -911,21 +911,3 @@ async def test_aiohttp_bounds_the_wait_for_an_upstream_leaving_before_it_read_th
     async with upstream(handle) as url:
         with pytest.raises(httpx.ReadTimeout):
             await asyncio.wait_for(send(transport, patient(upload(url, fill()))), HANGING)
-
-
-async def test_aiohttp_bounds_the_write_of_the_end_of_a_body():
-    """The last bytes (`0`) can be those the socket does not take."""
-    from harp_apps.http_client.aiohttp_transport import _StreamedBody
-
-    class Writer:
-        async def write(self, chunk):
-            pass
-
-        async def write_eof(self):
-            await asyncio.Event().wait()
-
-    body = _StreamedBody(_chunks())
-    body.read_timeout = 0.05
-    writing = asyncio.ensure_future(body.write_with_length(Writer(), None))
-    await asyncio.wait([writing], timeout=1)
-    assert writing.done() and isinstance(writing.exception(), asyncio.TimeoutError)

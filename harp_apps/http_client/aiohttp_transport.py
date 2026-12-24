@@ -1,8 +1,10 @@
 import asyncio
-import functools
 import os
+import socket
 import ssl
-from typing import AsyncIterator, Optional, Union
+import struct
+import sys
+from typing import AsyncIterator, NamedTuple, Optional, Union
 
 import aiohttp
 import certifi
@@ -25,7 +27,7 @@ DEFAULT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=Non
 MAX_LINE_SIZE = MAX_FIELD_SIZE = 16384
 MAX_HEADERS = 256
 
-#: What the upstream has the read timeout to take, of a request body, about: aiohttp waits for the socket past that much.
+#: How much of a request body is written at once: aiohttp waits for the socket past that much.
 BODY_PART_SIZE = 65536
 
 
@@ -59,23 +61,63 @@ def _translate(exc: BaseException, request: httpx.Request) -> httpx.TransportErr
     return httpx.TransportError(str(exc) or type(exc).__name__, request=request)
 
 
+#: tcpi_last_ack_recv, tcpi_bytes_acked and tcpi_notsent_bytes, in the `struct tcp_info` of linux/tcp.h.
+_TCP_INFO = struct.Struct("=56xI60xQ16xI")
+
+
+class _Sent(NamedTuple):
+    """What the Linux kernel tells of the bytes given to a socket."""
+
+    since_acknowledged: float  # seconds since the upstream last acknowledged some
+    acknowledged: int  # bytes
+    unsent: int  # bytes
+
+    @classmethod
+    def of(cls, transport: Optional[asyncio.BaseTransport]) -> Optional["_Sent"]:
+        """None on the other systems, or once the socket is closed."""
+        if sys.platform != "linux" or transport is None:
+            return None
+        try:
+            info = transport.get_extra_info("socket").getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, _TCP_INFO.size)
+            since_acknowledged, acknowledged, unsent = _TCP_INFO.unpack(info)
+        except (AttributeError, OSError, struct.error):
+            return None
+        return cls(since_acknowledged / 1000, acknowledged, unsent)
+
+
 class _Protocol(ResponseHandler):
     """
-    aiohttp's connection, waiting for a response head no longer than the read timeout: aiohttp stops counting at an
-    interim (1xx) response. As with httpx, whatever the upstream sends restarts the wait, and it does not run while the
-    request is being written (`_BoundedWriter` counts then).
+    aiohttp's connection, bounding every wait for the upstream until the response head: aiohttp only counts the read
+    timeout from the end of the request to the first interim (1xx) response.
+
+    It runs while the upstream takes no more of the request, and once the request is written. It does not while the
+    request waits for its client. As with httpx, whatever the upstream sends restarts it. So does what it takes of the
+    request: megabytes can be left to read in the socket, which alone says nothing before a large room is free.
     """
 
     _awaits_head = False
     _writes_request = False
+    _acknowledged = 0  # when the wait started
 
     def set_response_params(self, **params) -> None:  # a request starts
         self._awaits_head = self._writes_request = True
         super().set_response_params(**params)
+        self._bound_the_wait()
+
+    def pause_writing(self) -> None:
+        super().pause_writing()
+        self._bound_the_wait()
+
+    def resume_writing(self) -> None:
+        super().resume_writing()
+        self._bound_the_wait()
 
     def start_timeout(self) -> None:  # the request is written
         self._writes_request = False
-        super().start_timeout()
+        if self._awaits_head:
+            self._bound_the_wait()
+        else:
+            super().start_timeout()
 
     def feed_data(self, data, size: int = 0) -> None:
         message, _ = data
@@ -93,52 +135,67 @@ class _Protocol(ResponseHandler):
 
     def _bound_the_wait(self) -> None:
         if self._awaits_head and self.exception() is None:
-            if self._writes_request:
+            if self._writes_request and not self.writing_paused:
                 self._drop_timeout()
             else:
                 self._reschedule_timeout()
+                if sent := _Sent.of(self.transport):
+                    self._acknowledged = sent.acknowledged
+
+    def _on_read_timeout(self) -> None:
+        if self._awaits_head and (sent := _Sent.of(self.transport)) and sent.acknowledged > self._acknowledged:
+            left = self._read_timeout - sent.since_acknowledged
+            if left > 0:
+                self._acknowledged = sent.acknowledged
+                self._read_timeout_handle = self._loop.call_later(left, self._on_read_timeout)
+                return
+        super()._on_read_timeout()
+
+    def _holds_unsent_bytes(self) -> bool:
+        if self.transport is None:
+            return False
+        if self.writing_paused or self.transport.get_write_buffer_size():
+            return True
+        # Over TLS, asyncio and uvloop do not count what waits under the encryption: the kernel's own buffer is then full.
+        sent = _Sent.of(self.transport)
+        return sent is not None and sent.unsent > 0
+
+    @property
+    def should_close(self) -> bool:
+        # Only an upstream answering before it has read the whole request leaves bytes to send. It may never read them, and
+        # the next request would wait behind them.
+        return super().should_close or self._holds_unsent_bytes()
 
     def close(self) -> None:
         # Closed nicely, a socket stays open until the upstream reads what is left to send: maybe never.
-        if self._awaits_head or (self.transport is not None and self.transport.get_write_buffer_size()):
+        if self._awaits_head or self._holds_unsent_bytes():
             self.abort()
         else:
             super().close()
 
 
-class _BoundedWriter:
-    """Writes a request body by parts, the upstream having the read timeout to take each: the time it takes in all does
-    not count."""
+class _WriterByParts:
+    """Writes a request body by parts, waiting for the upstream to take them: given whole, it would be encrypted and
+    copied at once over TLS, and count as written."""
 
-    def __init__(self, writer: aiohttp.abc.AbstractStreamWriter, timeout: Optional[float]):
+    def __init__(self, writer: aiohttp.abc.AbstractStreamWriter):
         self._writer = writer
-        self._timeout = timeout
 
     async def write(self, chunk: bytes) -> None:
         for start in range(0, len(chunk), BODY_PART_SIZE):
-            async with asyncio.timeout(self._timeout):
-                await self._writer.write(chunk[start : start + BODY_PART_SIZE])
-
-    async def write_eof(self) -> None:
-        # aiohttp calls it right after, with no bound: a second call does nothing.
-        async with asyncio.timeout(self._timeout):
-            await self._writer.write_eof()
+            await self._writer.write(chunk[start : start + BODY_PART_SIZE])
 
 
-class _BoundedPayload:
-    read_timeout: Optional[float] = None
-
+class _PayloadByParts:
     async def write_with_length(self, writer: aiohttp.abc.AbstractStreamWriter, content_length: Optional[int]) -> None:
-        bounded = _BoundedWriter(writer, self.read_timeout)
-        await super().write_with_length(bounded, content_length)
-        await bounded.write_eof()
+        await super().write_with_length(_WriterByParts(writer), content_length)
 
 
-class _Body(_BoundedPayload, BytesPayload):
+class _Body(_PayloadByParts, BytesPayload):
     pass
 
 
-class _StreamedBody(_BoundedPayload, AsyncIterablePayload):
+class _StreamedBody(_PayloadByParts, AsyncIterablePayload):
     pass
 
 
@@ -170,6 +227,22 @@ class _ResponseStream(httpx.AsyncByteStream):
 HTTPX_ONLY_ARGUMENTS = ("cert", "proxy", "uds", "local_address", "socket_options", "trust_env")
 
 _WAY_OUT = " Set `http_client.transport.type: httpx.AsyncHTTPTransport` to keep httpx's transport."
+
+
+_UNSUPPORTED_AIOHTTP = (
+    f"aiohttp {aiohttp.__version__} does not let HARP make its connections, so nothing would bound some of the waits for "
+    "an upstream: install a version HARP supports." + _WAY_OUT
+)
+
+
+def _check_connector() -> None:
+    """Fails at startup if aiohttp dropped the private attribute that sets the class of its connections."""
+    loop = asyncio.SelectorEventLoop()  # never run: a connector wants one, and the session's is not known yet
+    try:
+        if not hasattr(aiohttp.BaseConnector(loop=loop), "_factory"):
+            raise RuntimeError(_UNSUPPORTED_AIOHTTP)
+    finally:
+        loop.close()
 
 
 def _trusted_certificates() -> ssl.SSLContext:
@@ -229,6 +302,12 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         self._verify = verify
         self._limits = limits
         self._session: Optional[aiohttp.ClientSession] = None
+        self._makes_connections = False
+        _check_connector()
+
+    def _make_connection(self) -> _Protocol:
+        self._makes_connections = True
+        return _Protocol(loop=asyncio.get_running_loop())
 
     def _get_session(self) -> aiohttp.ClientSession:
         # Created on first use: it must belong to the running loop, which the service container does not know.
@@ -239,7 +318,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 ssl=self._verify if isinstance(self._verify, ssl.SSLContext) else (None if self._verify else False),
             )
             # aiohttp gives no other way to choose the class of its connections.
-            connector._factory = functools.partial(_Protocol, loop=asyncio.get_running_loop())
+            connector._factory = self._make_connection
             session = aiohttp.ClientSession(
                 connector=connector,
                 cookie_jar=aiohttp.DummyCookieJar(),
@@ -268,7 +347,6 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         chunked = "transfer-encoding" in request.headers
         body = _StreamedBody(request.stream) if chunked else _Body(await request.aread())
-        body.read_timeout = request.extensions.get("timeout", {}).get("read")
         # Built by hand: aiohttp merges what it is given as a list or a dict, and duplicates in other casings are lost.
         content_lengths = {value for name, value in request.headers.raw if name.lower() == b"content-length"}
         if len(content_lengths) > 1:
@@ -298,6 +376,10 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         finally:
             # Read above into the request: the response stream keeps the request, and must not keep its body.
             release_body(request)
+
+        if not self._makes_connections:
+            response.close()
+            raise RuntimeError(_UNSUPPORTED_AIOHTTP)
 
         return httpx.Response(
             response.status,

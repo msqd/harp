@@ -87,8 +87,18 @@ a message naming ``httpx.AsyncHTTPTransport``. ``verify: true`` trusts what http
 certifi. The ``write`` timeout is not applied, an ``Expect`` header is left out, the upstream connection is HTTP/1.1 only (responses always report
 HTTP/1.1), and response parsing is stricter than httpx's: a response with both ``Content-Length`` and
 ``Transfer-Encoding``, or a 204 with a body, answers 502. The ``read`` timeout bounds each wait: for the
-upstream to take a part of the request body (about 64 KiB, so a slow upstream is not cut while it reads), for the
-response head, for a chunk of the response body. An interim response (1xx) restarts the wait for the head. A response head is refused (502) past 16 KiB for one line and 256 headers.
+upstream to take more of the request, for the response head, for a chunk of the response body. An interim response (1xx)
+restarts the wait for the head. A response head is refused (502) past 16 KiB for one line and 256 headers.
+
+With the aiohttp transport on Linux, an upstream reading a request body slowly but steadily is not cut: the ``read``
+timeout starts again each time the upstream's system acknowledges some of it. That comes in steps, whose size depends on
+the receive buffer of the upstream: in our measures, 200 kB read in each timeout was always enough, 100 kB was not. With the
+default timeout of 30 seconds, this is less than 10 kB/s. An upstream that stops reading part-way is cut after one to two
+timeouts. On other systems, HARP only knows that its own socket has room again, which can take megabytes: raise the timeout
+for slow upstreams there.
+
+An upstream connection with some of the request left to send when the response ends (the upstream answered before it read
+the body) is closed, not reused.
 
 The startup log names the upstream transport and the event loop in use.
 
