@@ -100,6 +100,10 @@ characters, non-printable characters replaced by ``?``) and ``transaction`` (the
 the client sent is logged as ``client_request_id`` when it is 1 to 128 printable ASCII characters; any other value is
 ignored, to keep forged lines and oversized values out of the logs.
 
+The non-printable characters of ``path`` and ``method``, control characters included, are written as escape sequences
+(a line feed as ``\n``, an escape character as ``\x1b``), whose backslash the ``json`` format doubles, as in any JSON
+string (``"path": "/a\\nb"``).
+
 .. code-block:: json
 
     {"event": "access", "logger": "hypercorn.access", "method": "GET", "path": "/slow", "status": 200,

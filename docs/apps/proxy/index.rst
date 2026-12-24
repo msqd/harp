@@ -223,6 +223,9 @@ it gives the client as long as a part, without the part: ``client_write_timeout`
 ``min_response_body_rate`` set to ``0``. The connection is reset then. An HTTP/2
 connection whose client reads nothing gets the same time to send the reset of a cut stream, then is reset.
 
+A client still sending its request body after HARP has answered is disconnected after the keep-alive timeout (5
+seconds), over HTTP/2 once its connection has no other request in progress. HTTP/2 priorities are ignored.
+
 **A client reading in bursts can be cut.** The deadline of a part runs from the moment HARP hands it over. A client
 limiting its own rate, such as ``curl --limit-rate``, takes what the kernel buffered for it (several MiB on Linux) in
 one burst, then pauses until its average falls back to its limit. A pause longer than the deadline of a part cuts it:

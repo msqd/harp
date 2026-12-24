@@ -236,6 +236,7 @@ async def test_the_server_stops_after_a_connection_failed(failing_ping, server, 
     client = await connect(server)
     client.connection.ping(FAILING_PING)
     client.writer.write(client.connection.data_to_send())
+    assert await server.released()
 
     assert await server.stop()
 
