@@ -4,15 +4,20 @@ its keep-alive timeout, never one with requests, on both loops HARP runs on."""
 import asyncio
 import errno
 import gc
+import re
 import socket
 import struct
 from contextlib import suppress
+from unittest.mock import Mock
 
 import h2.events
 import pytest
 from hypercorn.asyncio.tcp_server import TCPServer
 from hypercorn.config import Config
+from hypercorn.events import RawData
+from hypercorn.protocol import ProtocolWrapper
 
+from harp.config.adapters import hypercorn as adapter
 from harp.config.adapters.hypercorn import DRAIN_TIMER
 
 from .hypercorn_server import LARGE, Client, Server, connection_tasks, headers
@@ -21,6 +26,7 @@ KEEP_ALIVE = 0.5
 #: The time given to what must happen, far more than it takes: the machine running the tests may be busy.
 BOUND = 10
 PART = b"x" * 65536
+NON_ASCII = "é".encode()
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +35,8 @@ def keep_alive_timeout(run, monkeypatch):
 
 
 def connections() -> list[TCPServer]:
-    return [obj for obj in gc.get_objects() if isinstance(obj, TCPServer)]
+    loop = asyncio.get_running_loop()  # not what is left of another test
+    return [obj for obj in gc.get_objects() if isinstance(obj, TCPServer) and obj.loop is loop]
 
 
 def server_writers() -> list[asyncio.StreamWriter]:
@@ -500,3 +507,265 @@ def test_http2_resetting_a_stream_already_answered_does_not_keep_the_connection(
         assert await closed_after(client) < 2
 
     serve(scenario)
+
+
+@pytest.fixture
+def errors(monkeypatch):
+    """What the adapter logs of the connections that fail: the errors of each."""
+    logger = Mock()
+    monkeypatch.setattr(adapter, "logger", logger)
+    return lambda: [call.kwargs["errors"] for call in logger.error.call_args_list]
+
+
+#: What a server fails on when it handles a part received that holds it, see :func:`failure`.
+FAILING = b"failing!"
+
+
+@pytest.fixture
+def failure(monkeypatch):
+    """Stands for any failure of the server while it handles what it receives, held until the event returned is set."""
+    held = asyncio.Event()
+    handle = ProtocolWrapper.handle
+
+    async def fail(self, event):
+        if isinstance(event, RawData) and FAILING in event.data:
+            await held.wait()
+            raise RuntimeError(f"a message that can hold a path: {event.data}")
+        await handle(self, event)
+
+    monkeypatch.setattr(ProtocolWrapper, "handle", fail)
+    return held
+
+
+async def http1_failing(server, app):
+    return await http1(server, FAILING)
+
+
+async def http1_failing_during_a_request(server, app):
+    sock = await http1(server, request("/unanswered", "POST", "Content-Length: 100"))
+    await app.answering.wait()
+    await asyncio.get_running_loop().sock_sendall(sock, FAILING)
+    return sock
+
+
+async def http2_failing_during_a_request(server, app):
+    client = await http2(server, b"/unanswered")
+    await app.answering.wait()
+    client.connection.ping(FAILING)
+    await client.flush()
+    return client
+
+
+async def http2_failing_during_a_download(server, app):
+    client = await http2_downloading(server, app)
+    client.connection.ping(FAILING)
+    await client.flush()
+    return client
+
+
+@pytest.mark.parametrize(
+    "connect",
+    [
+        http1_failing,
+        http1_failing_during_a_request,
+        http2_failing_during_a_request,
+        http2_failing_during_a_download,
+    ],
+)
+def test_a_failure_ends_its_connection_only_and_is_logged_without_its_message(serve, errors, failure, connect):
+    async def scenario(server, app):
+        tasks = asyncio.all_tasks()
+        client = await connect(server, app)
+        failure.set()
+        async with asyncio.timeout(BOUND):
+            while not errors():
+                await asyncio.sleep(0.01)
+        assert await server.released(within=BOUND)
+        async with asyncio.timeout(BOUND):
+            while asyncio.all_tasks() - tasks:
+                await asyncio.sleep(0.01)
+        sock = await http1(server, request("/"))
+        await read_until(sock, b"ok")
+        del client  # held until there
+
+    serve(scenario)
+    ((error,),) = errors()
+    assert re.fullmatch(r"RuntimeError at .*test_hypercorn_endings\.py:\d+", error)
+
+
+def test_a_failure_during_a_stop_leaves_the_requests_of_the_other_connections_alone(run, monkeypatch, errors, failure):
+    monkeypatch.setattr(Config, "graceful_timeout", 20)
+
+    async def scenario(server):
+        failing = await http2_failing_during_a_request(server, server.app)
+        server.app.answering.clear()
+        sock = await http1(server, request("/pending"))
+        await server.app.answering.wait()
+        server.shutdown.set()
+        await asyncio.sleep(0.1)
+        failure.set()
+        async with asyncio.timeout(BOUND):
+            while not errors():
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)  # the time for the server to end on it
+        server.app.answer.set()
+
+        assert (await read_to_the_end(sock)).endswith(b"ok")
+        assert await server.stop(within=BOUND)
+        del failing  # held until there
+
+    run(scenario, Application())
+    assert len(errors()) == 1
+
+
+def websocket(protocol: bytes) -> bytes:
+    lines = ["Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: AAAA"]
+    return request("/", "GET", *lines)[:-2] + b"Sec-WebSocket-Protocol: " + protocol + b"\r\n\r\n"
+
+
+H2C = request("/", "GET", "Connection: Upgrade, HTTP2-Settings", "Upgrade: h2c", "HTTP2-Settings: AAMAAABkAAQAAP__")
+
+
+async def http1_malformed_websocket(server):
+    return await http1(server, websocket(NON_ASCII))
+
+
+async def http2_malformed_websocket(server):
+    client = await Client.connect(server.port)
+    malformed = [
+        (b":protocol", b"websocket"),
+        (b"sec-websocket-version", b"13"),
+        (b"sec-websocket-protocol", NON_ASCII),
+    ]
+    await client.request(1, [*headers(method=b"CONNECT"), *malformed], end_stream=False)
+    return client
+
+
+async def http1_h2c_upgrade(server):
+    return await http1(server, H2C)
+
+
+def test_http1_a_websocket_with_a_malformed_header_is_refused(serve, errors):
+    async def scenario(server, app):
+        sock = await http1_malformed_websocket(server)
+        assert (await read_to_the_end(sock)).startswith(b"HTTP/1.1 400")
+        assert await server.released(within=BOUND)
+
+    serve(scenario)
+    assert not errors()
+
+
+def test_http2_a_websocket_with_a_malformed_header_is_refused(serve, errors):
+    async def scenario(server, app):
+        client = await http2_malformed_websocket(server)
+        assert await client.status(1, within=BOUND) == 400
+        assert await closed_after(client) < KEEP_ALIVE + 5
+
+    serve(scenario)
+    assert not errors()
+
+
+@pytest.mark.parametrize("connect", [http1_malformed_websocket, http2_malformed_websocket, http1_h2c_upgrade])
+def test_a_request_the_server_fails_on_during_a_stop_does_not_fail_the_stop(run, monkeypatch, errors, connect):
+    received, held = asyncio.Event(), asyncio.Event()
+    handle = ProtocolWrapper.handle
+
+    async def handle_during_the_stop(self, event):
+        if isinstance(event, RawData) and event.data:
+            received.set()
+            await held.wait()
+        await handle(self, event)
+
+    monkeypatch.setattr(ProtocolWrapper, "handle", handle_during_the_stop)
+    monkeypatch.setattr(Config, "graceful_timeout", 20)
+
+    async def scenario(server):
+        client = await connect(server)
+        await asyncio.wait_for(received.wait(), BOUND)
+        server.shutdown.set()
+        await asyncio.sleep(0.1)
+        held.set()
+        assert await server.stop(within=BOUND)
+        del client  # held until there
+
+    run(scenario, Application())
+    assert len(errors()) == (connect is http1_h2c_upgrade)
+
+
+@pytest.mark.parametrize(
+    "connect",
+    [
+        http1_idle,
+        http1_answered_early,
+        http1_failing_during_a_request,
+        http2_idle,
+        http2_failing_during_a_request,
+        http2_failing_during_a_download,
+    ],
+)
+def test_a_failure_of_the_closing_itself_releases_the_connection(serve, monkeypatch, errors, failure, connect):
+    async def fail(self):
+        raise ValueError("a failure of the closing")
+
+    async def scenario(server, app):
+        monkeypatch.setattr(TCPServer, "_close", fail)
+        client = await connect(server, app)
+        writers = server_writers()  # held: collected, they would be closed
+        failure.set()
+        assert await server.released(within=BOUND)
+        await asyncio.sleep(0.05)
+        assert all(writer.get_extra_info("socket").fileno() == -1 for writer in writers)
+        del client  # held until there
+
+    serve(scenario)
+    assert errors() and all(re.match("ValueError at ", failed[0]) for failed in errors())
+
+
+def test_a_failure_of_the_closing_cancels_the_drain_timer(serve, monkeypatch, errors):
+    async def fail(self):
+        raise ValueError("a failure of the closing")
+
+    async def scenario(server, app):
+        sock = await http1(server, request("/held"), receive_buffer=4096)
+        async with asyncio.timeout(BOUND):  # started by the keep-alive timeout, the client reading nothing
+            while not (timers := [getattr(obj, DRAIN_TIMER) for obj in connections() if hasattr(obj, DRAIN_TIMER)]):
+                await asyncio.sleep(0.01)
+        monkeypatch.setattr(asyncio.StreamWriter, "wait_closed", fail)
+        lose(sock, errno.ETIMEDOUT)
+        assert await server.released(within=BOUND)
+        assert [timer.cancelled() for timer in timers] == [True]
+
+    serve(scenario)
+    assert len(errors()) == 1
+
+
+def test_every_failure_of_a_connection_is_logged_with_what_led_to_it():
+    def fail(error):
+        raise error
+
+    try:
+        try:
+            fail(KeyError("first"))
+        finally:
+            raise ExceptionGroup("", [ValueError("no traceback"), ExceptionGroup("", [OSError("nested")])])
+    except ExceptionGroup as exc:
+        found = adapter._origins(exc)
+
+    assert sorted(error.partition(" at ")[0] for error in found) == ["KeyError", "OSError", "ValueError"]
+
+
+def test_a_connection_cancelled_is_not_a_failure(serve, errors):
+    async def scenario(server, app):
+        sock = await http1(server, request("/unanswered"))
+        await app.answering.wait()
+        (task,) = (
+            task
+            for task in connection_tasks()
+            if task.get_coro().cr_frame.f_locals["writer"].get_extra_info("peername") == sock.getsockname()
+        )
+        task.cancel()
+        await asyncio.wait({task}, timeout=BOUND)
+        assert task.cancelled()
+
+    serve(scenario)
+    assert not errors()

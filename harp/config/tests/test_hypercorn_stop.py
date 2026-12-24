@@ -2,12 +2,14 @@
 
 import asyncio
 import socket
-from contextlib import suppress
+from unittest.mock import Mock
 
 import h2.events
 import pytest
 from hypercorn.asyncio.worker_context import AsyncioSingleTask
 from hypercorn.config import Config
+
+from harp.config.adapters import hypercorn as adapter
 
 from .hypercorn_server import GRACEFUL_TIMEOUT, LARGE, SOON, Client, Server, connection_tasks, headers
 
@@ -281,7 +283,9 @@ def test_outside_a_stop_a_failure_to_start_the_idle_timer_is_not_hidden(run, mon
     assert ["unexpected"] == [str(record.exc_info[1]) for record in caplog.records if record.exc_info]
 
 
-def test_another_failure_of_a_cancelled_request_is_not_hidden(run, monkeypatch):
+def test_another_failure_of_a_cancelled_request_is_logged_and_does_not_fail_the_stop(run, monkeypatch):
+    logger = Mock()
+    monkeypatch.setattr(adapter, "logger", logger)
     stop_timer = AsyncioSingleTask.stop
 
     async def fail_in_a_cancelled_request(self):
@@ -292,13 +296,10 @@ def test_another_failure_of_a_cancelled_request_is_not_hidden(run, monkeypatch):
 
     async def scenario(server):
         client = await http1_waiting_for_its_answer(server)
-        connections = connection_tasks()
         monkeypatch.setattr(AsyncioSingleTask, "stop", fail_in_a_cancelled_request)
-        asyncio.get_running_loop().set_exception_handler(lambda *_: None)
-        with suppress(ExceptionGroup):
-            await stop(server)
+        await stop(server)
         del client  # held until there
-        (failure,) = (task.exception() for task in connections if not task.cancelled() and task.exception())
-        assert [str(exc) for exc in failure.exceptions] == ["unexpected"]
 
     run(scenario)
+    (failure,) = (call.kwargs["errors"] for call in logger.error.call_args_list)
+    assert [error.partition(" at ")[0] for error in failure] == ["RuntimeError"]
