@@ -372,23 +372,23 @@ def test_nothing_is_told_without_a_transport():
 HELD = 2**20
 
 
-def slow_upstream(rate, ssl_context, stop_after=None):
+def slow_upstream(rate, ssl_context, stop_after=None, size=None):
     """
     Reads a body steadily, that many bytes each read timeout, then answers. It stops for ever where asked.
     It does not pause in the last bytes: once its side holds them all, nothing shows that it reads, and it has a single
-    read timeout to answer.
+    read timeout to answer. It counts the `x` of the body, and is told its size where the request is chunked.
     """
 
     async def handle(reader, writer):
         head = await reader.readuntil(b"\r\n\r\n")
-        left = _length(head)
+        total = left = size or _length(head)
         stop_at = left - stop_after if stop_after else 0
         clock = asyncio.get_running_loop().time
-        started, size = clock(), left
+        started = clock()
         while left > stop_at:
-            left -= len(await reader.read(min(left, 2**14)))
+            left -= (await reader.read(min(left, 2**14))).count(b"x")
             if left > HELD:
-                await asyncio.sleep(started + (size - left) * READ_TIMEOUT / rate - clock())
+                await asyncio.sleep(started + (total - left) * READ_TIMEOUT / rate - clock())
         if left:
             await asyncio.Event().wait()
         writer.write(OK)
@@ -409,6 +409,34 @@ async def test_an_upstream_reading_slowly_is_not_cut(ssl_context, size):
         started = asyncio.get_running_loop().time()
         response, _ = await exchange(transport, upload(url, b"x" * size), limit=20, read=timeout)
         assert asyncio.get_running_loop().time() - started > 1.25 * timeout
+        await transport.aclose()
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["bytes", "one-chunk-of-a-stream"])
+@on_both_loops
+async def test_an_upstream_reading_slowly_over_tls_is_not_cut_where_the_kernel_tells_nothing(
+    monkeypatch,
+    tls,  # noqa: F811
+    streamed,
+):
+    """
+    The wait for the answer then starts once the body is written: over TLS, not before the upstream has taken most of
+    it. Given whole, it would be encrypted and count as written at once.
+    """
+    monkeypatch.setattr(aiohttp_transport._Sent, "of", lambda transport: None)
+    size = 24 * 2**20
+
+    async def one_chunk():
+        yield b"x" * size
+
+    transport, timeout = one_connection(), 3 * READ_TIMEOUT
+    async with slow_upstream(4_000_000, tls, size=size) as url:
+        started = asyncio.get_running_loop().time()
+        response, _ = await exchange(
+            transport, upload(url, one_chunk() if streamed else b"x" * size), limit=20, read=timeout
+        )
+        assert asyncio.get_running_loop().time() - started > 1.5 * timeout
         await transport.aclose()
     assert response.status_code == 200
 
