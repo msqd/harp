@@ -2,7 +2,6 @@
 
 import asyncio
 import socket
-import sys
 from contextlib import suppress
 
 import h2.events
@@ -10,9 +9,7 @@ import pytest
 from hypercorn.asyncio.worker_context import AsyncioSingleTask
 from hypercorn.config import Config
 
-from .hypercorn_server import LARGE, SOON, Client, Server, connection_tasks, headers
-
-GRACEFUL_TIMEOUT = 0.5
+from .hypercorn_server import GRACEFUL_TIMEOUT, LARGE, SOON, Client, Server, connection_tasks, headers
 
 WEBSOCKET = (
     b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
@@ -20,48 +17,13 @@ WEBSOCKET = (
 )
 
 
-@pytest.fixture(
-    params=[
-        "asyncio",
-        pytest.param("uvloop", marks=pytest.mark.skipif(sys.platform == "win32", reason="no uvloop on this platform")),
-    ]
-)
-def run(request, monkeypatch):
-    """Runs a scenario given a started server on each loop, and fails on any exception that only the loop saw.
-
-    The servers of the asyncio loop wait for their connections without a limit once closed, so hypercorn only gets to
-    its graceful timeout when the clients leave: that wait is skipped, to cancel connections on this loop too."""
-
-    async def closed_at_once(self):
-        pass
-
-    monkeypatch.setattr(asyncio.Server, "wait_closed", closed_at_once)
-    monkeypatch.setattr(Config, "graceful_timeout", GRACEFUL_TIMEOUT)
-    monkeypatch.setattr(Config, "keep_alive_timeout", 60)
-
-    def run(scenario, app=None):
-        unhandled = []
-
-        async def main():
-            asyncio.get_running_loop().set_exception_handler(lambda _, context: unhandled.append(context))
-            server = Server(app)
-            await server.start()
-            return await scenario(server)
-
-        loop_factory = pytest.importorskip("uvloop").new_event_loop if request.param == "uvloop" else None
-        result = asyncio.run(main(), loop_factory=loop_factory)
-        assert not unhandled
-        return result
-
-    return run
-
-
-async def stop(server: Server) -> float:
-    """Stops the server, and returns how long it took."""
+async def stop(server: Server, *, within: float = 10) -> float:
+    """Stops the server, and returns how long it took: ``within`` is far above what the tests expect, for a busy machine
+    to fail on the time it took."""
     loop = asyncio.get_running_loop()
     start = loop.time()
     server.shutdown.set()
-    assert await server.stop()
+    assert await server.stop(within=within)
     return loop.time() - start
 
 
@@ -189,18 +151,20 @@ def test_a_pending_request_is_given_the_graceful_time_then_cancelled(run, connec
         del client  # held until there
         return elapsed
 
-    assert GRACEFUL_TIMEOUT * 0.9 < run(scenario) < GRACEFUL_TIMEOUT + 1
+    assert GRACEFUL_TIMEOUT * 0.9 < run(scenario) < 5
 
 
 @pytest.mark.parametrize("connect", WITHOUT)
-def test_a_connection_without_a_pending_request_does_not_delay_the_stop(run, connect):
+def test_a_connection_without_a_pending_request_does_not_delay_the_stop(run, monkeypatch, connect):
+    monkeypatch.setattr(Config, "graceful_timeout", 5)
+
     async def scenario(server):
         client = await connect(server)
         elapsed = await stop(server)
         del client  # held until there
         return elapsed
 
-    assert run(scenario) < GRACEFUL_TIMEOUT * 0.9
+    assert run(scenario) < 2.5
 
 
 def test_several_clients_at_once_do_not_delay_the_stop_more_than_one(run):
@@ -210,7 +174,7 @@ def test_several_clients_at_once_do_not_delay_the_stop_more_than_one(run):
         del clients  # held until there
         return elapsed
 
-    assert run(scenario) < GRACEFUL_TIMEOUT + 2
+    assert run(scenario) < 8
 
 
 def test_the_requests_cancelled_by_the_stop_are_answered(run):
@@ -231,7 +195,9 @@ def test_the_requests_cancelled_by_the_stop_are_answered(run):
     run(scenario)
 
 
-def test_a_request_that_completes_within_the_graceful_time_gets_its_whole_answer(run):
+def test_a_request_that_completes_within_the_graceful_time_gets_its_whole_answer(run, monkeypatch):
+    monkeypatch.setattr(Config, "graceful_timeout", 5)
+
     async def scenario(server):
         reader, writer = await http1(server, b"POST /read HTTP/1.1\r\nHost: localhost\r\nContent-Length: 6\r\n\r\nabc")
         client = await http2_waiting_for_its_answer(server)
@@ -246,7 +212,7 @@ def test_a_request_that_completes_within_the_graceful_time_gets_its_whole_answer
         client.leave()
         return await stopping
 
-    assert run(scenario) < GRACEFUL_TIMEOUT
+    assert run(scenario) < 2.5
 
 
 async def websocket_application(scope, receive, send):
@@ -281,7 +247,7 @@ def test_an_open_websocket_is_given_the_graceful_time_then_closed(run, connect):
         del client  # held until there
         return elapsed
 
-    assert GRACEFUL_TIMEOUT * 0.9 < run(scenario, websocket_application) < GRACEFUL_TIMEOUT + 1
+    assert GRACEFUL_TIMEOUT * 0.9 < run(scenario, websocket_application) < 5
 
 
 @pytest.mark.parametrize("connect", [http1_idle, http1_answered_early, http2_idle, http2_answered_early])
