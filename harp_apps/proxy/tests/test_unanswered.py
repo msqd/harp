@@ -105,7 +105,8 @@ async def test_the_pool_is_free_after_clients_never_answered_left(transport_type
         async with proxy(url, transport_type, transactions, timeout=READ_TIMEOUT) as port:
             await asyncio.gather(*(leave() for _ in range(clients)))
             await transactions.wait()
-            for _ in range(5):  # a busy machine can make one request time out, connections still held all of them
+            # On a busy machine one request can time out. If connections were still held, all five would.
+            for _ in range(5):
                 answer = await exchange(port, message(b"Connection: close", body=b""))
                 if answer.startswith(b"HTTP/1.1 200"):
                     break

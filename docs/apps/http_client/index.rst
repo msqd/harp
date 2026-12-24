@@ -93,7 +93,7 @@ restarts the wait for the head. A response head is refused (502) past 16 KiB for
 With the aiohttp transport on Linux, the ``read`` timeout starts again each time the upstream's system acknowledges some
 of the request body. These steps grow with the receive buffer of the upstream (by default, up to 6 MB on many Linux
 systems). Once its system holds the whole body, the upstream has one timeout to read the rest and answer. An upstream
-that reads, in each timeout, less than its receive buffer holds can therefore be cut: raise the ``read`` timeout for it.
+that reads, in each timeout, less than its receive buffer holds can therefore be cut: raise ``http_client.timeout`` for it.
 An upstream that stops reading part-way is cut after one to two timeouts. An upstream read slowly but not cut keeps its
 connection, one of ``limits.max_connections``, for the whole upload. On other systems, HARP only knows that its own
 socket has room again, which can take megabytes: raise the timeout for slow upstreams there.
