@@ -1,1 +1,0 @@
-The GitHub release is marked latest only when it is the highest stable version, as for the Docker `latest` tag.
