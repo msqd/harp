@@ -8,6 +8,7 @@ Upgrading from 0.11? Read :ref:`upgrading-0-12` first.
 .. toctree::
     :maxdepth: 1
 
+    0.14.3
     0.14.2
     0.14.1
     0.14.0
