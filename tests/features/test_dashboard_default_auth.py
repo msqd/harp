@@ -4,6 +4,7 @@ each boot and logged once. ``dashboard.auth.type: none`` is the explicit opt-out
 """
 
 import asyncio
+import gc
 import logging
 import re
 from base64 import b64encode
@@ -188,6 +189,21 @@ class TestDefaultDashboardAuth:
                 await asyncio.sleep(0.05)
 
         assert await admin_rows(storage) == [("admin",)]
+
+    async def test_stop_right_after_start_leaves_no_error(self, boot, caplog):
+        system, _client = await boot()
+        # a controller built just before the stop: its task has not run yet when the storage is finalized
+        controller = DashboardController(
+            system.provider.get("storage"),
+            system.provider.get(DashboardSettings),
+            system.provider.get("http_client"),
+        )
+        await system.dispose()
+        await asyncio.wait([controller._create_users_task])
+        del controller
+        gc.collect()
+
+        assert [record for record in caplog.records if record.name == "asyncio"] == []
 
 
 class TestDashboardAuthOptOut:

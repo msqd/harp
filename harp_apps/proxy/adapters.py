@@ -9,11 +9,12 @@ from multidict import CIMultiDict
 
 from harp import __parsed_version__
 from harp.http import HttpRequest
+from harp.http.decompression import narrow_accept_encoding
 from harp.http.utils import hop_by_hop_names
 from harp.models import Transaction
 from harp.utils.bytes import HEADER_ENCODING, header_bytes
 from harp_apps.http_client.bodies import release_body
-from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
+from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 
 
 def strip_credentials(url: str) -> str:
@@ -125,7 +126,11 @@ class HttpClientProxyAdapter:
             ``on_remote_request`` filters (see ``AsyncFilterableTransport``): never for a request answered before.
         :return: The HTTP response received, its body not read yet: the caller reads it, then closes it.
         """
+        delivery = request.extensions.get(DELIVERY_EXTENSION, Delivery())
+        delivery.held = True
         request = self._build_request(request, url, transaction=transaction, on_forward=on_forward)
+        request.extensions[DELIVERY_EXTENSION] = delivery
+        delivery.held = False
         try:
             response = await self.http_client.send(request, stream=True)
         finally:
@@ -172,6 +177,7 @@ class HttpClientProxyAdapter:
         outgoing["host"] = parsed_url.netloc.rpartition("@")[2]
         if self.user_agent:
             outgoing["user-agent"] = self.user_agent
+        outgoing["accept-encoding"] = narrow_accept_encoding(outgoing.getall("accept-encoding", []))
         dropped = hop_by_hop_names(outgoing)
         headers = [(name, value) for name, value in outgoing.items() if name.lower() not in dropped]
         # Endpoint credentials are a fallback: any Authorization already on the request wins. Added to the
