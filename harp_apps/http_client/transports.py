@@ -11,7 +11,7 @@ from harp_apps.http_client.events import (
     EVENT_FILTER_HTTP_CLIENT_RESPONSE,
     HttpClientFilterEvent,
 )
-from harp_apps.http_client.extensions import HARP_EXTENSION, ON_FORWARD_EXTENSION
+from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 
 logger = get_logger(__name__)
 
@@ -43,6 +43,10 @@ class AsyncFilterableTransport(AsyncBaseTransport):
         self._dispatcher = dispatcher
 
     async def handle_async_request(self, request: Request) -> Response:
+        # Read from the request received: a filter may replace the request, or its extensions.
+        on_forward = request.extensions.get(ON_FORWARD_EXTENSION)
+        delivery = request.extensions.get(DELIVERY_EXTENSION, Delivery())
+        delivery.held = True
         event = HttpClientFilterEvent(request)
         await self._dispatcher.adispatch(EVENT_FILTER_HTTP_CLIENT_REQUEST, event)
         # Never sent, whoever set it: a client's was answered by our server, and the body is ready to go with the head.
@@ -51,8 +55,9 @@ class AsyncFilterableTransport(AsyncBaseTransport):
         upstream = None
         if not event.response:
             # The request leaves now: below the cache, after the filters. Whoever asked to know, learns what is sent.
-            if on_forward := event.request.extensions.get(ON_FORWARD_EXTENSION):
+            if on_forward:
                 await on_forward(event.request)
+            delivery.held = False
             event.response = upstream = await self._transport.handle_async_request(event.request)
         await self._dispatcher.adispatch(EVENT_FILTER_HTTP_CLIENT_RESPONSE, event)
         if upstream is not None and event.response is not upstream:

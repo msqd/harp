@@ -13,7 +13,6 @@ from sqlalchemy.sql.functions import count
 from harp import get_logger
 from harp.models import Results, Transaction
 from harp.settings import PAGE_SIZE
-from harp.utils.background import AsyncWorkerQueue
 from harp.utils.dates import ensure_datetime
 from harp_apps.storage.constants import ABANDONED, DROPPED_METRIC_PREFIX, IN_PROGRESS_MAX_AGE, TimeBucket
 from harp_apps.storage.utils.sql import is_valid_identifier, valid_identifiers, without_nul
@@ -307,7 +306,8 @@ class SqlStorage(IStorage):
         self.session_factory = async_sessionmaker(self.engine, expire_on_commit=False)
 
         self._is_ready = asyncio.Event()
-        self._worker = None
+        self._is_finalized = False
+        self._user_tasks: set[asyncio.Task] = set()
 
         self.blobs = BlobsRepository(self.session_factory)
         self.messages = MessagesRepository(self.session_factory)
@@ -400,14 +400,14 @@ class SqlStorage(IStorage):
         self._is_ready.set()
 
     async def finalize(self):
-        await self.worker.close()
+        self._is_finalized = True
+        if self._user_tasks:
+            # A storage that never got ready will not get ready anymore: waiting would hang.
+            if not self._is_ready.is_set():
+                for task in self._user_tasks:
+                    task.cancel()
+            await asyncio.wait(self._user_tasks)
         await self.engine.dispose()
-
-    @property
-    def worker(self):
-        if not self._worker:
-            self._worker = AsyncWorkerQueue()
-        return self._worker
 
     @override
     async def get_facet_counts(
@@ -698,12 +698,19 @@ class SqlStorage(IStorage):
     @override
     async def create_users_once_ready(self, users: Iterable[str]):
         """Sets the list of users to be created once the database is ready."""
+        if self._is_finalized:
+            return
 
         async def defered_create_users():
             await self.ready()
-            await self.create_users(users)
+            try:
+                await self.create_users(users)
+            except Exception as exc:
+                logger.exception("Error while creating users", error=str(exc))
 
-        await self.worker.push(defered_create_users)
+        task = asyncio.create_task(defered_create_users())
+        self._user_tasks.add(task)
+        task.add_done_callback(self._user_tasks.discard)
 
     async def create_users(self, users: Iterable[str]):
         async with self.begin() as session:

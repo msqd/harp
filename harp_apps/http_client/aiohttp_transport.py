@@ -31,10 +31,21 @@ MAX_HEADERS = 256
 BODY_PART_SIZE = 65536
 
 
+def _is_encodable(host: bytes) -> bool:
+    """Whether name resolution takes this host name: not with an empty label, nor one over 63 characters."""
+    try:
+        host.decode("ascii").encode("idna")
+    except UnicodeError:
+        return False
+    return True
+
+
 def _translate(exc: BaseException, request: httpx.Request) -> httpx.TransportError:
     """The httpx exception the proxy knows how to answer for, for what aiohttp raised."""
     if isinstance(exc, aiohttp.http_exceptions.HttpProcessingError):  # also a body broken mid-way
         return httpx.RemoteProtocolError(str(exc) or type(exc).__name__, request=request)
+    if isinstance(exc, UnicodeError) and not _is_encodable(request.url.raw_host):
+        return httpx.ConnectError(f"The host name cannot be resolved: {exc}", request=request)
     if isinstance(exc, ValueError) and not isinstance(exc, aiohttp.ClientError):  # request preparation refused
         return httpx.LocalProtocolError(str(exc) or type(exc).__name__, request=request)
     if isinstance(exc, aiohttp.ConnectionTimeoutError):

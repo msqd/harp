@@ -5,6 +5,7 @@ import logging
 
 import pytest
 from httpx import AsyncByteStream
+from multidict import CIMultiDict
 
 from harp.asgi.bridge.responses import (
     KERNEL_SEND_BUFFER_ALLOWANCE,
@@ -285,3 +286,24 @@ async def test_a_send_timeout_is_logged_with_the_transaction(caplog):
 
     (record,) = [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert "abc" in record.getMessage()
+
+
+async def test_a_repeated_header_is_sent_line_by_line_then_reads_joined_and_read_only():
+    lines = [("vary", "Origin"), ("x-one", "one"), ("vary", "Accept")]
+    response = HttpResponse(b"", headers=CIMultiDict(lines))
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    await HttpResponseAsgiBridge(response, send).send()
+
+    assert list(sent[0]["headers"]) == [(name.encode(), value.encode()) for name, value in lines]
+    assert response.headers["vary"] == response.headers.getone("vary") == "Origin, Accept"
+    assert response.headers.get("vary") == "Origin, Accept"
+    assert response.headers.get("x-none", "default") == "default"
+    assert list(response.headers.items()) == [("vary", "Origin, Accept"), ("x-one", "one")]
+    assert response.headers.multi_items() == lines
+    assert HttpResponse(b"", headers=response.headers).headers.multi_items() == lines
+    with pytest.raises(TypeError):
+        response.headers["vary"] = "Cookie"
