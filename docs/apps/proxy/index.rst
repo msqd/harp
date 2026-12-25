@@ -176,6 +176,10 @@ the transaction carries the ``truncated-request-body`` marker.
       # a byte count, or a size with its unit: 512KiB, 1MiB, 10MB
       max_recorded_body_size: 4MiB
 
+**The** ``Expect`` **header is not forwarded.** HARP answers ``Expect: 100-continue`` itself over HTTP/1.1, and reads the
+whole request body before it sends the request upstream. The header stops there whatever its value, one set by a rule
+included; the recorded request keeps the client's.
+
 **An invalid header is refused.** A request whose header value holds a control character other than a tab
 (``0x00`` to ``0x1F``, ``0x7F``), or whose header name is not a token (:rfc:`9110#section-5.6.2`, ``x(`` for instance),
 is answered ``400``, naming the header, and never forwarded upstream. This applies to every header received, including

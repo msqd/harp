@@ -7,14 +7,16 @@ A transport that cannot honour an argument refuses it at construction (see the l
 
 import asyncio
 import gzip
+import os
 import socket
 import ssl
 import subprocess
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
-from harp_apps.http_client.tests.raw_server import RawServer
+from harp_apps.http_client.tests.raw_server import OK, RawServer
 from harp_apps.http_client.tests.transports import TRANSPORT_TYPES, transport_class
 
 AIOHTTP = "harp_apps.http_client.aiohttp_transport.AiohttpTransport"
@@ -474,8 +476,6 @@ async def test_connection_refused_is_classified_as_a_network_error_by_the_proxy(
 
 def test_the_c_parser_is_tested(monkeypatch):
     """The malformed-chunk behaviour below differs with aiohttp's pure Python parser: test the one that ships."""
-    import os
-
     assert not os.environ.get("AIOHTTP_NO_EXTENSIONS")
 
 
@@ -557,3 +557,361 @@ def test_aiohttp_processing_errors_are_translated_as_protocol_errors():
     error = _translate(aiohttp.http_exceptions.TransferEncodingError("bad chunk"), get("http://x"))
 
     assert isinstance(error, httpx.RemoteProtocolError)
+
+
+# --- Expect ----------------------------------------------------------------------------------------------------------
+
+
+async def _chunks():
+    yield b"pay"
+    yield b"load"
+
+
+@pytest.mark.parametrize("value", ["100-continue", "100-Continue"])
+@pytest.mark.parametrize(
+    ["body", "sent"],
+    [(lambda: b"payload", b"payload"), (_chunks, b"pay\r\nload\r\n"), (lambda: None, b"")],
+    ids=["body", "streamed-body", "no-body"],
+)
+async def test_an_expect_header_never_holds_the_request_nor_its_connection(make_transport, value, body, sent):
+    """The upstream never sends `100 Continue`: waiting for it would last forever, the read timeout not being started."""
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with RawServer() as server:
+        for _ in range(2):
+            request = httpx.Request("POST", server.url, headers=[("host", "stub"), ("eXpect", value)], content=body())
+            request.extensions["timeout"] = {"read": 1, "connect": 1, "write": 1, "pool": 1}
+            response, _ = await asyncio.wait_for(send(transport, request), timeout=3)
+            assert response.status_code == 200
+    assert [request.partition(b"\r\n\r\n")[2] for request in server.requests] == [sent, sent]
+
+
+# --- the wait for the response head ----------------------------------------------------------------------------------
+
+READ_TIMEOUT = 0.4
+HANGING = 3  # a request still waiting by then is not bounded
+EARLY_HINTS = b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\n"
+LARGE = 20 * 1024 * 1024  # more than the kernel takes for an upstream that does not read
+
+
+def patient(request, read=READ_TIMEOUT):
+    """The request, with that time to wait for the upstream (and as long for httpx's own `write` timeout)."""
+    request.extensions["timeout"] = {"read": read, "connect": 1, "write": read, "pool": 1}
+    return request
+
+
+def upload(url, body):
+    return httpx.Request("POST", url, headers=[("host", "stub")], content=body)
+
+
+async def _large_chunks():
+    for _ in range(LARGE // 2**18):
+        yield b"x" * 2**18
+
+
+@asynccontextmanager
+async def upstream(handle, ssl=None):
+    """The url of a raw server running `handle(reader, writer)`: it reads the body, or does not, as the test says."""
+    writers = []
+
+    async def run(reader, writer):
+        writers.append(writer)
+        try:
+            await handle(reader, writer)
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+
+    listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2**17)  # small, so that reading shows at the other end
+    listener.bind(("127.0.0.1", 0))
+    server = await asyncio.start_server(run, sock=listener, ssl=ssl)
+    try:
+        yield f"{'https' if ssl else 'http'}://127.0.0.1:{listener.getsockname()[1]}"
+    finally:
+        server.close()
+        for writer in writers:
+            writer.transport.abort()
+        await server.wait_closed()
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        (OK,),
+        (b"HTTP/1.1 200 OK\r\nContent-", b"Length: 2\r\n\r\nok"),
+        (EARLY_HINTS, OK),
+        (EARLY_HINTS, EARLY_HINTS, b"HTTP/1.1 102 Processing\r\n\r\n", OK),
+        (EARLY_HINTS + b"HTTP/1.1 200 OK\r\n", b"Content-Length: 2\r\n\r\nok"),
+        (EARLY_HINTS + OK,),
+    ],
+    ids=["slow", "in-two-parts", "interim", "several-interims", "interim-and-half-a-head", "interim-and-response"],
+)
+@pytest.mark.parametrize("body", [None, b"payload"], ids=["no-body", "body"])
+async def test_a_slow_head_is_waited_for_from_the_last_answer(make_transport, parts, body):
+    """Whatever the upstream sends restarts the wait: the whole takes longer than the read timeout."""
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    timeout, pause = (
+        2.5 * READ_TIMEOUT,
+        1.5 * READ_TIMEOUT,
+    )  # one pause is within it, on a busy machine too; two are not
+    async with RawServer(parts, delay=pause, part_pause=pause) as server:
+        for _ in range(2):
+            response, raw = await send(transport, patient(upload(server.url, body), read=timeout))
+            assert (response.status_code, raw) == (200, b"ok")
+    assert server.connections == 1  # kept alive
+
+
+async def test_a_connection_idle_longer_than_the_read_timeout_is_reused(transport):
+    async with RawServer((EARLY_HINTS, OK)) as server:
+        for _ in range(2):
+            await send(transport, patient(upload(server.url, b"payload")))
+            await asyncio.sleep(1.25 * READ_TIMEOUT)
+    assert (len(server.requests), server.connections) == (2, 1)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [(EARLY_HINTS, OK), (EARLY_HINTS * 2, OK), (EARLY_HINTS + b"HTTP/1.1 200", OK), (b"HTTP/1.1 200", OK)],
+    ids=["interim", "several-interims", "interim-and-half-a-head", "half-a-head"],
+)
+@pytest.mark.parametrize("body", [None, b"payload", _chunks], ids=["no-body", "body", "streamed-body"])
+async def test_an_upstream_silent_after_a_first_answer_is_a_read_timeout(make_transport, parts, body):
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with RawServer(parts, OK, part_pause=HANGING) as server:
+        request = patient(upload(server.url, body() if callable(body) else body))
+        with pytest.raises(httpx.ReadTimeout):
+            await asyncio.wait_for(send(transport, request), HANGING)
+        response, _ = await asyncio.wait_for(send(transport, patient(get(server.url))), HANGING)  # its slot is free
+    assert (response.status_code, server.connections) == (200, 2)
+
+
+async def test_without_a_read_timeout_the_head_is_waited_for(make_transport):
+    transport = make_transport()
+    async with RawServer((EARLY_HINTS, OK), part_pause=HANGING) as server:
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(send(transport, patient(get(server.url), read=None)), 2 * READ_TIMEOUT)
+
+
+async def test_a_switching_protocols_answer_ends_the_wait(transport):
+    reply = b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: upgrade\r\n\r\n"
+    async with RawServer(reply) as server:
+        request = patient(get(server.url, headers=[("host", "stub"), ("upgrade", "x"), ("connection", "upgrade")]))
+        response = await asyncio.wait_for(transport.handle_async_request(request), HANGING)
+        await response.aclose()
+    assert response.status_code == 101
+
+
+# --- the request body: progress matters, not the total time ----------------------------------------------------------
+
+
+def reluctant_upstream(answer=b"", leave=False, **options):
+    """An upstream that sends the answer (and its end, to leave) to a POST, and never reads its body."""
+
+    async def handle(reader, writer):
+        if (await reader.readuntil(b"\r\n\r\n")).startswith(b"GET"):
+            writer.write(OK)
+            return
+        writer.write(answer)
+        if leave:
+            writer.write_eof()
+        await asyncio.Event().wait()
+
+    return upstream(handle, **options)
+
+
+def open_files() -> int:
+    return len(os.listdir("/dev/fd"))
+
+
+async def assert_only_the_upstream_holds_its_side(before: int):
+    """The transport closed its socket. Closed nicely, it would stay open until the upstream reads what is left."""
+    for _ in range(50):
+        if open_files() == before + 1:
+            return
+        await asyncio.sleep(0.01)
+    assert open_files() == before + 1
+
+
+def large_upload(url, kind):
+    request = upload(url, _large_chunks() if kind == "streamed" else b"x" * LARGE)
+    if kind == "one-chunk":
+        request.headers["transfer-encoding"] = "chunked"
+        del request.headers["content-length"]
+    return request
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{}, {"answer": EARLY_HINTS}, {"answer": b"HTTP/1.1 200"}, {"answer": EARLY_HINTS, "leave": True}],
+    ids=["silent", "interim", "half-a-head", "interim-and-end"],
+)
+@pytest.mark.parametrize("kind", ["bytes", "streamed", "one-chunk"])
+async def test_a_body_never_read_is_a_timeout(transport_type, make_transport, kind, answer):
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with reluctant_upstream(**answer) as url:
+        before = open_files()
+        # httpx names its own after the write
+        with pytest.raises(httpx.ReadTimeout if transport_type == AIOHTTP else httpx.WriteTimeout):
+            await asyncio.wait_for(send(transport, patient(large_upload(url, kind))), HANGING)
+        await assert_only_the_upstream_holds_its_side(before)
+        response, _ = await asyncio.wait_for(send(transport, patient(get(url))), HANGING)  # its slot is free
+    assert response.status_code == 200
+
+
+async def test_a_body_never_read_is_a_timeout_over_tls(make_transport, tls):
+    transport = make_transport(limits=httpx.Limits(max_connections=1), verify=False)
+    async with reluctant_upstream(ssl=tls) as url:
+        before = open_files()
+        with pytest.raises(httpx.TimeoutException):
+            await asyncio.wait_for(send(transport, patient(large_upload(url, "bytes"))), HANGING)
+        await assert_only_the_upstream_holds_its_side(before)
+
+
+async def test_a_client_leaving_during_a_body_never_read_frees_the_connection(make_transport):
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with reluctant_upstream() as url:
+        before = open_files()
+        sending = asyncio.ensure_future(send(transport, patient(large_upload(url, "bytes"), read=None)))
+        await asyncio.sleep(READ_TIMEOUT)
+        sending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sending
+        await assert_only_the_upstream_holds_its_side(before)
+        response, _ = await asyncio.wait_for(send(transport, patient(get(url))), HANGING)
+    assert response.status_code == 200
+
+
+async def test_a_client_leaving_after_an_interim_answer_frees_the_connection(make_transport):
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    async with RawServer((EARLY_HINTS, OK), OK, part_pause=HANGING) as server:
+        waiting = asyncio.ensure_future(send(transport, patient(get(server.url), read=None)))
+        await asyncio.sleep(READ_TIMEOUT / 2)
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        response, _ = await asyncio.wait_for(send(transport, patient(get(server.url))), HANGING)
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+@pytest.mark.parametrize("kind", ["bytes", "streamed"])
+async def test_aiohttp_gives_an_answer_sent_before_the_body_is_read(make_transport, kind):
+    """Such as a 413. httpx only reads it once the body is written, and times out."""
+    transport = make_transport(limits=httpx.Limits(max_connections=1))
+    refusal = b"HTTP/1.1 413 Content Too Large\r\nContent-Length: 2\r\n\r\nno"
+    async with reluctant_upstream(refusal) as url:
+        before = open_files()
+        response, raw = await asyncio.wait_for(send(transport, patient(large_upload(url, kind))), HANGING)
+        await assert_only_the_upstream_holds_its_side(before)
+    assert (response.status_code, raw) == (413, b"no")
+
+
+async def _steady_upstream_exchange(transport, body, first=b"", last=OK, **options) -> float:
+    """The time taken to send the body to an upstream reading it slowly but steadily, between those two answers."""
+
+    async def handle(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(first)
+        size = 0
+        while size < LARGE:
+            size += len(await reader.read(2**17))
+            await asyncio.sleep(0.005)
+        writer.write(last)
+
+    async with upstream(handle, **options) as url:
+        started = asyncio.get_running_loop().time()
+        response, raw = await asyncio.wait_for(send(transport, patient(upload(url, body))), 10)
+    assert (response.status_code, raw) == (200, b"ok")
+    return asyncio.get_running_loop().time() - started
+
+
+@pytest.mark.parametrize(
+    ["first", "last"],
+    [(b"", OK), (EARLY_HINTS, OK), (OK[:12], OK[12:])],
+    ids=["silent", "interim", "half-a-head"],
+)
+async def test_a_streamed_body_read_slowly_is_not_cut(transport, first, last):
+    """An answer started meanwhile does not start the wait for the rest: the body is still being sent."""
+    assert await _steady_upstream_exchange(transport, _large_chunks(), first, last) > 1.5 * READ_TIMEOUT
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_does_not_cut_a_body_read_slowly(transport):
+    """httpx does: it bounds the write of the whole body, which it holds as one chunk."""
+    assert await _steady_upstream_exchange(transport, b"x" * LARGE) > 1.5 * READ_TIMEOUT
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_does_not_cut_a_body_read_slowly_over_tls(make_transport, tls):
+    transport = make_transport(verify=False)
+    assert await _steady_upstream_exchange(transport, b"x" * LARGE, ssl=tls) > 1.5 * READ_TIMEOUT
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_gives_a_whole_response_while_the_body_is_not_read(transport):
+    """The body is given up after the read timeout, not the response that has started."""
+
+    async def handle(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n")
+        for _ in range(6):
+            await asyncio.sleep(1.25 * READ_TIMEOUT)
+            writer.write(b"x")
+        await asyncio.Event().wait()
+
+    async with upstream(handle) as url:
+        request = patient(large_upload(url, "bytes"), read=3 * READ_TIMEOUT)
+        _, raw = await asyncio.wait_for(send(transport, request), 10)
+    assert raw == b"xxxxxx"
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_sends_the_whole_body_again_when_a_kept_connection_was_closed(transport):
+    bodies = []
+
+    async def handle(reader, writer):
+        first = not bodies
+        while True:
+            head = await reader.readuntil(b"\r\n\r\n")
+            if first and bodies:  # reused: the connection closes under the request
+                writer.close()
+                break
+            size = int(head.lower().partition(b"content-length: ")[2].split(b"\r\n")[0])
+            bodies.append(await reader.readexactly(size))
+            writer.write(OK)
+
+    async with upstream(handle) as url:
+        for body in (b"", b"x" * 2**18):
+            request = httpx.Request("PUT", url, headers=[("host", "stub")], content=body)
+            response, _ = await asyncio.wait_for(send(transport, patient(request)), HANGING)
+            assert response.status_code == 200
+    assert bodies == [b"", b"x" * 2**18]
+
+
+@pytest.mark.parametrize("transport_type", [AIOHTTP])
+async def test_aiohttp_bounds_the_wait_for_an_upstream_leaving_before_it_read_the_end(transport):
+    """The body is written but for what aiohttp's buffer holds: the connection is not lost until the upstream reads."""
+    written = asyncio.Event()
+
+    async def fill():
+        """Until the kernel takes no more."""
+        while True:
+            yield b"x" * 2**12
+            (protocol,) = transport._session.connector._acquired
+            for _ in range(5):
+                if not protocol.transport.get_write_buffer_size():
+                    break
+                await asyncio.sleep(0.01)
+            else:
+                written.set()
+                return
+
+    async def handle(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        await written.wait()
+        await asyncio.sleep(READ_TIMEOUT / 4)
+        writer.write_eof()
+        await asyncio.Event().wait()
+
+    async with upstream(handle) as url:
+        with pytest.raises(httpx.ReadTimeout):
+            await asyncio.wait_for(send(transport, patient(upload(url, fill()))), HANGING)
