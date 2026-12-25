@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import h2.config
 import h2.connection
@@ -8,7 +9,8 @@ from hypercorn import Config
 from hypercorn.asyncio import serve
 
 from harp.asgi.kernel import ASGIKernel
-from harp.utils.network import get_available_network_port, wait_for_port
+from harp.config.adapters.hypercorn import HypercornAdapter
+from harp.utils.network import Bind, get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
 
 
@@ -122,18 +124,17 @@ async def _h2c_status(port: int, path: bytes) -> int | None:
 class TestH2cNonUtf8Path:
     @pytest.mark.asyncio
     async def test_non_utf8_path_never_reaches_the_app_and_server_keeps_serving(self):
-        """hypercorn refuses non-ASCII ``:path`` bytes itself (connection dropped, no response), before the app."""
+        """The server refuses non-ASCII ``:path`` bytes itself, before the app: see test_hypercorn_http2_failures."""
         kernel = ASGIKernel()
         await ASGICommunicator(kernel).asgi_lifespan_startup()
 
         shutdown = asyncio.Event()
         port = get_available_network_port()
-        config = Config()
-        config.bind = [f"localhost:{port}"]
-        server = asyncio.ensure_future(serve(kernel, config=config, shutdown_trigger=shutdown.wait))
+        system = SimpleNamespace(binds=[Bind("localhost", port)], asgi_app=kernel, config={})
+        server = asyncio.ensure_future(HypercornAdapter(system).serve(shutdown_trigger=shutdown.wait))
         await asyncio.to_thread(wait_for_port, port, "localhost")
         try:
-            assert await _h2c_status(port, b"/\xff") is None
+            assert await _h2c_status(port, b"/\xff") == 400
             assert await _h2c_status(port, b"/") == 404
         finally:
             shutdown.set()
