@@ -56,7 +56,8 @@ async def test_http1_a_client_still_sending_gets_the_whole_answer_then_the_end_o
     assert await server.released(within=10)
 
 
-async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first(server):
+async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first(monkeypatch, server):
+    monkeypatch.setattr(Config, "keep_alive_timeout", SOON)
     reader, writer = await post(server.port, "/large", length=LARGE)
 
     async with asyncio.timeout(SOON):
@@ -68,6 +69,7 @@ async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first
         await reader.readexactly(LARGE)
 
     assert head.startswith(b"HTTP/1.1 200")
+    assert f"\r\ncontent-length: {LARGE}\r\n".encode() in head.lower()
     writer.close()
 
 
