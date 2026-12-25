@@ -1,0 +1,20 @@
+Version 0.15.1 (2026-12-25)
+===========================
+
+Important Changes
+:::::::::::::::::
+
+- Malformed requests get a proper answer instead of 500: 400 for an invalid header, 414 for an overlong path; an unreadable ``Range`` is forwarded. Errors before sending no longer count against the upstream. (#1843)
+- Forward the query string as received unless a rule writes to it: rules may read it differently from the upstream, and the HTTP cache keeps spellings apart (see the 0.15.1 upgrade notes). (#1886)
+
+Fixed
+:::::
+
+- A response in a coding HARP cannot decode (br, zstd, compress) reaches the client with its ``Content-Encoding``, and upstreams are only asked for gzip and deflate. (#1178)
+- A header the upstream sends on several lines (``Set-Cookie``, ``Link``, ``WWW-Authenticate``...) now reaches the client on every line, instead of keeping only its last value, or coming joined into one line with the http cache; an ``on_response`` rule reads such a header as its lines joined with ``", "``, looping over ``response.headers.items()`` included, and ``response.headers.getall(name)`` or ``.multi_items()`` give the lines. (#1589)
+
+Security
+::::::::
+
+- Fixed a security vulnerability in the HTTP server: GHSA-9pch-56pp-8f3v.
+- Fixed a security vulnerability in the connections to upstreams, GHSA-w6p3-3xm2-fv3w.

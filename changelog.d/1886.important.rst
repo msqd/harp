@@ -1,1 +1,0 @@
-Forward the query string as received unless a rule writes to it: rules may read it differently from the upstream, and the HTTP cache keeps spellings apart (see the 0.15.1 upgrade notes).
