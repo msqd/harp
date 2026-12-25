@@ -1,1 +1,0 @@
-A response in a coding HARP cannot decode (br, zstd, compress) reaches the client with its ``Content-Encoding``, and upstreams are only asked for gzip and deflate.
