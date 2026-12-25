@@ -56,17 +56,18 @@ async def test_http1_a_client_still_sending_gets_the_whole_answer_then_the_end_o
     assert await server.released(within=10)
 
 
-async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first(monkeypatch, server):
-    monkeypatch.setattr(Config, "keep_alive_timeout", SOON)
+async def test_http1_a_large_answer_reaches_a_client_that_sends_everything_first(server):
     reader, writer = await post(server.port, "/large", length=LARGE)
 
     async with asyncio.timeout(SOON):
         for _ in range(LARGE // CHUNK):
             writer.write(b"x" * CHUNK)
             await writer.drain()
-        answer = await reader.read()
+        # by its length: whether the server then closes depends on how much of the body the buffers of the kernel held
+        head = await reader.readuntil(b"\r\n\r\n")
+        await reader.readexactly(LARGE)
 
-    assert len(answer.partition(b"\r\n\r\n")[2]) == LARGE
+    assert head.startswith(b"HTTP/1.1 200")
     writer.close()
 
 
@@ -194,8 +195,11 @@ async def test_http2_a_stopping_server_answers_the_pending_requests_beside_a_ref
 
     server.shutdown.set()
     await asyncio.sleep(0.1)
-    client.connection.send_data(3, b"x" * CHUNK)
+    await upload(client, 3, CHUNK, end_stream=False)  # in as many parts as the window of the stream asks for
+    client.connection.ping(b"12345678")
     await client.flush()
+    # answered once what was sent before it is read: the server got the refused part while stopping
+    assert await client.until(lambda e: isinstance(e, h2.events.PingAckReceived))
     server.answer.set()
 
     assert await client.status(1) == 200
