@@ -156,9 +156,11 @@ async def test_5xx_breaks_the_endpoint_before_the_body_is_read(transport):
         assert await read_all(response) == b"down"
 
 
-def cached(transport) -> httpx.AsyncClient:
+def cached(transport, blobs=None) -> httpx.AsyncClient:
     cache = AsyncCacheTransport(
-        next_transport=transport, storage=AsyncStorage(MemoryBlobStorage()), policy=SpecificationPolicy()
+        next_transport=transport,
+        storage=AsyncStorage(blobs or MemoryBlobStorage()),
+        policy=SpecificationPolicy(),
     )
 
     async def endpoint(request: httpx.Request) -> None:

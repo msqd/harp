@@ -16,6 +16,7 @@ from harp.http.utils import hop_by_hop_names, parse_cache_control
 from harp.utils.bytes import HEADER_ENCODING, ensure_bytes, header_bytes
 from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 from harp_apps.http_cache.coalescing import DEFAULT_TIMEOUT, Coalescer
+from harp_apps.http_cache.header_lines import remember_lines, restore_lines
 from harp_apps.http_cache.models import WrappedRequest
 from harp_apps.http_cache.settings import PurgeSettings
 from harp_apps.http_cache.storages import (
@@ -53,7 +54,8 @@ def _internal_to_httpx(value):
     """The reverse, handing httpx bytes: given text it would insist on ascii, and refuse obs-text.
 
     Closing the httpx response closes its body, so an upstream body the client stops reading is released at once."""
-    headers = [(header_bytes(name), header_bytes(val)) for name, val in value.headers.items()]
+    lines = restore_lines(value.headers) if isinstance(value, Response) else value.headers.items()
+    headers = [(header_bytes(name), header_bytes(val)) for name, val in lines]
     if isinstance(value, Response):
         stream = ClosableByteStream(value.stream)
         return httpx.Response(value.status_code, headers=headers, stream=stream, extensions=value.metadata)
@@ -311,5 +313,7 @@ class AsyncCacheTransport(HishelAsyncCacheTransport):
         dropped = hop_by_hop_names(response.headers) - {"content-length"}
         for name in [name for name in response.headers if name.lower() in dropped]:
             del response.headers[name]
+        # After the drop, which ``Connection`` steers: it must not name the notes.
+        remember_lines(response.headers, httpx_response.headers.multi_items())
         _expire_malformed_expires(response)
         return response

@@ -49,6 +49,8 @@ class AsyncFilterableTransport(AsyncBaseTransport):
         delivery.held = True
         event = HttpClientFilterEvent(request)
         await self._dispatcher.adispatch(EVENT_FILTER_HTTP_CLIENT_REQUEST, event)
+        # Never sent, whoever set it: a client's was answered by our server, and the body is ready to go with the head.
+        event.request.headers.pop("expect", None)
         logger.debug("▶▶▶", request=str(event.request), headers=_LoggableHeaders(event.request))
         upstream = None
         if not event.response:

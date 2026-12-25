@@ -41,6 +41,15 @@ You can modify the response before it's sent back to the client:
     response.headers['X-Goodbye'] = 'World'
     """
 
+A header the upstream sent on several lines (:ref:`proxy-repeated-response-headers`) reads as one text, its lines joined
+with ``", "``: ``response.headers['Link']``, ``.get('Link')``, and a loop over ``.items()`` or ``.values()``, which
+gives each name once. Assigning the name replaces every line by the one given, ``del`` and ``.pop('Link', None)`` remove
+every line.
+
+To work on the lines, ``response.headers.multi_items()`` gives one ``(name, value)`` pair per line,
+``.getall('Link')`` lists those of a name, ``.add('Link', value)`` adds one and ``.popall('Link')`` removes and lists
+them. Read ``Set-Cookie`` with ``.getall('Set-Cookie')``: a cookie may hold a comma, so the joined text cannot be cut
+back into cookies, and assigning it sends a single line.
 
 Switching the response
 ::::::::::::::::::::::
@@ -60,8 +69,8 @@ Reading the response body
 
 The response body is streamed, not loaded in memory. Reading ``response.body`` raises a ``RuntimeError``, and rule
 scripts are synchronous so they cannot await ``aread()``. The script then fails like any other, see
-:doc:`execution`: a warning names the rule and the response is sent unchanged. Filter on the status and the headers, or
-replace the whole response.
+:doc:`execution`: a warning names the rule and the response is sent, with what the script changed in it before failing.
+Filter on the status and the headers, or replace the whole response.
 
 
 Context reference
