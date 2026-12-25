@@ -3,7 +3,7 @@ from base64 import b64decode
 from typing import Optional
 
 from httpx import AsyncByteStream, ByteStream
-from multidict import CIMultiDict, MultiDict
+from multidict import CIMultiDict, MultiDict, getversion
 
 from .bridges import HttpRequestStubBridge
 from .errors import ClientDisconnected
@@ -34,7 +34,10 @@ class HttpRequest(BaseHttpMessage):
         # Initialize properties from the implementation bridge
         self.method = self._impl.get_method()
         self.path = self._impl.get_path()
-        self.query = self._impl.get_query()
+        self._query = self._impl.get_query()
+        self._raw_query = self._impl.get_raw_query()
+        #: Changes on every write to the query, one that leaves the values as they were included.
+        self._received_query_version = getversion(self._query)
         self.server_ipaddr = self._impl.get_server_ipaddr()
         self.server_port = self._impl.get_server_port()
         self.client_ipaddr = self._impl.get_client_ipaddr()
@@ -43,6 +46,22 @@ class HttpRequest(BaseHttpMessage):
         #: The headers as the client sent them, set once the proxy took the request in: rules edit ``headers`` in
         #: place afterwards, and the recording keeps these.
         self.received_headers: Optional[CIMultiDict] = None
+
+    @property
+    def query(self) -> MultiDict:
+        return self._query
+
+    @query.setter
+    def query(self, query):
+        self._query = query
+        self._raw_query = None
+
+    @property
+    def raw_query(self) -> Optional[bytes]:
+        """The query string as received, as long as nothing was written to :attr:`query`; ``None`` afterwards."""
+        if self._raw_query is None or getversion(self._query) != self._received_query_version:
+            return None
+        return self._raw_query
 
     @property
     def stream(self):

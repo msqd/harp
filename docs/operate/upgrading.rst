@@ -1,3 +1,32 @@
+.. _upgrading-0-15-1:
+
+Upgrading to 0.15.1
+===================
+
+Proxy
+:::::
+
+- **A control character in a request header is answered 400**: a header value holding a control character other than a
+  tab was answered ``500``, or accepted when HARP did not forward the header or ``httpx.AsyncHTTPTransport`` let it
+  through. It is now answered ``400``, naming the header, and nothing is sent upstream. So is a header name that is not
+  a token (``x(``). A path too long once percent-encoded is answered ``414`` instead of ``500``. A request with an
+  unreadable ``Range`` header goes to the upstream instead of being answered ``500``. None of these, nor any error
+  raised before the request is sent, counts against the upstream's liveness any more.
+
+- **Query strings are forwarded as received**: a query no rule wrote to now reaches the upstream byte for byte, where
+  it was decoded and encoded again (``a=x,y`` was sent as ``a=x%2Cy``). Check three things:
+
+  - Rules reading ``request.query`` see it decoded, the upstream receives it raw, and the two can differ, on ``;``
+    above all. A rule that denies on, strips or defaults a query parameter should start with
+    ``request.query = request.query.copy()``, which forces the encoding: a call which changes nothing, such as ``pop``
+    of a name the rule does not see, is not a write.
+  - ``on_remote_request`` and ``on_remote_response`` patterns that match a query string now see it as spelled by the
+    client.
+  - The HTTP cache keeps different spellings of a query apart (``a=x,y`` and ``a=x%2Cy``), for lookup, invalidation
+    and ``PURGE`` alike. An entry stored under a re-encoded query is missed once and fetched again.
+
+  See :ref:`query string <proxy-query-string>`.
+
 .. _upgrading-0-15:
 
 Upgrading to 0.15

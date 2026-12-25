@@ -21,6 +21,7 @@ Submodules
 
     .adapters <harp_apps.http_cache.adapters>
     .coalescing <harp_apps.http_cache.coalescing>
+    .header_lines <harp_apps.http_cache.header_lines>
     .models <harp_apps.http_cache.models>
     .settings <harp_apps.http_cache.settings>
     .storages <harp_apps.http_cache.storages>

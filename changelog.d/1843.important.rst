@@ -1,0 +1,1 @@
+Malformed requests get a proper answer instead of 500: 400 for an invalid header, 414 for an overlong path; an unreadable ``Range`` is forwarded. Errors before sending no longer count against the upstream.
