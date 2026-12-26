@@ -135,7 +135,7 @@ export default {
             "transaction_id": "txBinary0000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
-            "headers": "f86ae29ccab4195e96a6c4450af61d5017b917a6",
+            "headers": "8dbfd1c094cc8a29e31ea3c181de023125a21ef3",
             "body": "c6fecedf92d7a0fe685b2e36b3c786136f79c63b",
             "created_at": "2026-10-01T12:15:00.250000Z"
           }
@@ -333,9 +333,7 @@ export default {
           "no_cache": false,
           "flags": []
         },
-        "markers": [
-          "truncated-response-body"
-        ]
+        "markers": []
       },
       {
         "ttfb": 8.0,
@@ -454,6 +452,584 @@ export default {
       },
       {
         "ttfb": 90.0,
+        "id": "txNoStore000000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:30:00Z",
+        "finished_at": "2026-09-24T11:30:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 28,
+            "transaction_id": "txNoStore000000000000000000",
+            "kind": "request",
+            "summary": "GET /orders/nostore HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
+            "created_at": "2026-09-24T11:30:00Z"
+          },
+          {
+            "id": 29,
+            "transaction_id": "txNoStore000000000000000000",
+            "kind": "forwarded-request",
+            "summary": "GET /orders/nostore HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:30:00.001000Z"
+          },
+          {
+            "id": 30,
+            "transaction_id": "txNoStore000000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "created_at": "2026-09-24T11:30:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "no-store-response"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txNoStoreRequest00000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:29:00Z",
+        "finished_at": "2026-09-24T11:29:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 31,
+            "transaction_id": "txNoStoreRequest00000000000",
+            "kind": "request",
+            "summary": "POST /orders/nostorerequest HTTP/1.1",
+            "created_at": "2026-09-24T11:29:00Z"
+          },
+          {
+            "id": 32,
+            "transaction_id": "txNoStoreRequest00000000000",
+            "kind": "forwarded-request",
+            "summary": "POST /orders/nostorerequest HTTP/1.1",
+            "created_at": "2026-09-24T11:29:00.001000Z"
+          },
+          {
+            "id": 33,
+            "transaction_id": "txNoStoreRequest00000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "created_at": "2026-09-24T11:29:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "no-store-request",
+          "no-store-response"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txTruncated0000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:28:00Z",
+        "finished_at": "2026-09-24T11:28:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 34,
+            "transaction_id": "txTruncated0000000000000000",
+            "kind": "request",
+            "summary": "GET /orders/truncated HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
+            "created_at": "2026-09-24T11:28:00Z"
+          },
+          {
+            "id": 35,
+            "transaction_id": "txTruncated0000000000000000",
+            "kind": "forwarded-request",
+            "summary": "GET /orders/truncated HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:28:00.001000Z"
+          },
+          {
+            "id": 36,
+            "transaction_id": "txTruncated0000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "body": "685220a048cca8758f194f6aca64741ab6080a49",
+            "created_at": "2026-09-24T11:28:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "truncated-response-body"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txTruncatedRequest000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:27:00Z",
+        "finished_at": "2026-09-24T11:27:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 37,
+            "transaction_id": "txTruncatedRequest000000000",
+            "kind": "request",
+            "summary": "POST /orders/truncatedrequest HTTP/1.1",
+            "headers": "bb8bdf77194873077b886c0f8f7c9807d1a9ea31",
+            "body": "d2a451bc29fee2efa30a4275f8375d4818566bd3",
+            "created_at": "2026-09-24T11:27:00Z"
+          },
+          {
+            "id": 38,
+            "transaction_id": "txTruncatedRequest000000000",
+            "kind": "forwarded-request",
+            "summary": "POST /orders/truncatedrequest HTTP/1.1",
+            "headers": "3e788d71be7159d3ea3862beef11d30ebfd89284",
+            "created_at": "2026-09-24T11:27:00.001000Z"
+          },
+          {
+            "id": 39,
+            "transaction_id": "txTruncatedRequest000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
+            "created_at": "2026-09-24T11:27:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "truncated-request-body"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txSkipRequest00000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:26:00Z",
+        "finished_at": "2026-09-24T11:26:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 40,
+            "transaction_id": "txSkipRequest00000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
+            "created_at": "2026-09-24T11:26:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "skip-request-storage"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txSkipResponse0000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:25:00Z",
+        "finished_at": "2026-09-24T11:25:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 41,
+            "transaction_id": "txSkipResponse0000000000000",
+            "kind": "request",
+            "summary": "GET /orders/skipresponse HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
+            "created_at": "2026-09-24T11:25:00Z"
+          },
+          {
+            "id": 42,
+            "transaction_id": "txSkipResponse0000000000000",
+            "kind": "forwarded-request",
+            "summary": "GET /orders/skipresponse HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:25:00.001000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "skip-response-storage"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txSkipBodies000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:24:00Z",
+        "finished_at": "2026-09-24T11:24:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 43,
+            "transaction_id": "txSkipBodies000000000000000",
+            "kind": "request",
+            "summary": "POST /orders/skipbodies HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "created_at": "2026-09-24T11:24:00Z"
+          },
+          {
+            "id": 44,
+            "transaction_id": "txSkipBodies000000000000000",
+            "kind": "forwarded-request",
+            "summary": "POST /orders/skipbodies HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:24:00.001000Z"
+          },
+          {
+            "id": 45,
+            "transaction_id": "txSkipBodies000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "created_at": "2026-09-24T11:24:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "skip-request-body-storage",
+          "skip-response-body-storage"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txSkipHeaders00000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:23:00Z",
+        "finished_at": "2026-09-24T11:23:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 46,
+            "transaction_id": "txSkipHeaders00000000000000",
+            "kind": "request",
+            "summary": "POST /orders/skipheaders HTTP/1.1",
+            "body": "2af1143a51d37c349948fe9465418016a37f02aa",
+            "created_at": "2026-09-24T11:23:00Z"
+          },
+          {
+            "id": 47,
+            "transaction_id": "txSkipHeaders00000000000000",
+            "kind": "forwarded-request",
+            "summary": "POST /orders/skipheaders HTTP/1.1",
+            "created_at": "2026-09-24T11:23:00.001000Z"
+          },
+          {
+            "id": 48,
+            "transaction_id": "txSkipHeaders00000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
+            "created_at": "2026-09-24T11:23:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "skip-request-headers-storage",
+          "skip-response-headers-storage"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txShedBodies000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:22:00Z",
+        "finished_at": "2026-09-24T11:22:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 49,
+            "transaction_id": "txShedBodies000000000000000",
+            "kind": "request",
+            "summary": "POST /orders/shedbodies HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "created_at": "2026-09-24T11:22:00Z"
+          },
+          {
+            "id": 50,
+            "transaction_id": "txShedBodies000000000000000",
+            "kind": "forwarded-request",
+            "summary": "POST /orders/shedbodies HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:22:00.001000Z"
+          },
+          {
+            "id": 51,
+            "transaction_id": "txShedBodies000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "created_at": "2026-09-24T11:22:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "shed-bodies"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txShedMessages0000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:21:00Z",
+        "finished_at": "2026-09-24T11:21:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "shed-messages"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txClientGone000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:20:00Z",
+        "finished_at": "2026-09-24T11:20:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 52,
+            "transaction_id": "txClientGone000000000000000",
+            "kind": "request",
+            "summary": "GET /orders/clientgone HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
+            "created_at": "2026-09-24T11:20:00Z"
+          },
+          {
+            "id": 53,
+            "transaction_id": "txClientGone000000000000000",
+            "kind": "forwarded-request",
+            "summary": "GET /orders/clientgone HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:20:00.001000Z"
+          },
+          {
+            "id": 54,
+            "transaction_id": "txClientGone000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "body": "16b1a6a506e84ab9e866c891c74afcd2cf88b78a",
+            "created_at": "2026-09-24T11:20:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "client-disconnected"
+        ]
+      },
+      {
+        "ttfb": 90.0,
+        "id": "txUpstreamGone0000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:19:00Z",
+        "finished_at": "2026-09-24T11:19:00.125000Z",
+        "elapsed": 125.0,
+        "tpdex": 98,
+        "messages": [
+          {
+            "id": 55,
+            "transaction_id": "txUpstreamGone0000000000000",
+            "kind": "request",
+            "summary": "GET /orders/upstreamgone HTTP/1.1",
+            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
+            "created_at": "2026-09-24T11:19:00Z"
+          },
+          {
+            "id": 56,
+            "transaction_id": "txUpstreamGone0000000000000",
+            "kind": "forwarded-request",
+            "summary": "GET /orders/upstreamgone HTTP/1.1",
+            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
+            "created_at": "2026-09-24T11:19:00.001000Z"
+          },
+          {
+            "id": 57,
+            "transaction_id": "txUpstreamGone0000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 200 OK",
+            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
+            "body": "16b1a6a506e84ab9e866c891c74afcd2cf88b78a",
+            "created_at": "2026-09-24T11:19:00.125000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "GET",
+          "remote": "http://orders-a.invalid/",
+          "status_class": "2xx",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "upstream-disconnected"
+        ]
+      },
+      {
+        "ttfb": 4.0,
+        "id": "txOverBudget000000000000000",
+        "type": "http",
+        "endpoint": "orders",
+        "started_at": "2026-09-24T11:18:00Z",
+        "finished_at": "2026-09-24T11:18:00.004000Z",
+        "elapsed": 4.0,
+        "tpdex": 0,
+        "messages": [
+          {
+            "id": 58,
+            "transaction_id": "txOverBudget000000000000000",
+            "kind": "error",
+            "summary": "Request body over memory budget",
+            "headers": "e16aaad8ef3406ba55f2c90748d15fcbb6cdd66a",
+            "body": "511f081fd3756f36d319231855b549c085249c00",
+            "created_at": "2026-09-24T11:18:00Z"
+          },
+          {
+            "id": 59,
+            "transaction_id": "txOverBudget000000000000000",
+            "kind": "response",
+            "summary": "HTTP/1.1 503 Service Unavailable",
+            "headers": "1f8c56b7c90c57daabe8c97df6d5ac6012a93ed9",
+            "body": "75b21ab782051a162c71eb7daa21d6e6359b0d2c",
+            "created_at": "2026-09-24T11:18:00.001000Z"
+          }
+        ],
+        "tags": {},
+        "extras": {
+          "method": "POST",
+          "remote": null,
+          "status_class": "ERR",
+          "cached": false,
+          "no_cache": false,
+          "flags": []
+        },
+        "markers": [
+          "over-budget-request-body"
+        ]
+      },
+      {
+        "ttfb": 90.0,
         "id": "txOlder00000000000000000000",
         "type": "http",
         "endpoint": "orders",
@@ -463,7 +1039,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 28,
+            "id": 60,
             "transaction_id": "txOlder00000000000000000000",
             "kind": "request",
             "summary": "GET /orders/10 HTTP/1.1",
@@ -472,7 +1048,7 @@ export default {
             "created_at": "2026-09-23T12:30:00Z"
           },
           {
-            "id": 29,
+            "id": 61,
             "transaction_id": "txOlder00000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/10 HTTP/1.1",
@@ -480,7 +1056,7 @@ export default {
             "created_at": "2026-09-23T12:30:00.001000Z"
           },
           {
-            "id": 30,
+            "id": 62,
             "transaction_id": "txOlder00000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -511,7 +1087,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 31,
+            "id": 63,
             "transaction_id": "txOlder01000000000000000000",
             "kind": "request",
             "summary": "GET /orders/11 HTTP/1.1",
@@ -520,7 +1096,7 @@ export default {
             "created_at": "2026-09-23T12:29:00Z"
           },
           {
-            "id": 32,
+            "id": 64,
             "transaction_id": "txOlder01000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/11 HTTP/1.1",
@@ -528,7 +1104,7 @@ export default {
             "created_at": "2026-09-23T12:29:00.001000Z"
           },
           {
-            "id": 33,
+            "id": 65,
             "transaction_id": "txOlder01000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -559,7 +1135,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 34,
+            "id": 66,
             "transaction_id": "txOlder02000000000000000000",
             "kind": "request",
             "summary": "GET /orders/12 HTTP/1.1",
@@ -568,7 +1144,7 @@ export default {
             "created_at": "2026-09-23T12:28:00Z"
           },
           {
-            "id": 35,
+            "id": 67,
             "transaction_id": "txOlder02000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/12 HTTP/1.1",
@@ -576,7 +1152,7 @@ export default {
             "created_at": "2026-09-23T12:28:00.001000Z"
           },
           {
-            "id": 36,
+            "id": 68,
             "transaction_id": "txOlder02000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -607,7 +1183,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 37,
+            "id": 69,
             "transaction_id": "txOlder03000000000000000000",
             "kind": "request",
             "summary": "GET /orders/13 HTTP/1.1",
@@ -616,7 +1192,7 @@ export default {
             "created_at": "2026-09-23T12:27:00Z"
           },
           {
-            "id": 38,
+            "id": 70,
             "transaction_id": "txOlder03000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/13 HTTP/1.1",
@@ -624,7 +1200,7 @@ export default {
             "created_at": "2026-09-23T12:27:00.001000Z"
           },
           {
-            "id": 39,
+            "id": 71,
             "transaction_id": "txOlder03000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -655,7 +1231,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 40,
+            "id": 72,
             "transaction_id": "txOlder04000000000000000000",
             "kind": "request",
             "summary": "GET /orders/14 HTTP/1.1",
@@ -664,7 +1240,7 @@ export default {
             "created_at": "2026-09-23T12:26:00Z"
           },
           {
-            "id": 41,
+            "id": 73,
             "transaction_id": "txOlder04000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/14 HTTP/1.1",
@@ -672,7 +1248,7 @@ export default {
             "created_at": "2026-09-23T12:26:00.001000Z"
           },
           {
-            "id": 42,
+            "id": 74,
             "transaction_id": "txOlder04000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -703,7 +1279,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 43,
+            "id": 75,
             "transaction_id": "txOlder05000000000000000000",
             "kind": "request",
             "summary": "GET /orders/15 HTTP/1.1",
@@ -712,7 +1288,7 @@ export default {
             "created_at": "2026-09-23T12:25:00Z"
           },
           {
-            "id": 44,
+            "id": 76,
             "transaction_id": "txOlder05000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/15 HTTP/1.1",
@@ -720,7 +1296,7 @@ export default {
             "created_at": "2026-09-23T12:25:00.001000Z"
           },
           {
-            "id": 45,
+            "id": 77,
             "transaction_id": "txOlder05000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -751,7 +1327,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 46,
+            "id": 78,
             "transaction_id": "txOlder06000000000000000000",
             "kind": "request",
             "summary": "GET /orders/16 HTTP/1.1",
@@ -760,7 +1336,7 @@ export default {
             "created_at": "2026-09-23T12:24:00Z"
           },
           {
-            "id": 47,
+            "id": 79,
             "transaction_id": "txOlder06000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/16 HTTP/1.1",
@@ -768,7 +1344,7 @@ export default {
             "created_at": "2026-09-23T12:24:00.001000Z"
           },
           {
-            "id": 48,
+            "id": 80,
             "transaction_id": "txOlder06000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -799,7 +1375,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 49,
+            "id": 81,
             "transaction_id": "txOlder07000000000000000000",
             "kind": "request",
             "summary": "GET /orders/17 HTTP/1.1",
@@ -808,7 +1384,7 @@ export default {
             "created_at": "2026-09-23T12:23:00Z"
           },
           {
-            "id": 50,
+            "id": 82,
             "transaction_id": "txOlder07000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/17 HTTP/1.1",
@@ -816,7 +1392,7 @@ export default {
             "created_at": "2026-09-23T12:23:00.001000Z"
           },
           {
-            "id": 51,
+            "id": 83,
             "transaction_id": "txOlder07000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -847,7 +1423,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 52,
+            "id": 84,
             "transaction_id": "txOlder08000000000000000000",
             "kind": "request",
             "summary": "GET /orders/18 HTTP/1.1",
@@ -856,7 +1432,7 @@ export default {
             "created_at": "2026-09-23T12:22:00Z"
           },
           {
-            "id": 53,
+            "id": 85,
             "transaction_id": "txOlder08000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/18 HTTP/1.1",
@@ -864,7 +1440,7 @@ export default {
             "created_at": "2026-09-23T12:22:00.001000Z"
           },
           {
-            "id": 54,
+            "id": 86,
             "transaction_id": "txOlder08000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -895,7 +1471,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 55,
+            "id": 87,
             "transaction_id": "txOlder09000000000000000000",
             "kind": "request",
             "summary": "GET /orders/19 HTTP/1.1",
@@ -904,7 +1480,7 @@ export default {
             "created_at": "2026-09-23T12:21:00Z"
           },
           {
-            "id": 56,
+            "id": 88,
             "transaction_id": "txOlder09000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/19 HTTP/1.1",
@@ -912,7 +1488,7 @@ export default {
             "created_at": "2026-09-23T12:21:00.001000Z"
           },
           {
-            "id": 57,
+            "id": 89,
             "transaction_id": "txOlder09000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -943,7 +1519,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 58,
+            "id": 90,
             "transaction_id": "txOlder10000000000000000000",
             "kind": "request",
             "summary": "GET /orders/20 HTTP/1.1",
@@ -952,7 +1528,7 @@ export default {
             "created_at": "2026-09-23T12:20:00Z"
           },
           {
-            "id": 59,
+            "id": 91,
             "transaction_id": "txOlder10000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/20 HTTP/1.1",
@@ -960,7 +1536,7 @@ export default {
             "created_at": "2026-09-23T12:20:00.001000Z"
           },
           {
-            "id": 60,
+            "id": 92,
             "transaction_id": "txOlder10000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -991,7 +1567,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 61,
+            "id": 93,
             "transaction_id": "txOlder11000000000000000000",
             "kind": "request",
             "summary": "GET /orders/21 HTTP/1.1",
@@ -1000,7 +1576,7 @@ export default {
             "created_at": "2026-09-23T12:19:00Z"
           },
           {
-            "id": 62,
+            "id": 94,
             "transaction_id": "txOlder11000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/21 HTTP/1.1",
@@ -1008,7 +1584,7 @@ export default {
             "created_at": "2026-09-23T12:19:00.001000Z"
           },
           {
-            "id": 63,
+            "id": 95,
             "transaction_id": "txOlder11000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -1039,7 +1615,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 64,
+            "id": 96,
             "transaction_id": "txOlder12000000000000000000",
             "kind": "request",
             "summary": "GET /orders/22 HTTP/1.1",
@@ -1048,7 +1624,7 @@ export default {
             "created_at": "2026-09-23T12:18:00Z"
           },
           {
-            "id": 65,
+            "id": 97,
             "transaction_id": "txOlder12000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/22 HTTP/1.1",
@@ -1056,7 +1632,7 @@ export default {
             "created_at": "2026-09-23T12:18:00.001000Z"
           },
           {
-            "id": 66,
+            "id": 98,
             "transaction_id": "txOlder12000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -1087,7 +1663,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 67,
+            "id": 99,
             "transaction_id": "txOlder13000000000000000000",
             "kind": "request",
             "summary": "GET /orders/23 HTTP/1.1",
@@ -1096,7 +1672,7 @@ export default {
             "created_at": "2026-09-23T12:17:00Z"
           },
           {
-            "id": 68,
+            "id": 100,
             "transaction_id": "txOlder13000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/23 HTTP/1.1",
@@ -1104,7 +1680,7 @@ export default {
             "created_at": "2026-09-23T12:17:00.001000Z"
           },
           {
-            "id": 69,
+            "id": 101,
             "transaction_id": "txOlder13000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -1135,7 +1711,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 70,
+            "id": 102,
             "transaction_id": "txOlder14000000000000000000",
             "kind": "request",
             "summary": "GET /orders/24 HTTP/1.1",
@@ -1144,7 +1720,7 @@ export default {
             "created_at": "2026-09-23T12:16:00Z"
           },
           {
-            "id": 71,
+            "id": 103,
             "transaction_id": "txOlder14000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/24 HTTP/1.1",
@@ -1152,7 +1728,7 @@ export default {
             "created_at": "2026-09-23T12:16:00.001000Z"
           },
           {
-            "id": 72,
+            "id": 104,
             "transaction_id": "txOlder14000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -1183,7 +1759,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 73,
+            "id": 105,
             "transaction_id": "txOlder15000000000000000000",
             "kind": "request",
             "summary": "GET /orders/25 HTTP/1.1",
@@ -1192,7 +1768,7 @@ export default {
             "created_at": "2026-09-23T12:15:00Z"
           },
           {
-            "id": 74,
+            "id": 106,
             "transaction_id": "txOlder15000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/25 HTTP/1.1",
@@ -1200,7 +1776,7 @@ export default {
             "created_at": "2026-09-23T12:15:00.001000Z"
           },
           {
-            "id": 75,
+            "id": 107,
             "transaction_id": "txOlder15000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
@@ -1231,7 +1807,7 @@ export default {
         "tpdex": 98,
         "messages": [
           {
-            "id": 76,
+            "id": 108,
             "transaction_id": "txOlder16000000000000000000",
             "kind": "request",
             "summary": "GET /orders/26 HTTP/1.1",
@@ -1240,7 +1816,7 @@ export default {
             "created_at": "2026-09-23T12:14:00Z"
           },
           {
-            "id": 77,
+            "id": 109,
             "transaction_id": "txOlder16000000000000000000",
             "kind": "forwarded-request",
             "summary": "GET /orders/26 HTTP/1.1",
@@ -1248,637 +1824,13 @@ export default {
             "created_at": "2026-09-23T12:14:00.001000Z"
           },
           {
-            "id": 78,
+            "id": 110,
             "transaction_id": "txOlder16000000000000000000",
             "kind": "response",
             "summary": "HTTP/1.1 200 OK",
             "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
             "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
             "created_at": "2026-09-23T12:14:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder17000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:13:00Z",
-        "finished_at": "2026-09-23T12:13:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 79,
-            "transaction_id": "txOlder17000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/27 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:13:00Z"
-          },
-          {
-            "id": 80,
-            "transaction_id": "txOlder17000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/27 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:13:00.001000Z"
-          },
-          {
-            "id": 81,
-            "transaction_id": "txOlder17000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:13:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder18000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:12:00Z",
-        "finished_at": "2026-09-23T12:12:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 82,
-            "transaction_id": "txOlder18000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/28 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:12:00Z"
-          },
-          {
-            "id": 83,
-            "transaction_id": "txOlder18000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/28 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:12:00.001000Z"
-          },
-          {
-            "id": 84,
-            "transaction_id": "txOlder18000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:12:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder19000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:11:00Z",
-        "finished_at": "2026-09-23T12:11:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 85,
-            "transaction_id": "txOlder19000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/29 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:11:00Z"
-          },
-          {
-            "id": 86,
-            "transaction_id": "txOlder19000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/29 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:11:00.001000Z"
-          },
-          {
-            "id": 87,
-            "transaction_id": "txOlder19000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:11:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder20000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:10:00Z",
-        "finished_at": "2026-09-23T12:10:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 88,
-            "transaction_id": "txOlder20000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/30 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:10:00Z"
-          },
-          {
-            "id": 89,
-            "transaction_id": "txOlder20000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/30 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:10:00.001000Z"
-          },
-          {
-            "id": 90,
-            "transaction_id": "txOlder20000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:10:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder21000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:09:00Z",
-        "finished_at": "2026-09-23T12:09:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 91,
-            "transaction_id": "txOlder21000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/31 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:09:00Z"
-          },
-          {
-            "id": 92,
-            "transaction_id": "txOlder21000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/31 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:09:00.001000Z"
-          },
-          {
-            "id": 93,
-            "transaction_id": "txOlder21000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:09:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder22000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:08:00Z",
-        "finished_at": "2026-09-23T12:08:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 94,
-            "transaction_id": "txOlder22000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/32 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:08:00Z"
-          },
-          {
-            "id": 95,
-            "transaction_id": "txOlder22000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/32 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:08:00.001000Z"
-          },
-          {
-            "id": 96,
-            "transaction_id": "txOlder22000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:08:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder23000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:07:00Z",
-        "finished_at": "2026-09-23T12:07:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 97,
-            "transaction_id": "txOlder23000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/33 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:07:00Z"
-          },
-          {
-            "id": 98,
-            "transaction_id": "txOlder23000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/33 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:07:00.001000Z"
-          },
-          {
-            "id": 99,
-            "transaction_id": "txOlder23000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:07:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder24000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:06:00Z",
-        "finished_at": "2026-09-23T12:06:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 100,
-            "transaction_id": "txOlder24000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/34 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:06:00Z"
-          },
-          {
-            "id": 101,
-            "transaction_id": "txOlder24000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/34 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:06:00.001000Z"
-          },
-          {
-            "id": 102,
-            "transaction_id": "txOlder24000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:06:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder25000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:05:00Z",
-        "finished_at": "2026-09-23T12:05:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 103,
-            "transaction_id": "txOlder25000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/35 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:05:00Z"
-          },
-          {
-            "id": 104,
-            "transaction_id": "txOlder25000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/35 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:05:00.001000Z"
-          },
-          {
-            "id": 105,
-            "transaction_id": "txOlder25000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:05:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder26000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:04:00Z",
-        "finished_at": "2026-09-23T12:04:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 106,
-            "transaction_id": "txOlder26000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/36 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:04:00Z"
-          },
-          {
-            "id": 107,
-            "transaction_id": "txOlder26000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/36 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:04:00.001000Z"
-          },
-          {
-            "id": 108,
-            "transaction_id": "txOlder26000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:04:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder27000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:03:00Z",
-        "finished_at": "2026-09-23T12:03:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 109,
-            "transaction_id": "txOlder27000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/37 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:03:00Z"
-          },
-          {
-            "id": 110,
-            "transaction_id": "txOlder27000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/37 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:03:00.001000Z"
-          },
-          {
-            "id": 111,
-            "transaction_id": "txOlder27000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:03:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder28000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:02:00Z",
-        "finished_at": "2026-09-23T12:02:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 112,
-            "transaction_id": "txOlder28000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/38 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:02:00Z"
-          },
-          {
-            "id": 113,
-            "transaction_id": "txOlder28000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/38 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:02:00.001000Z"
-          },
-          {
-            "id": 114,
-            "transaction_id": "txOlder28000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:02:00.125000Z"
-          }
-        ],
-        "tags": {},
-        "extras": {
-          "method": "GET",
-          "remote": "http://orders-a.invalid/",
-          "status_class": "2xx",
-          "cached": false,
-          "no_cache": false,
-          "flags": []
-        },
-        "markers": []
-      },
-      {
-        "ttfb": 90.0,
-        "id": "txOlder29000000000000000000",
-        "type": "http",
-        "endpoint": "orders",
-        "started_at": "2026-09-23T12:01:00Z",
-        "finished_at": "2026-09-23T12:01:00.125000Z",
-        "elapsed": 125.0,
-        "tpdex": 98,
-        "messages": [
-          {
-            "id": 115,
-            "transaction_id": "txOlder29000000000000000000",
-            "kind": "request",
-            "summary": "GET /orders/39 HTTP/1.1",
-            "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
-            "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
-            "created_at": "2026-09-23T12:01:00Z"
-          },
-          {
-            "id": 116,
-            "transaction_id": "txOlder29000000000000000000",
-            "kind": "forwarded-request",
-            "summary": "GET /orders/39 HTTP/1.1",
-            "headers": "f4f77070c8b866ed369a8b59cbcdb87f652d0189",
-            "created_at": "2026-09-23T12:01:00.001000Z"
-          },
-          {
-            "id": 117,
-            "transaction_id": "txOlder29000000000000000000",
-            "kind": "response",
-            "summary": "HTTP/1.1 200 OK",
-            "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
-            "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
-            "created_at": "2026-09-23T12:01:00.125000Z"
           }
         ],
         "tags": {},

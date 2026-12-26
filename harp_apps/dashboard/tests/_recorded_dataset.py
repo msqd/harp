@@ -90,8 +90,38 @@ NO_ENDPOINT = _id("NoEndpoint")
 #: a long path, endpoint name and tag, to see what a page does of them
 LONG = _id("Long")
 
+#: The response row has neither headers nor body: the origin answered ``no-store``
+NO_STORE = _id("NoStore")
+#: the caller asked ``no-store``: no headers nor body on any row
+NO_STORE_SENT = _id("NoStoreRequest")
+#: the response body is cut at the recording limit
+TRUNCATED = _id("Truncated")
+#: the request body is cut at the recording limit
+TRUNCATED_REQUEST = _id("TruncatedRequest")
+#: a rule kept the request out of storage: the response is the only row
+SKIP_REQUEST = _id("SkipRequest")
+#: a rule kept the response out of storage
+SKIP_RESPONSE = _id("SkipResponse")
+#: a rule kept both bodies out of storage
+SKIP_BODIES = _id("SkipBodies")
+#: a rule kept the headers out of storage, on the request (forwarded or not) and on the response
+SKIP_HEADERS = _id("SkipHeaders")
+#: stored under pressure, without bodies
+SHED_BODIES = _id("ShedBodies")
+#: stored under more pressure, without any message
+SHED_MESSAGES = _id("ShedMessages")
+#: the client left before the end of the response body
+CLIENT_GONE = _id("ClientGone")
+#: the upstream broke the connection before the end of the response body
+UPSTREAM_GONE = _id("UpstreamGone")
+#: refused while its body was read, over the memory budget: an error and a response, no request row
+OVER_BUDGET = _id("OverBudget")
+
+#: As many bytes of a body as the recorded instance stores: low, so that the bodies cut at it stay small.
+RECORDING_LIMIT = 128
+
 #: Ordinary transactions, older than the ones above, so that the list has a second page.
-OLDER = [_id(f"Older{number:02}") for number in range(35)]
+OLDER = [_id(f"Older{number:02}") for number in range(22)]
 
 #: File name of the recorded detail of each transaction.
 TRANSACTIONS = {
@@ -106,7 +136,28 @@ TRANSACTIONS = {
     "missing-blob": MISSING_BLOB,
     "no-endpoint": NO_ENDPOINT,
     "long": LONG,
+    "no-store": NO_STORE,
+    "no-store-request": NO_STORE_SENT,
+    "truncated": TRUNCATED,
+    "truncated-request": TRUNCATED_REQUEST,
+    "skip-request": SKIP_REQUEST,
+    "skip-response": SKIP_RESPONSE,
+    "skip-bodies": SKIP_BODIES,
+    "skip-headers": SKIP_HEADERS,
+    "shed-bodies": SHED_BODIES,
+    "shed-messages": SHED_MESSAGES,
+    "client-disconnected": CLIENT_GONE,
+    "upstream-disconnected": UPSTREAM_GONE,
+    "over-budget": OVER_BUDGET,
 }
+
+
+def _cut(prefix: str) -> str:
+    """A JSON document longer than the recording limit, as much of it as is stored."""
+    return (prefix + ", ".join(f'"item-{number:03}"' for number in range(40)))[:RECORDING_LIMIT]
+
+
+_CUT_JSON_BODY = ("content-type: application/json", "content-length: 512")
 
 #: A blob id a message refers to and that the storage does not hold.
 MISSING_BLOB_ID = "0" * 40
@@ -170,7 +221,16 @@ BLOBS = {
     "long-forwarded-headers": _forwarded_headers("notification-preferences.invalid"),
     "response-headers": _response_headers("application/json"),
     "cached-response-headers": _response_headers("text/html", "cache-control: max-age=600", "age: 30", cache="HIT"),
-    "binary-response-headers": _response_headers("image/png", "cache-control: no-store"),
+    "binary-response-headers": _response_headers("image/png"),
+    "truncated": _blob(_cut('{"results": ['), "application/json"),
+    "truncated-request": _blob(_cut('{"items": ['), "application/json"),
+    "truncated-request-headers": _request_headers(*_CUT_JSON_BODY),
+    "truncated-forwarded-headers": _forwarded_headers("orders-a.invalid", *_CUT_JSON_BODY),
+    # what was read of a response whose end never came
+    "partial": _blob('{"results": [{"id": 1}, {"id": 2}, {"id', "application/json"),
+    "over-budget-error": _blob("RequestBodyOverBudget: Request body over memory budget", None),
+    "over-budget-response-headers": _headers("Retry-After: 1", "Connection: close", "content-type: text/plain"),
+    "over-budget": _blob("Request body over memory budget", "text/plain"),
     # an error answered by HARP itself has no headers, and its description for a body
     "error-headers": _headers(),
     "network-error": _blob(
@@ -192,17 +252,19 @@ def _exchange(
     forwarded="forwarded-headers",
     response_body="success",
     response_headers="response-headers",
+    omit=(),
 ):
     """The messages of a transaction as the proxy records them. Without ``forwarded``, it was answered by the cache;
-    without ``status`` nor ``error``, it is not finished."""
+    without ``status`` nor ``error``, it is not finished. ``omit`` names what was not stored: a message (``"response"``)
+    or a part of one (``"response.body"``)."""
 
     def message(kind, summary, headers, body, after):
         return Message(
             transaction_id=transaction_id,
             kind=kind,
             summary=summary,
-            headers=BLOBS[headers].id,
-            body=body,
+            headers=None if f"{kind}.headers" in omit else BLOBS[headers].id,
+            body=None if f"{kind}.body" in omit else body,
             created_at=at + timedelta(milliseconds=after),
         )
 
@@ -215,7 +277,68 @@ def _exchange(
         messages.append(message("response", f"HTTP/1.1 {status}", response_headers, body, elapsed))
     if error:
         messages.append(message("error", error, "error-headers", BLOBS["network-error"].id, elapsed))
-    return messages
+    return [message for message in messages if message.kind not in omit]
+
+
+def _refused_over_budget(transaction_id, at):
+    """What the proxy records of a request whose body it refused while reading it."""
+    rows = (
+        ("error", "Request body over memory budget", "error-headers", "over-budget-error"),
+        ("response", "HTTP/1.1 503 Service Unavailable", "over-budget-response-headers", "over-budget"),
+    )
+    return [
+        Message(
+            transaction_id=transaction_id,
+            kind=kind,
+            summary=summary,
+            headers=BLOBS[headers].id,
+            body=BLOBS[body].id,
+            created_at=at + timedelta(milliseconds=after),
+        )
+        for after, (kind, summary, headers, body) in enumerate(rows)
+    ]
+
+
+def _headers_and_bodies(*kinds):
+    return tuple(f"{kind}.{part}" for kind in kinds for part in ("headers", "body"))
+
+
+#: What was not stored of each transaction carrying a marker, and what its messages hold instead of the usual.
+MARKED = {
+    NO_STORE: ("GET", {"no-store-response"}, {"omit": _headers_and_bodies("response")}),
+    NO_STORE_SENT: (
+        "POST",
+        {"no-store-request", "no-store-response"},
+        {"omit": _headers_and_bodies("request", "forwarded-request", "response")},
+    ),
+    TRUNCATED: ("GET", {"truncated-response-body"}, {"response_body": "truncated"}),
+    TRUNCATED_REQUEST: (
+        "POST",
+        {"truncated-request-body"},
+        {
+            "headers": "truncated-request-headers",
+            "request_body": "truncated-request",
+            "forwarded": "truncated-forwarded-headers",
+        },
+    ),
+    SKIP_REQUEST: ("GET", {"skip-request-storage"}, {"omit": ("request", "forwarded-request")}),
+    SKIP_RESPONSE: ("GET", {"skip-response-storage"}, {"omit": ("response",)}),
+    SKIP_BODIES: (
+        "POST",
+        {"skip-request-body-storage", "skip-response-body-storage"},
+        {"omit": ("request.body", "response.body")},
+    ),
+    SKIP_HEADERS: (
+        "POST",
+        {"skip-request-headers-storage", "skip-response-headers-storage"},
+        {"request_body": "json-request", "omit": ("request.headers", "forwarded-request.headers", "response.headers")},
+    ),
+    SHED_BODIES: ("POST", {"shed-bodies"}, {"omit": ("request.body", "response.body")}),
+    SHED_MESSAGES: ("POST", {"shed-messages"}, {"omit": ("request", "forwarded-request", "response")}),
+    CLIENT_GONE: ("GET", {"client-disconnected"}, {"response_body": "partial"}),
+    UPSTREAM_GONE: ("GET", {"upstream-disconnected"}, {"response_body": "partial"}),
+    OVER_BUDGET: ("POST", {"over-budget-request-body"}, None),
+}
 
 
 async def seed_transactions(storage):
@@ -348,7 +471,6 @@ async def seed_transactions(storage):
         elapsed=2000.0,
         ttfb=1500.0,
         tpdex=20,
-        markers={"truncated-response-body"},
         extras={"remote": "http://orders-a.invalid/"},
         messages=_exchange(
             SERVER_ERROR,
@@ -406,6 +528,27 @@ async def seed_transactions(storage):
         messages=_exchange(LONG, NOW - 20 * minute, f"GET {LONG_PATH}", "200 OK", forwarded="long-forwarded-headers"),
     )
     await tag(LONG, {"release-candidate": LONG_TAG})
+
+    # one per marker, more than a week old too: on the first page, and out of the overview
+    for number, (id, (method, markers, exchange)) in enumerate(MARKED.items()):
+        ago = timedelta(days=7, hours=1, minutes=number)
+        path = f"/orders/{id.removeprefix('tx').rstrip('0').lower()}"
+        refused = exchange is None
+        await transaction(
+            id,
+            ago=ago,
+            endpoint="orders",
+            method=method,
+            status_class="ERR" if refused else "2xx",
+            elapsed=4.0 if refused else 125.0,
+            ttfb=4.0 if refused else 90.0,
+            tpdex=0 if refused else 98,
+            markers=markers,
+            extras={} if refused else {"remote": "http://orders-a.invalid/"},
+            messages=_refused_over_budget(id, NOW - ago)
+            if refused
+            else _exchange(id, NOW - ago, f"{method} {path}", "200 OK", **exchange),
+        )
 
     # ordinary traffic of more than a week ago: out of the overview, on the list after everything above
     for number, id in enumerate(OLDER):

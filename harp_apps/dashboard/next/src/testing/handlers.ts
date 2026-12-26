@@ -46,7 +46,10 @@ function casesOf(route: RouteName) {
 function identity(route: RouteName, url: string, body: unknown) {
   const { pathname, searchParams } = new URL(url, "http://recorded.invalid");
   const defaults: Record<string, string> = routes[route].defaults;
-  const query = [...searchParams].filter(([name, value]) => defaults[name] !== value);
+  // sent twice, it is not at its default: the API reads one of the two values
+  const query = [...searchParams].filter(
+    ([name, value]) => defaults[name] !== value || searchParams.getAll(name).length > 1,
+  );
   return JSON.stringify([pathname.replace(/\/$/, ""), query.sort(), sorted(body)]);
 }
 

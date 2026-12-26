@@ -2,9 +2,9 @@
 export default {
   "request": {
     "method": "GET",
-    "url": "/api/blobs/f86ae29ccab4195e96a6c4450af61d5017b917a6"
+    "url": "/api/blobs/8dbfd1c094cc8a29e31ea3c181de023125a21ef3"
   },
   "status": 200,
   "contentType": "http/headers",
-  "text": "content-type: image/png\ncache-control: no-store\nx-cache: MISS"
+  "text": "content-type: image/png\nx-cache: MISS"
 } satisfies RecordedBlob;

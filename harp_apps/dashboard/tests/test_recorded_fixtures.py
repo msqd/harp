@@ -6,6 +6,7 @@ and a committed file that differs from what the API answers fails these tests.
 ``make fixtures`` writes them again (it sets ``UPDATE_DASHBOARD_FIXTURES``).
 """
 
+import asyncio
 import base64
 import difflib
 import json
@@ -18,11 +19,15 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
+import httpx
 import pytest
+from hypercorn.asyncio import serve
+from hypercorn.config import Config
 
 import harp
 from harp.config import ConfigurationBuilder
 from harp.controllers import RoutingController
+from harp.utils.network import get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
 from harp_apps.dashboard.controllers import DashboardController, overview
 from harp_apps.dashboard.controllers import system as system_controller
@@ -30,7 +35,9 @@ from harp_apps.dashboard.utils import dates
 from harp_apps.janitor.worker import JanitorWorker
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage import __app__ as storage_application
+from harp_apps.storage import constants
 from harp_apps.storage.services import sql
+from harp_apps.storage.worker import StorageAsyncWorkerQueue
 from harp_apps.update_check import service as update_service
 
 from . import _recorded_dataset as dataset
@@ -233,7 +240,7 @@ async def boot():
                 "storage": storage or {"url": f"sqlite+aiosqlite:///{database}", "migrate": True, "sampling": SAMPLING},
                 **({"janitor": {"period": 600}} if janitor else {}),
                 "dashboard": {"auth": auth or {"type": "none"}, "devserver": {"enabled": False}},
-                "proxy": {"endpoints": endpoints},
+                "proxy": {"endpoints": endpoints, "max_recorded_body_size": dataset.RECORDING_LIMIT},
             }
         )
         system = await builder.abuild_system(validate_dependencies=False)
@@ -460,6 +467,8 @@ def _write(recorded: dict[str, str], root: Path):
 
 def _check(recorded: dict[str, str], root: Path) -> list[str]:
     """How the files of ``root`` differ from ``recorded``, writing them first when ``make fixtures`` asks to."""
+    if root.is_symlink():
+        return [f"symbolic link: {root.name}"]  # not read, and nothing written through it
     if os.environ.get(UPDATE) == "1":
         _write(recorded, root)
     links = [f"symbolic link: {link.relative_to(root).as_posix()}" for link in _symbolic_links(root)]
@@ -597,6 +606,226 @@ async def test_every_blob_a_recorded_transaction_refers_to_is_recorded(recorded)
     assert referred <= served and referred
 
 
+def _blob_bodies(recorded: dict[str, str]) -> dict[str, bytes]:
+    """The stored bodies recorded, by blob id."""
+    bodies = {}
+    for path, content in recorded.items():
+        if path.startswith("blobs/") and '"status": 200' in content:
+            fixture = json.loads(content.partition("export default ")[2].rpartition(" satisfies ")[0])
+            data = base64.b64decode(fixture["base64"]) if "base64" in fixture else fixture["text"].encode()
+            bodies[fixture["request"]["url"].rpartition("/")[2]] = data
+    return bodies
+
+
+def _shape(transaction: dict, bodies: dict[str, bytes], cap: int) -> dict:
+    """What a page is shown of a transaction, whatever its values: its markers and which parts were stored."""
+
+    def part(message, name):
+        if name not in message:
+            return "not stored"
+        body = bodies[message[name]]
+        return "empty" if not body else "cut at the limit" if len(body) == cap else "stored"
+
+    return {
+        "markers": transaction["markers"],
+        "status_class": transaction["extras"]["status_class"],
+        "remote": bool(transaction["extras"]["remote"]),
+        "messages": [
+            (
+                message["kind"],
+                message["summary"] if message["kind"] in ("response", "error") else None,
+                "headers" in message,
+                part(message, "body"),
+            )
+            for message in transaction["messages"]
+        ],
+    }
+
+
+#: Body of each answer of :func:`_origin`, longer than the recording limit on ``/long``.
+_PART, _LONG_BODY = b"only the beginning", b"x" * 1000
+
+
+async def _origin(reader, writer):
+    """An upstream answering each case a marked transaction needs, picked by the path."""
+    head = (await reader.readuntil(b"\r\n\r\n")).decode()
+    path, headers = head.split()[1], head.lower()
+    if "content-length:" in headers:
+        await reader.readexactly(int(headers.split("content-length:")[1].split()[0]))
+
+    body = {"/long": _LONG_BODY, "/broken": _PART, "/slow": _PART}.get(path, b"ok")
+    declared = 100 if path in ("/broken", "/slow") else len(body)
+    lines = ["HTTP/1.1 200 OK", "content-type: text/plain", f"content-length: {declared}", "connection: close"]
+    if path == "/no-store":
+        lines.append("cache-control: no-store")
+    writer.write("\r\n".join([*lines, "", ""]).encode() + body)
+    await writer.drain()
+    if path == "/slow":
+        await reader.read()  # until the proxy, whose client left, hangs up
+    writer.close()
+
+
+def _rule(*markers: str) -> str:
+    return "\n".join(f'transaction.markers.add("{marker}")' for marker in markers)
+
+
+RULES = {
+    "POST /skip-bodies": _rule(constants.SKIP_REQUEST_BODY_STORAGE, constants.SKIP_RESPONSE_BODY_STORAGE),
+    "POST /skip-headers": _rule(constants.SKIP_REQUEST_HEADERS_STORAGE, constants.SKIP_RESPONSE_HEADERS_STORAGE),
+    "GET /skip-request": _rule(constants.SKIP_REQUEST_STORAGE),
+    "GET /skip-response": _rule(constants.SKIP_RESPONSE_STORAGE),
+}
+
+
+@pytest.fixture
+async def proxy(monkeypatch):
+    """A proxy of the application, served on a real port in front of :func:`_origin`: ``(url, system, api client)``."""
+    origin = await asyncio.start_server(_origin, "127.0.0.1", 0)
+    port = get_available_network_port()
+    builder = ConfigurationBuilder(use_default_applications=False)
+    for app in ("http_client", "proxy", "storage", "rules", "dashboard"):
+        builder.applications.add(app)
+    builder.add_values(
+        {
+            "storage": {"url": "sqlite+aiosqlite:///proxied.db", "migrate": True},
+            "dashboard": {"auth": {"type": "none"}, "devserver": {"enabled": False}},
+            "proxy": {
+                "max_recorded_body_size": 64,
+                "max_request_body_size": 2048,
+                "request_body_budget": 4096,
+                "endpoints": [
+                    {"name": "origin", "port": port, "url": f"http://127.0.0.1:{origin.sockets[0].getsockname()[1]}/"}
+                ],
+            },
+            "rules": {"*": {pattern: {"on_request": script} for pattern, script in RULES.items()}},
+        }
+    )
+    system = await builder.abuild_system(validate_dependencies=False)
+    client = ASGICommunicator(system.asgi_app)
+    await client.asgi_lifespan_startup()
+
+    config, stop = Config(), asyncio.Event()
+    config.bind = [f"127.0.0.1:{port}"]
+    server = asyncio.create_task(serve(system.asgi_app, config, shutdown_trigger=stop.wait))
+    await asyncio.to_thread(wait_for_port, port)
+
+    yield f"http://127.0.0.1:{port}", system, client
+
+    stop.set()
+    await server
+    await system.dispose()
+    origin.close()
+
+
+async def _proxied(url: str, monkeypatch) -> dict[str, str]:
+    """Sends through the proxy at ``url`` what each marked case is the record of: the transaction ids, by case."""
+    ids = {}
+
+    async with httpx.AsyncClient(base_url=url) as client:
+
+        async def send(case, method, path, **kwargs):
+            ids[case] = (await client.request(method, path, **kwargs)).headers["x-request-id"]
+
+        await send("no-store", "GET", "/no-store")
+        await send("no-store-request", "POST", "/", headers={"cache-control": "no-store"}, content=b"abc")
+        await send("truncated", "GET", "/long")
+        await send("truncated-request", "POST", "/", content=_LONG_BODY)
+        await send("skip-bodies", "POST", "/skip-bodies", content=b"abc")
+        await send("skip-headers", "POST", "/skip-headers", content=b"abc")
+        await send("skip-request", "GET", "/skip-request")
+        await send("skip-response", "GET", "/skip-response")
+
+        for case, path in (("upstream-disconnected", "/broken"), ("client-disconnected", "/slow")):
+            try:
+                async with client.stream("GET", path) as response:
+                    ids[case] = response.headers["x-request-id"]
+                    async for _ in response.aiter_raw():
+                        if case == "client-disconnected":
+                            break  # leaves before the end of the body
+            except httpx.RemoteProtocolError:
+                pass
+
+        # a client holding part of its share of the budget: its next body does not fit in what is left of it
+        holding, release = asyncio.Event(), asyncio.Event()
+
+        async def held():
+            yield b"y" * 400
+            holding.set()
+            await release.wait()
+
+        async def refused():
+            yield b"y" * 600
+
+        holder = asyncio.create_task(client.post("/", content=held()))
+        await holding.wait()
+        await asyncio.sleep(0.2)  # for the proxy to have read what was sent
+        await send("over-budget", "POST", "/", content=refused())
+        release.set()
+        await holder
+
+        for case, level in (("shed-bodies", 2), ("shed-messages", 3)):
+            with monkeypatch.context() as patch:
+                patch.setattr(StorageAsyncWorkerQueue, "pressure", property(lambda self: level))
+                await send(case, "POST", "/", content=b"abc")
+
+    return ids
+
+
+async def _finished(client, system, id: str) -> dict:
+    """The transaction ``id`` as the API answers it, once it has ended and is stored."""
+    async with asyncio.timeout(10):
+        while True:
+            await system.provider.get(StorageAsyncWorkerQueue).wait_until_empty()
+            response = await client.http_get(f"/api/transactions/{id}", port=PORT)
+            if response["status"] == 200 and json.loads(response["body"])["finished_at"]:
+                return json.loads(response["body"])
+            await asyncio.sleep(0.05)
+
+
+async def test_the_marked_transactions_have_the_shape_a_real_proxy_gives_them(recorded, proxy, monkeypatch):
+    url, system, client = proxy
+    cap = _body(recorded, "system/settings/success.ts")["proxy"]["max_recorded_body_size"]
+    committed_bodies = _blob_bodies(recorded)
+
+    for case, id in (await _proxied(url, monkeypatch)).items():
+        transaction = await _finished(client, system, id)
+        bodies = {}
+        for message in transaction["messages"]:
+            if "body" in message:
+                bodies[message["body"]] = (await client.http_get(f"/api/blobs/{message['body']}", port=PORT))["body"]
+
+        committed = _body(recorded, f"transactions/detail/{case}.ts")
+        assert _shape(committed, committed_bodies, cap) == _shape(transaction, bodies, 64), case
+
+
+async def test_every_marker_a_page_can_receive_is_on_a_recorded_transaction(recorded):
+    names = ("SKIP_", "SHED_", "NO_STORE_", "TRUNCATED_", "CLIENT_", "UPSTREAM_", "OVER_BUDGET_", "ABANDONED")
+    markers = {value for name, value in vars(constants).items() if name.startswith(names)}
+    received = {
+        marker
+        for path in recorded
+        if path.startswith("transactions/detail/") and '"status": 200' in recorded[path]
+        for marker in _body(recorded, path)["markers"]
+    }
+
+    # a transaction not stored has no row
+    assert received == markers - {constants.SKIP_STORAGE}
+
+
+async def test_the_markers_of_a_transaction_agree_with_what_is_stored_of_it(recorded):
+    bodies = _blob_bodies(recorded)
+
+    for case in dataset.TRANSACTIONS:
+        transaction = _body(recorded, f"transactions/detail/{case}.ts")
+        for message in transaction["messages"]:
+            headers = bodies.get(message.get("headers"), b"")
+            # what says ``no-store`` is not stored
+            assert b"cache-control: no-store" not in headers.lower(), case
+            if message["kind"] in ("request", "response"):
+                cut = len(bodies.get(message.get("body"), b"")) == dataset.RECORDING_LIMIT
+                assert cut == (f"truncated-{message['kind']}-body" in transaction["markers"]), (case, message["kind"])
+
+
 def test_a_file_that_cannot_be_read_is_reported_then_repaired(tmp_path, monkeypatch):
     recorded = {"system/success.ts": "// thé\n"}
     tmp_path = tmp_path / "fixtures"
@@ -629,6 +858,19 @@ def test_a_symbolic_link_is_never_written_through(tmp_path, monkeypatch, linked)
     monkeypatch.setenv(UPDATE, "1")
     assert _check(recorded, root) == []
     assert (outside / "system" / "success.ts").read_text() == "not a fixture"
+
+
+@pytest.mark.parametrize("update", ["", "1"])
+def test_a_root_that_is_a_symbolic_link_is_refused(tmp_path, monkeypatch, update):
+    root, outside = tmp_path / "fixtures", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "kept.ts").write_text("not a fixture")
+    root.symlink_to(outside)
+
+    monkeypatch.setenv(UPDATE, update)
+
+    assert _check({"a.ts": "recorded"}, root) == ["symbolic link: fixtures"]
+    assert [path.name for path in outside.iterdir()] == ["kept.ts"]
 
 
 @pytest.mark.parametrize("value", [None, "", "0"])

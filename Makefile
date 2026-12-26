@@ -173,7 +173,7 @@ types: install-frontend-current  ## Generates frontend types from the python cod
 	$(call execute,$(UV_RUN) bin/generate_ts_types)
 	$(call execute,$(MAKE) fixtures)
 
-fixtures:  ## Records the dashboard API answers the rebuilt dashboard is tested on.
+fixtures:  ## Records the API answers the rebuilt dashboard is tested on; removes the other files of its fixtures/.
 	$(call execute,UPDATE_DASHBOARD_FIXTURES=1 $(PYTEST) harp_apps/dashboard/tests/test_recorded_fixtures.py -q)
 
 format:  ## Formats the full codebase (backend and frontend).

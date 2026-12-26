@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 import { fetchBlob, fetchJson } from "../api/fetchJson";
 import routes from "./fixtures/routes";
+import down from "./fixtures/system/proxy.put/success";
 import notFound from "./fixtures/transactions/detail/not-found";
+import selected from "./fixtures/transactions/filters/selected";
 import flagged from "./fixtures/transactions/flag.put/success";
 import emptyList from "./fixtures/transactions/list/empty";
 import success from "./fixtures/transactions/list/success";
-import { answer, ON_DEMAND, type RouteName } from "./handlers";
+import { answer, ON_DEMAND, type RouteName, refused } from "./handlers";
 import { server } from "./server";
 
 const recorded = Object.entries(
@@ -55,6 +57,32 @@ test("takes a JSON content type with a parameter, as the API does", async () => 
 
 test.each(["/api/transactions/", "/api/transactions?page=1"])("takes %s for the recorded list", async (url) => {
   expect(await fetchJson(url)).toEqual(success.body);
+});
+
+test("takes the query parameters of a recorded request in any order", async () => {
+  const response = await fetch("/api/transactions/filters?tpdexmin=50&tag=env%3Astaging&status=5xx&endpoint=orders");
+
+  expect(await response.json()).toEqual(selected.body);
+});
+
+test("takes the keys of a recorded body in any order", async () => {
+  const { request, body } = down;
+  const { endpoint, action, index } = request.body as Record<string, unknown>;
+
+  const response = await send({ ...request, body: { index, action, endpoint } });
+
+  expect(await response.json()).toEqual(body);
+});
+
+test.each([
+  "/api/transactions?page=2&page=2",
+  // the API reads the first one: the recorded second page would not be its answer
+  "/api/transactions?page=1&page=2",
+  "/api/overview?endpoint=orders&endpoint=orders",
+])("refuses %s, a parameter sent twice that was not recorded so", async (url) => {
+  await expect(fetch(url)).rejects.toThrow();
+
+  expect(refused.splice(0)).toHaveLength(1);
 });
 
 test("answers a stored body byte for byte, with its type", async () => {

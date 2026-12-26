@@ -28,11 +28,11 @@ export default {
       "values": [
         {
           "name": "GET",
-          "count": 41
+          "count": 34
         },
         {
           "name": "POST",
-          "count": 1
+          "count": 8
         },
         {
           "name": "PUT",
@@ -53,7 +53,7 @@ export default {
       "values": [
         {
           "name": "2xx",
-          "count": 41
+          "count": 40
         },
         {
           "name": "3xx",
@@ -69,7 +69,7 @@ export default {
         },
         {
           "name": "ERR",
-          "count": 1
+          "count": 2
         }
       ],
       "current": null

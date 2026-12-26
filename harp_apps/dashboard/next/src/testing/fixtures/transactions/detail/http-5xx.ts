@@ -52,8 +52,6 @@ export default {
       "no_cache": false,
       "flags": []
     },
-    "markers": [
-      "truncated-response-body"
-    ]
+    "markers": []
   }
 } satisfies Recorded<Apps.Dashboard.Transaction>;
