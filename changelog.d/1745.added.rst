@@ -1,0 +1,1 @@
+The dashboard API has a reference page: every route with its parameters and answers. The API stays internal and may change in any version.
