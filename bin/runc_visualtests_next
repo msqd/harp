@@ -1,0 +1,32 @@
+#! /bin/bash
+#
+# Runs the visual tests of the new dashboard (harp_apps/dashboard/next) in the Playwright image, so that reference
+# screenshots are the same on every machine and in CI.
+#
+# Usage: bin/runc_visualtests_next [test:visual | test:visual:update]
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.."; pwd)
+NEXT=$ROOT/harp_apps/dashboard/next
+CACHE=$ROOT/.cache/visualtests-next
+
+# The image follows the locked @playwright/test version: its browser is the one that version drives.
+VERSION=$(sed -nE "/^  '@playwright\/test@([0-9.]+)':.*/{s//\1/p;q}" "$NEXT/pnpm-lock.yaml")
+
+# Created before docker does it as root. The modules of the container are kept apart from the host's.
+mkdir -p "$CACHE/node_modules" "$CACHE/pnpm-store" "$NEXT/node_modules" "$NEXT/.pnpm-store"
+
+docker run --rm --init --user "$(id -u):$(id -g)" \
+    --env HOME=/tmp/home --env CI --env COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    --volume "$NEXT:/app" \
+    --volume "$CACHE/node_modules:/app/node_modules" \
+    --volume "$CACHE/pnpm-store:/app/.pnpm-store" \
+    --workdir /app \
+    "mcr.microsoft.com/playwright:v$VERSION-noble" \
+    bash -euc '
+        # The image has no corepack: it is what reads the pnpm version and hash pinned in package.json.
+        npm install --silent --global --prefix "$HOME/.local" corepack@0.34.4
+        export PATH=$HOME/.local/bin:$PATH
+        corepack pnpm install --frozen-lockfile --store-dir /app/.pnpm-store
+        corepack pnpm "$1"
+    ' -- "${1:-test:visual}"
