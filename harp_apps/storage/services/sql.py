@@ -5,10 +5,9 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import String, and_, case, cast, delete, false, func, literal, select, text, union_all
+from sqlalchemy import String, and_, case, cast, delete, false, func, literal, or_, select, text, union_all
 from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
-from sqlalchemy.orm import aliased
 from sqlalchemy.sql.functions import count
 
 from harp import get_logger
@@ -95,41 +94,48 @@ def _filter_query(query, name, values):
     return query
 
 
-def _filter_query_for_user_flags(query, values, /, *, user_id):
+def _filter_query_for_user_flags(query, values, /, *, user_id, dialect):
     """
     Keep transactions the user flagged with any of ``values``; ``"NULL"`` also keeps those the user did not flag at all.
     Flags are tested with subqueries, not joined, so a transaction is one row for the count and the page, and another
     user's flags are never looked at. Flags alone are looked up by ``IN``, which lets the database start from them (few
-    per user). With ``"NULL"``, one ``NOT EXISTS`` leaves out the transactions the user flagged with none of ``values``:
-    PostgreSQL runs it as an anti-join, where ``IN … OR NOT EXISTS …`` would scan the user's flags per transaction once
-    they outgrow ``work_mem``.
+    per user). With ``"NULL"``, almost every transaction is a candidate: each is looked up in the user's flags, see
+    :func:`_is_flagged`.
     """
     if values:
         types = [FLAGS_BY_NAME[value] for value in values if value in FLAGS_BY_NAME]
-        if "NULL" in values:
-            excluding = select(literal(1)).where(
-                SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == user_id
-            )
-            if types:
-                selected = aliased(SqlUserFlag)
-                excluding = excluding.where(
-                    # implied by the next condition, but spares the database the flags of the selected types
-                    SqlUserFlag.type.not_in(types),
-                    ~select(literal(1))
-                    .where(
-                        selected.transaction_id == SqlUserFlag.transaction_id,
-                        selected.user_id == user_id,
-                        selected.type.in_(types),
-                    )
-                    .exists(),
+        if "NULL" not in values:
+            return query.filter(SqlTransaction.id.in_(_flagged_ids(user_id, SqlUserFlag.type.in_(types))))
+        if types:
+            # flagged with another type first: rare, so the selected flags, maybe many, are seldom read
+            query = query.filter(
+                or_(
+                    ~_is_flagged(user_id, SqlUserFlag.type.not_in(types), dialect=dialect),
+                    _is_flagged(user_id, SqlUserFlag.type.in_(types), dialect=dialect),
                 )
-            query = query.filter(~excluding.exists())
-        else:
-            matching = select(SqlUserFlag.transaction_id).where(
-                SqlUserFlag.user_id == user_id, SqlUserFlag.type.in_(types)
             )
-            query = query.filter(SqlTransaction.id.in_(matching))
+        else:
+            query = query.filter(~_is_flagged(user_id, dialect=dialect))
     return query
+
+
+def _flagged_ids(user_id, *criteria):
+    return select(SqlUserFlag.transaction_id).where(SqlUserFlag.user_id == user_id, *criteria)
+
+
+def _is_flagged(user_id, *criteria, dialect):
+    """
+    Whether the user has a flag matching ``criteria`` on the transaction, at a cost that never multiplies transactions by
+    flags.
+    """
+    flagged_ids = _flagged_ids(user_id, *criteria)
+    if dialect == "postgresql":
+        # unnest(ARRAY(...)) looks useless, but keeps PostgreSQL from comparing every transaction with every flag. It
+        # hashes a subquery only if it expects the result to fit in work_mem, from statistics that may be outdated. It
+        # does not look inside an array: it expects a few rows, so it always hashes, whatever the number of flags.
+        flagged_ids = select(func.unnest(func.array(flagged_ids.scalar_subquery())))
+        return SqlTransaction.id.in_(flagged_ids)
+    return flagged_ids.where(SqlUserFlag.transaction_id == SqlTransaction.id).exists()
 
 
 TAG_FACET_MAX_VALUES = 20
@@ -508,7 +514,9 @@ class SqlStorage(IStorage):
             query = _filter_query(query, "method", filters.get("method", None))
             query = _filter_query(query, "status", filters.get("status", None))
             query = _filter_query(query, "remote", filters.get("remote", None))
-            query = _filter_query_for_user_flags(query, filters.get("flag", None), user_id=user.id)
+            query = _filter_query_for_user_flags(
+                query, filters.get("flag", None), user_id=user.id, dialect=self.engine.dialect.name
+            )
             query = _numerical_filter_query(query, "tpdex", filters.get("tpdex", None))
             query = _filter_tags(query, filters.get("tag", None))
 

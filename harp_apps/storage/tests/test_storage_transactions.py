@@ -201,24 +201,70 @@ class TestStorageTransactionsFlagFilter(StorageTestFixtureMixin):
             4,
         )
 
+    @parametrize_with_database_urls()
+    async def test_two_flag_types_selected_among_three(self, sql_storage: SqlStorage, monkeypatch):
+        for type_, name in ((2, "second"), (3, "third")):
+            monkeypatch.setitem(flags.FLAGS_BY_NAME, name, type_)
+            monkeypatch.setitem(flags.FLAGS_BY_TYPE, type_, name)
+        types_by_transaction = ((), (1,), (2,), (3,), (2, 3), (1, 2, 3))
+        ids = await self.flagged_by(sql_storage, *(() for _ in types_by_transaction))
+        for transaction_id, types in zip(ids, types_by_transaction):
+            for type_ in types:
+                await sql_storage.set_user_flag(transaction_id=transaction_id, username="alice", flag=type_)
+        none, first, second, third, second_and_third, all_three = ids
+
+        assert await self.listed(sql_storage, "favorite", "second", "NULL") == (
+            [all_three, second_and_third, second, first, none],
+            5,
+        )
+        assert await self.listed(sql_storage, "favorite", "second") == (
+            [all_three, second_and_third, second, first],
+            4,
+        )
+
     @parametrize_with_database_urls("postgresql")
-    async def test_flag_or_none_is_planned_without_a_subplan(self, sql_storage: SqlStorage):
-        """A SubPlan, run per transaction once it outgrows work_mem, comes from the shape of the query, not from the
-        tables: PostgreSQL turns subqueries into joins before it reads any statistics, and never under an OR."""
-        await self.flagged_by(sql_storage, ("alice",), ())
+    async def test_the_absence_of_flags_is_planned_as_a_hash_lookup(self, sql_storage: SqlStorage):
+        """Flags are never joined to transactions: they are read once into a hash, then each transaction is looked up in
+        it. A join or an unhashed SubPlan can compare every transaction with every flag. The plan must be the same with
+        few and many flags, with statistics absent, right and outdated, and with little memory."""
+        await self.flagged_by(sql_storage, ("alice",), ("bob",), ())
         sql_storage.install_debugging_instrumentation()
-
-        await self.listed(sql_storage, "favorite", "NULL")
-
+        for selection in (("NULL",), ("favorite", "NULL")):
+            await self.listed(sql_storage, *selection)
         filtered = ("FROM transactions", "trans_user_flags")
-        count_and_page = [query for query in sql_storage.sql_queries if all(part in query for part in filtered)]
-        assert len(count_and_page) == 2
+        counts_and_pages = [query for query in sql_storage.sql_queries if all(part in query for part in filtered)]
+        assert len(counts_and_pages) == 4
+
         async with sql_storage.engine.connect() as connection:
-            for query in count_and_page:
-                plan = "\n".join((await connection.execute(text("EXPLAIN " + query))).scalars())
-                assert "SubPlan" not in plan
-                # favorites are dropped while reading the flags, not after joining them
-                assert "type <> 1" in plan
+
+            async def check_plans(state):
+                for query in counts_and_pages:
+                    plan = "\n".join((await connection.execute(text("EXPLAIN " + query))).scalars())
+                    lookups = "\n".join(line for line in plan.splitlines() if "Filter:" in line)
+                    assert lookups.count("hashed SubPlan") == lookups.count("SubPlan") > 0, (state, plan)
+                    assert "Join" not in plan and "Nested Loop" not in plan, (state, plan)
+
+            await connection.execute(text("SET work_mem = '64kB'"))
+            await check_plans("few flags, no statistics")
+            await connection.execute(text("ANALYZE"))
+            await check_plans("few flags")
+            await connection.execute(
+                text(
+                    "INSERT INTO transactions (id, type, started_at, finished_at)"
+                    " SELECT 'many-' || i, 'http', now(), now() FROM generate_series(1, 5000) i"
+                )
+            )
+            await connection.execute(
+                text(
+                    "INSERT INTO trans_user_flags (type, user_id, transaction_id) SELECT 1, users.id, transactions.id"
+                    " FROM users, transactions WHERE username = 'alice' AND transactions.id LIKE 'many-%'"
+                )
+            )
+            await check_plans("many flags, statistics of few")
+            await connection.execute(text("ANALYZE"))
+            await check_plans("many flags")
+            await connection.execute(text("DELETE FROM trans_user_flags WHERE transaction_id LIKE 'many-%'"))
+            await check_plans("few flags, statistics of many")
 
     @parametrize_with_database_urls()
     async def test_one_flag_and_flag_or_none_among_three_users(self, sql_storage: SqlStorage):
