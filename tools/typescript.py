@@ -1,4 +1,5 @@
 import glob
+import importlib
 import os
 import subprocess
 from contextlib import contextmanager
@@ -12,6 +13,10 @@ from harp import ROOT_DIR, get_logger
 from harp.config import Stateful
 
 logger = get_logger(__name__)
+
+#: Directories of an application whose modules are not imported: tests, the frontend dependencies, the documentation
+#: examples (not importable) and the database migrations (``env.py`` only imports under alembic).
+SKIPPED_DIRECTORIES = frozenset({"tests", "node_modules", "docs", "migrations"})
 
 JSON2TS = os.path.join(ROOT_DIR, "harp_apps/dashboard/frontend/node_modules/.bin/json2ts")
 PRETTIER = os.path.join(ROOT_DIR, "harp_apps/dashboard/frontend/node_modules/.bin/prettier")
@@ -76,7 +81,8 @@ def generate_typescript_and_jsonschema(schema, *, namespace):
 
 def collect_models(application_name):
     """
-    Collects the models of an application, in the same order whatever the installed pydantic.
+    Collects the models of an application, in the same order whatever the installed pydantic. Raises ``ImportError``,
+    naming the module, when one cannot be imported: its models would otherwise silently disappear.
 
     A parametrization is attributed to its origin's module (see ``_home_module``), so the set and the order do not
     depend on the pydantic version. Parametrizations of ``Stateful`` are plumbing of the base classes (never collected
@@ -88,19 +94,15 @@ def collect_models(application_name):
         mod_path = mod_path.split(os.sep)
         if mod_path[-1] == "__init__":
             mod_path = mod_path[:-1]
-        if (
-            "tests" in mod_path
-            or "node_modules" in mod_path
-            or (mod_path[-1].startswith("__") and mod_path[-1].endswith("__"))
+        if SKIPPED_DIRECTORIES.intersection(mod_path) or (
+            mod_path[-1].startswith("__") and mod_path[-1].endswith("__")
         ):
             continue
         mod_fullpath = ".".join(mod_path)
-        mod_path, mod_name = mod_fullpath.rsplit(".", 1)
         try:
-            module = getattr(__import__(mod_path, fromlist=[mod_name]), mod_name)
+            module = importlib.import_module(mod_fullpath)
         except Exception as e:
-            logger.debug("skip", module=mod_fullpath, reason=str(e))
-            continue
+            raise ImportError(f"Cannot import {mod_fullpath}: {type(e).__name__}: {e}", name=mod_fullpath) from e
         by_module.setdefault(mod_fullpath, {})
         for name in dir(module):
             # ignore private
