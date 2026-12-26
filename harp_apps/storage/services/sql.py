@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import String, and_, case, cast, delete, false, func, literal, null, or_, select, text, union_all
+from sqlalchemy import String, and_, case, cast, delete, false, func, literal, or_, select, text, union_all
 from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
@@ -95,30 +95,22 @@ def _filter_query(query, name, values):
 
 
 def _filter_query_for_user_flags(query, values, /, *, user_id):
+    """
+    Keep transactions the user flagged with any of ``values``; ``"NULL"`` also keeps those the user did not flag at all.
+    Flags are tested with ``EXISTS``, not joined, so a transaction is one row for the count and the page, and another
+    user's flags are never looked at.
+    """
     if values:
+        flagged = select(literal(1)).where(
+            SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == user_id
+        )
+        clauses = []
+        if types := [FLAGS_BY_NAME[value] for value in values if value in FLAGS_BY_NAME]:
+            clauses.append(flagged.where(SqlUserFlag.type.in_(types)).exists())
         if "NULL" in values:
-            query = query.outerjoin(SqlUserFlag).filter(
-                or_(
-                    and_(
-                        SqlUserFlag.user_id == user_id,
-                        SqlUserFlag.type.in_(
-                            list(
-                                map(FLAGS_BY_NAME.get, values),
-                            )
-                        ),
-                    ),
-                    or_(SqlUserFlag.user_id != user_id, (SqlUserFlag.type.is_(null()))),
-                )
-            )
-        else:
-            query = query.join(SqlUserFlag).filter(
-                SqlUserFlag.user_id == user_id,
-                SqlUserFlag.type.in_(
-                    list(
-                        map(FLAGS_BY_NAME.get, values),
-                    )
-                ),
-            )
+            # alone, a plain NOT EXISTS, which the database can run as an anti-join (not under an OR)
+            clauses.append(~flagged.exists())
+        query = query.filter(or_(false(), *clauses))
     return query
 
 

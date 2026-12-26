@@ -1,8 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from harp.models import Transaction
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp.utils.testing.databases import parametrize_with_database_urls
+from harp_apps.storage.models import flags
+from harp_apps.storage.services import sql
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
@@ -130,3 +132,162 @@ class TestStorageTransactions(StorageTestFixtureMixin):
             username="anonymous", with_messages=True, text_search="ba"
         )
         assert len(transactions_ba) == 3
+
+
+class TestStorageTransactionsFlagFilter(StorageTestFixtureMixin):
+    async def flagged_by(self, sql_storage: SqlStorage, *flaggers: tuple[str, ...]):
+        """One transaction per tuple of usernames having it as favorite, oldest first; alice, bob and carol exist."""
+        await sql_storage.create_users(["alice", "bob", "carol"])
+        started_at = datetime(2026, 10, 1, 12, tzinfo=UTC)
+        ids = []
+        for minutes, usernames in enumerate(flaggers):
+            transaction = await self.create_transaction(sql_storage, started_at=started_at + timedelta(minutes=minutes))
+            for username in usernames:
+                await sql_storage.set_user_flag(transaction_id=transaction.id, username=username, flag=1)
+            ids.append(transaction.id)
+        return ids
+
+    async def listed(self, sql_storage: SqlStorage, *flags: str, username="alice", **kwargs):
+        result = await sql_storage.get_transaction_list(username=username, filters={"flag": list(flags)}, **kwargs)
+        return [transaction.id for transaction in result], result.meta["total"]
+
+    @parametrize_with_database_urls()
+    async def test_no_flag_only_looks_at_the_current_user_flags(self, sql_storage: SqlStorage):
+        t1, t2, t3, t4 = await self.flagged_by(sql_storage, ("alice", "bob", "carol"), ("bob",), (), ("alice",))
+
+        assert await self.listed(sql_storage, "NULL") == ([t3, t2], 2)
+
+    @parametrize_with_database_urls()
+    async def test_a_transaction_with_several_selected_flags_is_counted_once(
+        self, sql_storage: SqlStorage, monkeypatch
+    ):
+        monkeypatch.setitem(flags.FLAGS_BY_NAME, "other", 2)
+        monkeypatch.setitem(flags.FLAGS_BY_TYPE, 2, "other")
+        t1, t2 = await self.flagged_by(sql_storage, ("alice",), ())
+        await sql_storage.set_user_flag(transaction_id=t1, username="alice", flag=2)
+
+        assert await self.listed(sql_storage, "favorite", "other") == ([t1], 1)
+
+    @parametrize_with_database_urls()
+    async def test_a_flag_of_another_type_does_not_match(self, sql_storage: SqlStorage, monkeypatch):
+        monkeypatch.setitem(flags.FLAGS_BY_NAME, "other", 2)
+        monkeypatch.setitem(flags.FLAGS_BY_TYPE, 2, "other")
+        t1, t2 = await self.flagged_by(sql_storage, (), ())
+        await sql_storage.set_user_flag(transaction_id=t1, username="alice", flag=2)
+
+        assert await self.listed(sql_storage, "favorite") == ([], 0)
+        assert await self.listed(sql_storage, "other") == ([t1], 1)
+        # "no flag" means no flag of any type
+        assert await self.listed(sql_storage, "favorite", "NULL") == ([t2], 1)
+
+    @parametrize_with_database_urls()
+    async def test_one_flag_and_flag_or_none_among_three_users(self, sql_storage: SqlStorage):
+        t1, t2, t3, t4 = await self.flagged_by(sql_storage, ("alice", "bob", "carol"), ("bob",), (), ("alice",))
+
+        assert await self.listed(sql_storage, "favorite") == ([t4, t1], 2)
+        assert await self.listed(sql_storage, "favorite", "NULL") == ([t4, t3, t2, t1], 4)
+        assert await self.listed(sql_storage, "NULL", username="bob") == ([t4, t3], 2)
+        assert await self.listed(sql_storage, "NULL", username="carol") == ([t4, t3, t2], 3)
+        # no box checked: no filtering at all
+        assert await self.listed(sql_storage) == ([t4, t3, t2, t1], 4)
+
+    @parametrize_with_database_urls()
+    async def test_rows_show_the_current_user_flags_only(self, sql_storage: SqlStorage):
+        await self.flagged_by(sql_storage, ("alice", "bob"), ("bob",))
+
+        result = await sql_storage.get_transaction_list(username="alice", filters={"flag": ["favorite", "NULL"]})
+
+        assert [transaction.extras["flags"] for transaction in result] == [[], ["favorite"]]
+
+    @parametrize_with_database_urls()
+    async def test_nothing_flagged_and_a_user_without_flags(self, sql_storage: SqlStorage):
+        t1, t2 = await self.flagged_by(sql_storage, (), ())
+
+        assert await self.listed(sql_storage, "NULL") == ([t2, t1], 2)
+        assert await self.listed(sql_storage, "favorite") == ([], 0)
+
+        await sql_storage.set_user_flag(transaction_id=t1, username="bob", flag=1)
+
+        assert await self.listed(sql_storage, "NULL") == ([t2, t1], 2)
+        assert await self.listed(sql_storage, "favorite") == ([], 0)
+
+    @parametrize_with_database_urls()
+    async def test_anonymous_has_its_own_flags(self, sql_storage: SqlStorage):
+        t1, t2, t3 = await self.flagged_by(sql_storage, ("anonymous", "alice"), ("alice",), ())
+
+        assert await self.listed(sql_storage, "favorite", username="anonymous") == ([t1], 1)
+        assert await self.listed(sql_storage, "NULL", username="anonymous") == ([t3, t2], 2)
+
+    @parametrize_with_database_urls()
+    async def test_an_unknown_flag_matches_nothing(self, sql_storage: SqlStorage):
+        t1, t2 = await self.flagged_by(sql_storage, ("alice",), ())
+
+        assert await self.listed(sql_storage, "nope") == ([], 0)
+        assert await self.listed(sql_storage, "nope", "NULL") == ([t2], 1)
+
+    @parametrize_with_database_urls()
+    async def test_pages_are_full_and_the_total_counts_transactions(self, sql_storage: SqlStorage, monkeypatch):
+        monkeypatch.setattr(sql, "PAGE_SIZE", 2)
+        everyone = ("alice", "bob", "carol")
+        t1, t2, t3, t4, t5 = await self.flagged_by(sql_storage, (), everyone, everyone, ("bob", "carol"), everyone)
+
+        flag_or_none = ("favorite", "NULL")
+        assert await self.listed(sql_storage, *flag_or_none, page=1) == ([t5, t4], 5)
+        assert await self.listed(sql_storage, *flag_or_none, page=2) == ([t3, t2], 5)
+        assert await self.listed(sql_storage, *flag_or_none, page=3) == ([t1], 5)
+        assert await self.listed(sql_storage, *flag_or_none, page=4) == ([], 5)
+        assert await self.listed(sql_storage, *flag_or_none, page=2, cursor=t4) == ([t2, t1], 4)
+        assert await self.listed(sql_storage, "NULL", page=1) == ([t4, t1], 2)
+
+    @parametrize_with_database_urls()
+    async def test_transactions_in_progress_are_counted_once(self, sql_storage: SqlStorage):
+        await self.flagged_by(sql_storage)
+        running = await self.create_transaction(sql_storage, finished_at=None)
+        for username in ("alice", "bob", "carol"):
+            await sql_storage.set_user_flag(transaction_id=running.id, username=username, flag=1)
+
+        for flags_, expected in ((["favorite", "NULL"], 1), (["favorite"], 1), (["NULL"], 0)):
+            result = await sql_storage.get_transaction_list(username="alice", filters={"flag": flags_})
+            assert result.meta["in_progress"] == expected
+
+    @parametrize_with_database_urls()
+    async def test_the_list_agrees_with_the_facet_counts(self, sql_storage: SqlStorage):
+        await self.flagged_by(sql_storage, ("alice", "bob", "carol"), ("bob", "anonymous"), (), ("alice",))
+
+        for username in ("alice", "bob", "carol", "anonymous"):
+            counts = (await sql_storage.get_facet_counts(username=username))["flag"]
+            for value in ("favorite", "NULL"):
+                assert (await self.listed(sql_storage, value, username=username))[1] == counts.get(value, 0)
+
+    @parametrize_with_database_urls()
+    async def test_combines_with_the_other_filters(self, sql_storage: SqlStorage):
+        await sql_storage.create_users(["alice", "bob"])
+        matching = {"endpoint": "api", "extras": {"method": "GET", "status_class": "2xx"}, "tags": {"env": "prod"}}
+        ids = {}
+        for name, overrides in {
+            "match": {},
+            "endpoint": {"endpoint": "other"},
+            "method": {"extras": {"method": "POST", "status_class": "2xx"}},
+            "status": {"extras": {"method": "GET", "status_class": "5xx"}},
+            "tag": {"tags": {"env": "dev"}},
+            "text": {},
+            "flagged": {},
+        }.items():
+            values = {**matching, **overrides}
+            tags = values.pop("tags")
+            transaction = await self.create_transaction(sql_storage, **values)
+            await sql_storage.transactions.set_tags(transaction, tags)
+            summary = "hay" if name == "text" else "needle"
+            await self.create_message(
+                sql_storage, transaction_id=transaction.id, kind="misc", summary=summary, headers="h", body="b"
+            )
+            await sql_storage.set_user_flag(transaction_id=transaction.id, username="bob", flag=1)
+            ids[name] = transaction.id
+        await sql_storage.set_user_flag(transaction_id=ids["flagged"], username="alice", flag=1)
+
+        others = {"endpoint": ["api"], "method": ["GET"], "status": ["2xx"], "tag": {"env": ["prod"]}}
+        for flag, expected in (("NULL", "match"), ("favorite", "flagged")):
+            result = await sql_storage.get_transaction_list(
+                username="alice", filters={**others, "flag": [flag]}, text_search="needle"
+            )
+            assert ([t.id for t in result], result.meta["total"]) == ([ids[expected]], 1)
