@@ -108,6 +108,8 @@ after writing tests.
 - no commit unless explicitely asked
 - Always run "uv run ruff check --fix harp harp_apps tests" before considering anything done.
 
+Build artifacts: .venv, **/__pycache__, docs/_tags, docs/changelogs/_unreleased_toctree.inc
+
 ## Experiments
 
 - **Backport-only patch gate** (trial since the 0.13.1 patch): a patch sprint whose issues are all backports of PRs
