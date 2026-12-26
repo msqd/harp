@@ -375,3 +375,22 @@ async def test_files_are_read_off_the_event_loop(static, monkeypatch):
     await request(static, HASHED)
 
     assert threads and threading.get_ident() not in threads
+
+
+async def test_a_very_long_path_is_refused_before_the_filesystem_is_asked(static, monkeypatch):
+    # resolving a path costs the square of its number of segments: seconds of a worker thread for 64 kB
+    asked = []
+    monkeypatch.setattr(os.path, "realpath", lambda *args, **kwargs: asked.append(args))
+
+    assert_not_found(await request(static, "/a" * 600 + ".js"))
+
+    assert not asked
+
+
+async def test_an_application_route_as_long_as_the_limit_gets_the_index(static):
+    assert (await request(static, "/" + "a" * 1023)).body == INDEX
+
+
+@pytest.mark.parametrize("path", ["//{index}", "/%2F{index}", "/..%2fweb/index.html", "/assets/../index.html"])
+async def test_an_absolute_or_climbing_path_is_refused_even_when_it_leads_back_into_the_build(static, build, path):
+    assert_not_found(await request(static, path.format(index=str(build / "index.html").lstrip("/"))))

@@ -20,6 +20,10 @@ OPAQUE_TAG = re.compile(r'"[^"]*"')
 #: The encodings the build writes next to a file, the preferred one first.
 SIBLING_SUFFIXES = {"br": ".br", "gzip": ".gz"}
 
+#: Longer than any file or route of the dashboard. Resolving a path costs the square of its number of segments, so a
+#: longer one is not looked up at all.
+MAX_PATH_LENGTH = 1024
+
 QVALUE = re.compile(r"0(\.[0-9]{0,3})?|1(\.0{0,3})?")
 
 
@@ -134,7 +138,7 @@ class StaticFiles:
             path = unquote(path, errors="strict")
         except UnicodeDecodeError:
             return None
-        if "\0" in path or "\\" in path:
+        if len(path) > MAX_PATH_LENGTH or "\0" in path or "\\" in path:
             return None
 
         for prefix, root in self._roots:
@@ -144,7 +148,8 @@ class StaticFiles:
             return None
 
         relative = path[len(prefix) + 1 :]
-        if not _resolve_in(root, relative):
+        # absolute or climbing: refused as named, even when it would lead back into the build
+        if relative.startswith("/") or ".." in relative.split("/"):
             return None
         file = _file_in(root, relative if "." in relative else "index.html")
         # a compressed sibling is an encoding of another file, not a file of its own
