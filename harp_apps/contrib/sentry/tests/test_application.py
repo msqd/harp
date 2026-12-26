@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import shlex
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -9,8 +10,6 @@ from pathlib import Path
 import pytest
 import sentry_sdk
 from pydantic import ValidationError
-from sentry_sdk.integrations._wsgi_common import SENSITIVE_HEADERS
-from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST
 
 from harp.commandline.options.server import CommonServerOptions, server_command
 from harp.config import ConfigurationBuilder
@@ -153,7 +152,7 @@ async def test_with_a_rate_set_the_upstream_gets_the_trace_headers(sink, upstrea
     assert {"sentry-public_key=fakekey", "sentry-environment=production", "sentry-release=release-1"} <= set(baggage)
 
 
-# The list in docs/apps/contrib/sentry/index.rst, "What an error event holds". Change both together.
+# The list in docs/apps/contrib/sentry/index.rst, "What Sentry receives". Change both together.
 HEADERS_REMOVED_FROM_EVENTS = set(
     """
     authorization cookie set-cookie x-api-key x-forwarded-for x-real-ip
@@ -167,6 +166,12 @@ HEADERS_REMOVED_FROM_EVENTS = set(
 
 def _header_names_the_sdk_knows():
     """Both spellings of every name the SDK filters on, so that a name it adds is tried."""
+    try:
+        from sentry_sdk.integrations._wsgi_common import SENSITIVE_HEADERS
+        from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST
+    except ImportError as exc:
+        pytest.fail(f"The SDK moved the lists of names it filters on, find them again: {exc}", pytrace=False)
+
     names = [*SENSITIVE_HEADERS, *DEFAULT_DENYLIST, *DEFAULT_PII_DENYLIST]
     return {spelling for name in names for spelling in (name.lower(), name.lower().replace("_", "-"))}
 
@@ -192,6 +197,28 @@ async def test_what_an_error_event_holds(sink):
     assert request["query_string"] == "key=query-value"
     assert "request-body" not in json.dumps(event)
     assert "upstream-password" not in json.dumps(event)
+
+
+async def test_a_storage_error_is_sent_with_the_request_line_it_failed_to_write(sink, upstream, tmp_path):
+    url, _ = upstream
+    database = tmp_path / "harp.db"
+    options = _options(settings={"storage.url": f"sqlite+aiosqlite:///{database}"}, upstream=url)
+    options.applications = (*options.applications, "storage")
+    system = await _boot(options)
+    try:
+        client = ASGICommunicator(system.asgi_app)
+        await client.asgi_lifespan_startup()
+        connection = sqlite3.connect(database)
+        connection.execute("DROP TABLE messages")
+        connection.close()
+        response = await client.http_request("GET", "/orders?key=query-value", port=4998)
+    finally:
+        await system.dispose()  # waits for the pending writes
+
+    assert response["status"] == 200
+    messages = [error["value"] for event in sink.events for error in event["exception"]["values"]]
+    assert any("INSERT INTO messages" in message and "/orders?key=query-value" in message for message in messages)
+    assert {event["level"] for event in sink.events} == {"error"}
 
 
 BOOT_WITHOUT_DSN = """
