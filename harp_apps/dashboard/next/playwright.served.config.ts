@@ -14,7 +14,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "harp-proxy server --file tests/served/harp.yml",
-    env: { HARP_NO_UPDATE_CHECK: "1" },
+    env: { HARP_NO_UPDATE_CHECK: "1", LOGGING_HTTP: "WARNING" },
     url: `${url}/healthz`,
     reuseExistingServer: false,
   },

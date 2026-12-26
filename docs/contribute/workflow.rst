@@ -117,6 +117,8 @@ Vite, TypeScript, TanStack Query, react-router). It builds to ``harp_apps/dashbo
 is served under ``/next/``, beside the current frontend above, which only gets security and blocking fixes meanwhile. It
 needs **Node.js 24** or later.
 
+The build also writes the ``.gz`` and ``.br`` files, and ``licenses.txt``, the licences of the packages it bundles.
+
 .. code-block:: shell
 
     cd harp_apps/dashboard/next

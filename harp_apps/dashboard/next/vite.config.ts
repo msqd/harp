@@ -12,7 +12,8 @@ export default defineConfig({
   base: "/next/",
   plugins: [react(), tailwindcss(), compressAssets(outDir)],
   // public/.gitkeep puts back the tracked placeholder the build empties the directory of.
-  build: { outDir, emptyOutDir: true },
+  // The licences of the bundled packages ship with them: the minifier drops the notices they carry in their code.
+  build: { outDir, emptyOutDir: true, license: { fileName: "licenses.txt" } },
   test: {
     environment: "jsdom",
     include: ["{src,vite-plugins}/**/*.test.{ts,tsx}"],
