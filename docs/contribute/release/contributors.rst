@@ -1,8 +1,8 @@
 Contributors
 ============
 
-People & Credits in the README is generated from ``.all-contributorsrc``. It is brought up to date
-before every minor release (see :doc:`chores`).
+``CONTRIBUTORS.md`` is generated from ``.all-contributorsrc``; the README links to it. It is brought up to date before
+every minor release (see :doc:`chores`).
 
 Who is credited
 :::::::::::::::
@@ -43,6 +43,3 @@ Regenerate the list:
 .. code:: shell
 
     all-contributors generate
-
-Then, copy the generated list html from ``CONTRIBUTORS.md`` to the ``README.rst`` file,
-with proper indentation in ``.. raw:: html`` block, along with the badge at the top.

@@ -115,7 +115,7 @@ README and credits (minor releases)
 
 The README is the first page most people read. Before each minor release:
 
-* **Credits**: bring People & Credits up to date with every contributor since the last minor
+* **Credits**: bring ``CONTRIBUTORS.md`` up to date with every contributor since the last minor
   release, as :doc:`contributors` describes.
 * **README**: reread it against the release. Every claim must hold for this version and match the
   docs; every link must resolve; every path it offers into the docs must still lead somewhere

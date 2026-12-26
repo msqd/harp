@@ -225,8 +225,7 @@ jobs:
         # Note: We use 'make wheel' instead of 'uv build' because:
         # 1. Builds in an isolated sandbox environment for reproducibility
         # 2. Builds and bundles the React frontend
-        # 3. Strips unnecessary content from README.rst
-        # 4. Validates the wheel with twine
+        # 3. Validates the wheel with twine
         run: make clean-dist wheel
         env:
           UV: uv
