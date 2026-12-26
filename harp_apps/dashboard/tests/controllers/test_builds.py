@@ -98,6 +98,14 @@ async def test_everything_else_goes_to_the_development_server(behind_devserver, 
     assert (status, body) == (200, b"vite")
 
 
+@pytest.mark.parametrize("path", ["/", "/next/"])
+async def test_the_development_server_leaves_both_builds_without_a_content_security_policy(behind_devserver, path):
+    status, headers, _ = await get(behind_devserver, path)
+
+    assert status == 200
+    assert "content-security-policy" not in headers
+
+
 #: What each build must answer alike, whatever comes after its prefix.
 ALIKE = [
     pytest.param("GET", "/", {}, 200, id="index"),
@@ -227,3 +235,11 @@ async def test_the_current_build_is_still_required(builds):
 
     with pytest.raises(ConfigurationError):
         create_controller()
+
+
+@pytest.mark.parametrize(
+    "devserver, serves",
+    [(None, "api+static"), ({"enabled": True, "port": 5173}, "api+devserver")],
+)
+def test_the_controller_says_what_serves_the_root(builds, devserver, serves):
+    assert repr(create_controller(devserver=devserver)) == f"DashboardController({serves})"

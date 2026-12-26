@@ -156,7 +156,8 @@ class DashboardController(RoutingController):
         features = {
             "api": True,
             "devserver": bool(self._ui_devserver_proxy_controller),
-            "static": bool(self._ui_static_files),
+            # what serves /: the build under /next/ is there either way
+            "static": not self._ui_devserver_proxy_controller,
         }
         return f"{type(self).__name__}({'+'.join(f for f in features if features[f])})"
 
