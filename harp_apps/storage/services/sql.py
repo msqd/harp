@@ -5,9 +5,10 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Iterable, Optional, override
 
-from sqlalchemy import String, and_, case, cast, delete, false, func, literal, or_, select, text, union_all
+from sqlalchemy import String, and_, case, cast, delete, false, func, literal, select, text, union_all
 from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.functions import count
 
 from harp import get_logger
@@ -98,23 +99,36 @@ def _filter_query_for_user_flags(query, values, /, *, user_id):
     """
     Keep transactions the user flagged with any of ``values``; ``"NULL"`` also keeps those the user did not flag at all.
     Flags are tested with subqueries, not joined, so a transaction is one row for the count and the page, and another
-    user's flags are never looked at. The flags are looked up by ``IN``, which lets the database start from them (few
-    per user), and their absence by ``NOT EXISTS``.
+    user's flags are never looked at. Flags alone are looked up by ``IN``, which lets the database start from them (few
+    per user). With ``"NULL"``, one ``NOT EXISTS`` leaves out the transactions the user flagged with none of ``values``:
+    PostgreSQL runs it as an anti-join, where ``IN … OR NOT EXISTS …`` would scan the user's flags per transaction once
+    they outgrow ``work_mem``.
     """
     if values:
-        flagged = select(literal(1)).where(
-            SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == user_id
-        )
-        clauses = []
-        if types := [FLAGS_BY_NAME[value] for value in values if value in FLAGS_BY_NAME]:
+        types = [FLAGS_BY_NAME[value] for value in values if value in FLAGS_BY_NAME]
+        if "NULL" in values:
+            excluding = select(literal(1)).where(
+                SqlUserFlag.transaction_id == SqlTransaction.id, SqlUserFlag.user_id == user_id
+            )
+            if types:
+                selected = aliased(SqlUserFlag)
+                excluding = excluding.where(
+                    # implied by the next condition, but spares the database the flags of the selected types
+                    SqlUserFlag.type.not_in(types),
+                    ~select(literal(1))
+                    .where(
+                        selected.transaction_id == SqlUserFlag.transaction_id,
+                        selected.user_id == user_id,
+                        selected.type.in_(types),
+                    )
+                    .exists(),
+                )
+            query = query.filter(~excluding.exists())
+        else:
             matching = select(SqlUserFlag.transaction_id).where(
                 SqlUserFlag.user_id == user_id, SqlUserFlag.type.in_(types)
             )
-            clauses.append(SqlTransaction.id.in_(matching))
-        if "NULL" in values:
-            # alone, a plain NOT EXISTS, which the database can run as an anti-join (not under an OR)
-            clauses.append(~flagged.exists())
-        query = query.filter(or_(false(), *clauses))
+            query = query.filter(SqlTransaction.id.in_(matching))
     return query
 
 

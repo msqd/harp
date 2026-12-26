@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import text
+
 from harp.models import Transaction
 from harp.utils.guids import generate_transaction_id_ksuid
 from harp.utils.testing.databases import parametrize_with_database_urls
@@ -179,6 +181,44 @@ class TestStorageTransactionsFlagFilter(StorageTestFixtureMixin):
         assert await self.listed(sql_storage, "other") == ([t1], 1)
         # "no flag" means no flag of any type
         assert await self.listed(sql_storage, "favorite", "NULL") == ([t2], 1)
+
+    @parametrize_with_database_urls()
+    async def test_flag_or_none_with_flags_of_several_types(self, sql_storage: SqlStorage, monkeypatch):
+        monkeypatch.setitem(flags.FLAGS_BY_NAME, "other", 2)
+        monkeypatch.setitem(flags.FLAGS_BY_TYPE, 2, "other")
+        both, other, others_favorite, others_other = await self.flagged_by(sql_storage, ("alice",), (), ("bob",), ())
+        for transaction_id, username in (
+            (both, "alice"),
+            (other, "alice"),
+            (others_favorite, "alice"),
+            (others_other, "bob"),
+        ):
+            await sql_storage.set_user_flag(transaction_id=transaction_id, username=username, flag=2)
+
+        assert await self.listed(sql_storage, "favorite", "NULL") == ([others_other, both], 2)
+        assert await self.listed(sql_storage, "favorite", "other", "NULL") == (
+            [others_other, others_favorite, other, both],
+            4,
+        )
+
+    @parametrize_with_database_urls("postgresql")
+    async def test_flag_or_none_is_planned_without_a_subplan(self, sql_storage: SqlStorage):
+        """A SubPlan, run per transaction once it outgrows work_mem, comes from the shape of the query, not from the
+        tables: PostgreSQL turns subqueries into joins before it reads any statistics, and never under an OR."""
+        await self.flagged_by(sql_storage, ("alice",), ())
+        sql_storage.install_debugging_instrumentation()
+
+        await self.listed(sql_storage, "favorite", "NULL")
+
+        filtered = ("FROM transactions", "trans_user_flags")
+        count_and_page = [query for query in sql_storage.sql_queries if all(part in query for part in filtered)]
+        assert len(count_and_page) == 2
+        async with sql_storage.engine.connect() as connection:
+            for query in count_and_page:
+                plan = "\n".join((await connection.execute(text("EXPLAIN " + query))).scalars())
+                assert "SubPlan" not in plan
+                # favorites are dropped while reading the flags, not after joining them
+                assert "type <> 1" in plan
 
     @parametrize_with_database_urls()
     async def test_one_flag_and_flag_or_none_among_three_users(self, sql_storage: SqlStorage):
