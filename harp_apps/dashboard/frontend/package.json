@@ -64,7 +64,7 @@
     "@headlessui/react": "2.1.5",
     "@heroicons/react": "^2.2.0",
     "@react-hook/window-size": "^3.1.1",
-    "@sentry/browser": "^8.55.2",
+    "@sentry/browser": "^11.29.0",
     "date-fns": "^4.4.0",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.0.6",
