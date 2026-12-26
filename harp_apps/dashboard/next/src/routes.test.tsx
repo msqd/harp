@@ -9,7 +9,7 @@ test.each(["/", "/index.html", "/transactions"])("%s shows the transactions", as
 
   expect((await heading()).textContent).toBe("Transactions");
   expect(router.state.location.pathname).toBe("/transactions");
-  expect(within(screen.getByRole("main")).getByText(/current dashboard lists them/)).toBeDefined();
+  expect(await within(screen.getByRole("main")).findByRole("grid")).toBeDefined();
 });
 
 test.each(["/", "/index.html"])("going back from %s does not bounce on the redirection", async (path) => {
@@ -24,7 +24,7 @@ test.each(["/nowhere", "/transactions/abc/def", "/system"])("%s is a 404 page, i
   const { router } = renderApp(path);
 
   expect((await heading()).textContent).toBe("Page not found");
-  expect(screen.getByRole("navigation")).toBeDefined();
+  expect(screen.getAllByRole("navigation")[0]).toBeDefined();
   expect(router.state.location.pathname).toBe(path);
   const main = screen.getByRole("main");
   expect(within(main).getByText(/does not exist/)).toBeDefined();

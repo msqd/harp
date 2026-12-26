@@ -174,6 +174,8 @@ Rules:
   global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
 * Unit tests run against the recorded answers of the API (below): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
+* The state of a list is in its address: ``src/domain/listUrl.ts`` reads and writes that of the transactions, and
+  names the filters it does not apply.
 
 Recorded API answers
 ^^^^^^^^^^^^^^^^^^^^
@@ -199,6 +201,9 @@ the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``,
     server.use(answer("transactions/list", "empty")); // or "internal-error", "page-2"...
 
 A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
+
+Stories have no msw: a page which asks the API is given ``beforeEach: recordedFetch``
+(``src/testing/recordedFetch.ts``), which answers the recorded cases it lists.
 
 Visual references
 ^^^^^^^^^^^^^^^^^

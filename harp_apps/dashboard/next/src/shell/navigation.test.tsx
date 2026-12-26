@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { renderApp } from "../testing/renderApp";
 
 const heading = () => screen.findByRole("heading", { level: 1 });
-const menu = () => within(screen.getByRole("navigation"));
+const menu = () => within(screen.getAllByRole("navigation")[0]);
 const entry = (name: string) => menu().getByRole("link", { name });
 /** What a route change of the client router prevents, and a real navigation leaves to the browser. */
 const clientSide = (element: Element) => !fireEvent.click(element);

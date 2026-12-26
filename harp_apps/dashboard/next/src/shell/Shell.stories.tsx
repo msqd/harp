@@ -8,6 +8,7 @@ import { routes } from "../routes";
 import anonymous from "../testing/fixtures/system/info/anonymous";
 import success from "../testing/fixtures/system/info/success";
 import upToDate from "../testing/fixtures/system/info/up-to-date";
+import { recordedFetch } from "../testing/recordedFetch";
 
 /** The application at an address, the instance being what the API answered in one of its recorded cases. */
 function Application({ path, system }: { path: string; system: Apps.Dashboard.System }) {
@@ -24,7 +25,12 @@ function Application({ path, system }: { path: string; system: Apps.Dashboard.Sy
   );
 }
 
-const meta = { component: Application, args: { path: "/transactions" } } satisfies Meta<typeof Application>;
+const meta = {
+  component: Application,
+  args: { path: "/transactions" },
+  // The page inside asks for its list.
+  beforeEach: recordedFetch,
+} satisfies Meta<typeof Application>;
 
 export default meta;
 

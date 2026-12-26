@@ -1,4 +1,5 @@
 import { Navigate, type RouteObject } from "react-router";
+import { forCurrentDashboard } from "./domain/listUrl";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 import { type PageHandle, Shell } from "./shell/Shell";
@@ -16,7 +17,11 @@ export const routes: RouteObject[] = [
       {
         path: "transactions",
         element: <TransactionsPage />,
-        handle: { title: "Transactions", currentDashboard: "/transactions" } satisfies PageHandle,
+        handle: {
+          title: "Transactions",
+          currentDashboard: "/transactions",
+          currentDashboardQuery: forCurrentDashboard,
+        } satisfies PageHandle,
       },
       { path: "*", element: <NotFoundPage />, handle: { title: "Page not found" } satisfies PageHandle },
     ],

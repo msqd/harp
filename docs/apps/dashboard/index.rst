@@ -100,7 +100,9 @@ Preview of the next dashboard
 -----------------------------
 
 The dashboard is being rebuilt. The new one is served at ``/next/``, on the same port, beside the current one at ``/``,
-which does not change. For now it is a placeholder page: there is nothing to use there yet.
+which does not change. It lists the transactions: text search, pages, favourites, and updates every 10 seconds which
+can be paused. The search and the page are in the address, under the names of the current dashboard. It has no filter
+yet, and says so when an address carries one; a row opens the transaction in the current dashboard.
 
 It is behind the same login and sends the same security headers. No setting turns it off: it is there as long as the
 dashboard is.
