@@ -131,3 +131,20 @@ async def test_a_stricter_policy_set_by_a_handler_is_kept():
     response = await controller(HttpRequest(path="/api/blobs/x"), AsyncMock())
 
     assert response.headers.getall("content-security-policy") == ["sandbox; default-src 'none'"]
+
+
+async def test_an_unreadable_static_file_is_not_found_with_the_security_headers(tmp_path):
+    (tmp_path / "index.html").write_text("<!DOCTYPE html><title>HARP</title>")
+    (tmp_path / "index.html").chmod(0)
+    controller = _create_controller()
+    controller._ui_static_files = StaticFiles({"/": tmp_path})
+    sent = []
+
+    async def asgi_send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": []}
+    await controller(HttpRequest(HttpRequestAsgiBridge(scope, AsyncMock())), asgi_send)
+
+    assert sent[0]["status"] == 404
+    _assert_security_headers(CIMultiDict((k.decode(), v.decode()) for k, v in sent[0]["headers"]))

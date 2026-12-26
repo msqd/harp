@@ -1,13 +1,18 @@
+import asyncio
+import io
 import os
 import re
 import threading
 import time
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from multidict import CIMultiDict
 
+from harp.asgi.bridge.responses import SendTimedOut, timed_send
 from harp.http import HttpRequest
+from harp_apps.dashboard.controllers import static as static_module
 from harp_apps.dashboard.controllers.static import StaticFiles
 
 INDEX = b"<!DOCTYPE html><title>HARP</title>"
@@ -362,18 +367,40 @@ async def test_only_get_and_head_are_allowed(static, method, path):
     assert response.body == b"Method not allowed."
 
 
-async def test_files_are_read_off_the_event_loop(static, monkeypatch):
-    threads = []
-    original = Path.read_bytes
+class SpyFile(io.BufferedReader):
+    """A file the handler opened, keeping the threads that read it."""
 
-    def spy(path):
-        threads.append(threading.get_ident())
-        return original(path)
+    def __init__(self, path, opener):
+        super().__init__(io.FileIO(path, opener=opener))
+        self.path = Path(path)
+        self.read_in = []
 
-    monkeypatch.setattr(Path, "read_bytes", spy)
+    def read(self, *args):
+        self.read_in.append(threading.get_ident())
+        return super().read(*args)
 
-    await request(static, HASHED)
+    def readinto(self, buffer):
+        self.read_in.append(threading.get_ident())
+        return super().readinto(buffer)
 
+
+@pytest.fixture
+def opened(monkeypatch):
+    """Every file the handler opens."""
+    files = []
+
+    def spy(path, mode, opener=None):
+        files.append(SpyFile(path, opener))
+        return files[-1]
+
+    monkeypatch.setattr(static_module, "open", spy, raising=False)
+    return files
+
+
+async def test_files_are_read_off_the_event_loop(static, large, opened):
+    await request(static, "/large.bin")
+
+    threads = [thread for file in opened for thread in file.read_in]
     assert threads and threading.get_ident() not in threads
 
 
@@ -394,3 +421,242 @@ async def test_an_application_route_as_long_as_the_limit_gets_the_index(static):
 @pytest.mark.parametrize("path", ["//{index}", "/%2F{index}", "/..%2fweb/index.html", "/assets/../index.html"])
 async def test_an_absolute_or_climbing_path_is_refused_even_when_it_leads_back_into_the_build(static, build, path):
     assert_not_found(await request(static, path.format(index=str(build / "index.html").lstrip("/"))))
+
+
+BLOCK = 64 * 1024
+LARGE = bytes(range(256)) * 1000
+
+
+@pytest.fixture
+def large(build):
+    (build / "large.bin").write_bytes(LARGE)
+    return build / "large.bin"
+
+
+async def messages_of(static, path, *, method="GET", headers=None, after_each=lambda message: None):
+    """The body messages of a response, ``after_each`` being called as the server takes each one."""
+    messages = []
+
+    async def asgi_send(message):
+        messages.append(message)
+        after_each(message)
+
+    await static(HttpRequest(method=method, path=path, headers=headers or {}), asgi_send)
+    return [message for message in messages if message["type"] == "http.response.body"]
+
+
+async def test_a_file_is_sent_in_blocks(static, large):
+    bodies = await messages_of(static, "/large.bin")
+
+    assert b"".join(message["body"] for message in bodies) == LARGE
+    assert max(len(message["body"]) for message in bodies) == BLOCK
+    assert [message.get("more_body", False) for message in bodies] == [True] * (len(bodies) - 1) + [False]
+
+
+async def test_a_file_replaced_during_a_transfer_is_sent_as_it_was(static, large):
+    def replace(message):
+        if message["type"] == "http.response.body":
+            (large.parent / "new").write_bytes(b"new")
+            (large.parent / "new").replace(large)
+
+    bodies = await messages_of(static, "/large.bin", after_each=replace)
+
+    assert b"".join(message["body"] for message in bodies) == LARGE
+
+
+@pytest.mark.parametrize("size", [0, BLOCK, BLOCK + 1])
+async def test_a_file_truncated_during_a_transfer_leaves_the_response_unfinished(static, large, size):
+    def truncate(message):
+        if message["type"] == "http.response.body":
+            os.truncate(large, size)
+
+    bodies = await messages_of(static, "/large.bin", after_each=truncate)
+
+    # no last message: the server closes the connection rather than let the body pass for a whole one
+    assert all(message["more_body"] for message in bodies)
+    assert sum(len(message["body"]) for message in bodies) < len(LARGE)
+
+
+async def test_a_file_grown_during_a_transfer_is_cut_at_the_announced_length(static, large):
+    def grow(message):
+        if message["type"] == "http.response.body":
+            with large.open("ab") as file:
+                file.write(b"more")
+
+    bodies = await messages_of(static, "/large.bin", after_each=grow)
+
+    assert b"".join(message["body"] for message in bodies) == LARGE
+
+
+async def test_an_empty_file_is_sent_whole(static, build):
+    (build / "empty.txt").write_bytes(b"")
+
+    response = await request(static, "/empty.txt")
+
+    assert response.status == 200
+    assert response.headers["content-length"] == "0"
+    assert response.body == b""
+    assert (await messages_of(static, "/empty.txt"))[-1].get("more_body", False) is False
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+async def test_a_file_that_may_not_be_read_is_not_found(static, build, method):
+    (build / "favicon.ico").chmod(0)
+
+    response = await request(static, "/favicon.ico", method=method)
+
+    assert response.status == 404
+    assert response.body == (b"Not found." if method == "GET" else b"")
+
+
+async def test_a_file_removed_between_the_check_and_the_read_is_not_found(static, build, monkeypatch):
+    original = static_module._file_in
+
+    def check_then_remove(root, relative):
+        if file := original(root, relative):
+            file.unlink()
+        return file
+
+    monkeypatch.setattr(static_module, "_file_in", check_then_remove)
+
+    assert_not_found(await request(static, "/favicon.ico"))
+
+
+async def test_a_file_whose_read_fails_is_not_found(static, opened, monkeypatch):
+    def fail(file, buffer):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(SpyFile, "readinto", fail)
+
+    assert_not_found(await request(static, "/favicon.ico"))
+    assert [file.closed for file in opened] == [True]
+
+
+@pytest.mark.parametrize(
+    "unreadable, encoding, body",
+    [
+        ([".br"], "gzip", GZIPPED),
+        ([".br", ".gz"], None, SCRIPT),
+    ],
+)
+async def test_an_unreadable_sibling_falls_back_to_the_next_one_then_the_file(
+    compressed, build, unreadable, encoding, body
+):
+    for suffix in unreadable:
+        (build / f"assets/index-Cp_P-mlM.js{suffix}").chmod(0)
+
+    response = await request(compressed, HASHED, headers={"Accept-Encoding": "br, gzip"})
+
+    assert response.status == 200
+    assert response.headers.get("content-encoding") == encoding
+    assert response.body == body
+
+
+@pytest.mark.parametrize("method, headers, status", [("HEAD", {}, 200), ("GET", {"If-None-Match": "*"}, 304)])
+async def test_head_and_304_start_no_transfer(static, large, opened, method, headers, status):
+    bodies = await messages_of(static, "/large.bin", method=method, headers=headers)
+
+    assert [message["body"] for message in bodies] == [b""]
+    assert not bodies[0].get("more_body", False)
+    assert [file.closed for file in opened] == [True]
+
+
+async def test_the_file_is_closed_once_sent(static, large, opened):
+    await request(static, "/large.bin")
+
+    assert [file.closed for file in opened] == [True]
+
+
+async def test_the_file_is_closed_when_the_client_is_gone(static, large, opened):
+    def gone(message):
+        if message["type"] == "http.response.body":
+            raise ConnectionResetError
+
+    with pytest.raises(ConnectionResetError):
+        await messages_of(static, "/large.bin", after_each=gone)
+
+    assert [file.closed for file in opened] == [True]
+
+
+@pytest.mark.parametrize("stuck_at", ["http.response.start", "http.response.body"])
+async def test_the_file_is_closed_when_the_client_is_cut_by_the_send_timeout(static, large, opened, stuck_at):
+    async def never_taken(message):
+        if message["type"] == stuck_at:
+            await asyncio.Event().wait()
+
+    send = timed_send(never_taken, send_timeout=0.05, min_send_rate=0)
+
+    with pytest.raises(SendTimedOut):
+        await static(HttpRequest(path="/large.bin"), send)
+
+    assert [file.closed for file in opened] == [True]
+
+
+async def test_the_file_is_closed_when_cancelled_during_its_transfer(static, large, opened):
+    sending = asyncio.Event()
+
+    async def never_taken(message):
+        if message["type"] == "http.response.body":
+            sending.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(static(HttpRequest(path="/large.bin"), never_taken))
+    await asyncio.wait_for(sending.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert [file.closed for file in opened] == [True]
+
+
+async def test_the_file_is_closed_when_cancelled_while_it_is_hashed(static, large, opened, monkeypatch):
+    hashing, cancelled = threading.Event(), threading.Event()
+    original = SpyFile.readinto
+
+    def held(file, buffer):
+        hashing.set()
+        cancelled.wait(5)
+        return original(file, buffer)
+
+    monkeypatch.setattr(SpyFile, "readinto", held)
+
+    task = asyncio.create_task(static(HttpRequest(path="/large.bin"), AsyncMock()))
+    await asyncio.to_thread(hashing.wait, 5)
+    task.cancel()
+    cancelled.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    async def closed():
+        while not opened[0].closed:
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(closed(), 5)
+
+
+async def test_a_link_put_in_place_between_the_check_and_the_read_is_not_followed(static, secret, monkeypatch):
+    original = static_module._file_in
+
+    def check_then_link(root, relative):
+        if file := original(root, relative):
+            file.unlink()
+            file.symlink_to(secret)
+        return file
+
+    monkeypatch.setattr(static_module, "_file_in", check_then_link)
+
+    assert_not_found(await request(static, "/favicon.ico"))
+
+
+async def test_a_read_failing_during_a_transfer_leaves_the_response_unfinished(static, large, opened, monkeypatch):
+    def fail_after_the_first_block(message):
+        def fail(file, *args):
+            raise OSError(5, "Input/output error")
+
+        if message["type"] == "http.response.body":
+            monkeypatch.setattr(SpyFile, "read", fail)
+
+    bodies = await messages_of(static, "/large.bin", after_each=fail_after_the_first_block)
+
+    assert [message["more_body"] for message in bodies] == [True]
+    assert [file.closed for file in opened] == [True]
