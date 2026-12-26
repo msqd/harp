@@ -51,10 +51,14 @@ from .constants import (
     ERR_BAD_REQUEST_STATUS_CODE,
     ERR_BAD_REQUEST_VERBOSE_MESSAGE,
     ERR_UNAVAILABLE_STATUS_CODE,
+    ERR_UNEXPECTED_UPGRADE_MESSAGE,
+    ERR_UNEXPECTED_UPGRADE_STATUS_CODE,
+    ERR_UNEXPECTED_UPGRADE_VERBOSE_MESSAGE,
     ERR_UNHANDLED_MESSAGE,
     ERR_UNHANDLED_STATUS_CODE,
     ERR_UNHANDLED_VERBOSE_MESSAGE,
     NETWORK_ERRORS,
+    UnexpectedUpgradeResponse,
 )
 from .events import (
     EVENT_FILTER_PROXY_REQUEST,
@@ -530,7 +534,15 @@ class HttpProxyController(AbstractHttpProxyController):
         error_kind = BREAK_ON_UNHANDLED_EXCEPTION
         error_name = shouty_snake(type(exc).__name__)
 
-        if network_error_type := _get_base_network_error_type(type(exc)):
+        if isinstance(exc, UnexpectedUpgradeResponse):
+            error_kind = BREAK_ON_NETWORK_ERROR
+            error = HttpError(
+                ERR_UNEXPECTED_UPGRADE_MESSAGE,
+                exception=exc,
+                status=ERR_UNEXPECTED_UPGRADE_STATUS_CODE,
+                verbose_message=ERR_UNEXPECTED_UPGRADE_VERBOSE_MESSAGE,
+            )
+        elif network_error_type := _get_base_network_error_type(type(exc)):
             error_kind = BREAK_ON_NETWORK_ERROR
             _status_code, _message, _verbose_message = NETWORK_ERRORS[network_error_type]
             error = HttpError(_message, exception=exc, status=_status_code, verbose_message=_verbose_message)

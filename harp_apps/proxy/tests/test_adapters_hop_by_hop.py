@@ -100,6 +100,24 @@ async def test_connection_specific_headers_are_not_forwarded(header):
     assert "x-kept: yes" in lines, wire
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"http2-settings": "AAMAAABkAAQAAP__"},
+        {"connection": "http2-settings", "http2-settings": "AAMAAABkAAQAAP__"},
+    ],
+    ids=["without-connection", "named-by-connection"],
+)
+@pytest.mark.asyncio
+async def test_http2_settings_is_never_forwarded(headers):
+    """``HTTP2-Settings`` only means something next to ``Upgrade: h2c``, which HARP never forwards."""
+    wire = await _forward({**headers, "x-kept": "yes"})
+    lines = _header_lines(wire)
+
+    assert not any(line.startswith("http2-settings:") for line in lines), wire
+    assert "x-kept: yes" in lines, wire
+
+
 @pytest.mark.asyncio
 async def test_headers_named_by_connection_are_not_forwarded():
     """``Connection`` names further headers that are also single-connection only."""
