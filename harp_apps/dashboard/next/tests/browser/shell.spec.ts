@@ -120,19 +120,44 @@ test("Overview leaves the new dashboard for the current one", async ({ page }) =
 const longName = "maximiliane".repeat(8);
 const devVersion = "0.14.0.dev134+g0123456789abcdef.d20261227";
 
-for (const width of [320, 390]) {
-  for (const [what, long] of [
-    ["an 88 character user name and a development version", { user: longName, version: devVersion }],
-    ["a development version", { version: devVersion }],
-  ] as const) {
-    test(`with ${what}, the page does not scroll sideways at ${width}px`, async ({ page }) => {
-      await page.route("**/api/system", (route) => route.fulfill({ json: { ...success.body, ...long } }));
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/next/");
+const nameAndVersion = {
+  what: "an 88 character user name and a development version",
+  long: { user: longName, version: devVersion },
+};
 
-      await expect(page.getByText(`v${devVersion}`)).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    });
-  }
+for (const { width, what, long } of [
+  { width: 320, ...nameAndVersion },
+  { width: 390, ...nameAndVersion },
+  // At 390px it has room for itself.
+  { width: 320, what: "a development version", long: { version: devVersion } },
+]) {
+  test(`with ${what}, the page does not scroll sideways at ${width}px`, async ({ page }) => {
+    await page.route("**/api/system", (route) => route.fulfill({ json: { ...success.body, ...long } }));
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/next/");
+
+    await expect(page.getByText(`v${devVersion}`)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
 }
+
+test("a user name and a version which do not fit side by side are each kept whole, one under the other", async ({
+  page,
+}) => {
+  // Each has room on a line of its own at 390px.
+  const user = "svc-deployment-pipeline";
+  await page.route("**/api/system", (route) => route.fulfill({ json: { ...success.body, user, version: devVersion } }));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/next/");
+  const name = page.getByText(`Signed in as ${user}`);
+  const version = page.getByText(`v${devVersion}`);
+  await expect(version).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const lines = (element: Element) =>
+    element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight);
+  expect(await name.evaluate(lines)).toBe(1);
+  expect(await version.evaluate(lines)).toBe(1);
+  expect((await version.boundingBox())?.y).toBeGreaterThan((await name.boundingBox())?.y ?? Number.POSITIVE_INFINITY);
+});
