@@ -16,15 +16,20 @@ for (const path of ["/next", "/next/", "/next/index.html", "/next/transactions",
   });
 }
 
-for (const path of ["/next", "/next/"]) {
+for (const path of ["/next", "/next/", "/next/index.html", "/next/transactions"]) {
   test(`${path} shows the new dashboard, its policy refusing nothing it needs`, async ({ page }) => {
     const errors: string[] = [];
     page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
     page.on("pageerror", (error) => errors.push(error.message));
 
     await login(page, path);
+    // Again without them in the address, where the browser refuses to `fetch` from.
+    await page.goto(path);
 
-    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Transactions" })).toBeVisible();
+    await expect(page).toHaveURL(/\/next\/transactions$/);
+    // Asked to the API at its absolute path, with the login of the page.
+    await expect(page.getByRole("group", { name: "This instance" })).toContainText("Signed in as tester");
     await expect(page.getByRole("navigation")).toHaveCSS("background-color", "rgb(28, 47, 101)");
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check("16px Lato"))).toBe(true);
@@ -43,6 +48,24 @@ test("the login given at /next/ opens the API to the page, at its absolute path"
   });
 
   expect(answer).toMatchObject({ status: 200, type: "application/json", body: { version: expect.any(String) } });
+});
+
+test("an unknown address under /next/ is the 404 page of the new dashboard", async ({ page }) => {
+  await login(page, "/next/");
+
+  await page.goto("/next/nowhere");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+});
+
+test("the entries without a page here lead to the current dashboard", async ({ page }) => {
+  await login(page, "/next/");
+  await page.goto("/next/");
+
+  await page.getByRole("navigation").getByRole("link", { name: "System" }).click();
+
+  await expect(page).toHaveURL(/:49771\/system$/);
+  expect(await page.locator("script[src^='/assets/']").count()).toBeGreaterThan(0);
 });
 
 test("the current dashboard is still the one at the root", async ({ page }) => {
