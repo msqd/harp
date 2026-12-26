@@ -1,0 +1,1 @@
+The tests of the dashboard being rebuilt mock the API with answers recorded from the backend: ``make fixtures`` writes them again, and CI fails when they drift.

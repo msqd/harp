@@ -111,6 +111,7 @@ jobs:
         run: |
           uv run bin/generate_types
           uv run bin/generate_ts_types
+          UPDATE_DASHBOARD_FIXTURES=1 uv run pytest harp_apps/dashboard/tests/test_recorded_fixtures.py -q
           cd harp_apps/dashboard/frontend && pnpm prettier -w src/Models
 
       - name: Generated files are committed (if this fails, run `make types` and commit)

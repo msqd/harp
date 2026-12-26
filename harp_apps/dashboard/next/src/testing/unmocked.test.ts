@@ -10,5 +10,10 @@ test("a test calling an unmocked route fails, even when it swallows the error", 
   );
 
   expect(run.status).toBe(1);
-  expect(run.stdout + run.stderr).toContain("Unmocked request: GET http://localhost:3000/api/not-mocked");
+  const output = run.stdout + run.stderr;
+  expect(output).toContain("Unmocked request: GET http://localhost:3000/api/not-mocked");
+  expect(output).toContain("Unrecorded request: GET http://localhost:3000/api/transactions?page=2");
+  expect(output).toContain("Unrecorded request: PUT http://localhost:3000/api/system/proxy");
+  expect(output).toContain("without the JSON content type the API requires");
+  expect(output).toContain("5 failed");
 }, 30_000);

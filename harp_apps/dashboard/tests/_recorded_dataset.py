@@ -1,0 +1,342 @@
+"""
+The dataset behind the recorded answers of the dashboard API (``test_recorded_fixtures.py``), on which the pages of the
+dashboard being rebuilt are tested. Small, and holding each case a page has to show. Every value is synthetic.
+
+Everything is dated from :data:`NOW`, at which the recording freezes the clock.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+from harp.models import Blob, Message, Transaction
+from harp_apps.proxy.settings import Proxy
+from harp_apps.storage.models import Metric, MetricValue
+
+NOW = datetime(2026, 10, 1, 12, 30, tzinfo=UTC)
+
+# One value in ``break_on`` and one failure reason per remote: the API lists both in an order that changes from a
+# process to the next.
+ENDPOINTS = [
+    {
+        # three remotes, one per state: up, down (with its reason) and being checked, the last one in the fallback pool
+        "name": "orders",
+        "port": 4000,
+        "description": "Orders API of the fixtures",
+        "remote": {
+            "break_on": ["http_5xx"],
+            "check_after": 3600,
+            "endpoints": [
+                {"url": "http://orders-a.invalid/"},
+                {"url": "http://orders-b.invalid/", "liveness": {"type": "naive", "failure_threshold": 1}},
+                {
+                    # credentials in a url, as a page shows them: masked
+                    "url": "http://user:synthetic@orders-c.invalid/",  # pragma: allowlist secret
+                    "pools": ["fallback"],
+                    "liveness": {"type": "leaky", "rate": 2, "capacity": 30, "threshold": 5},
+                },
+            ],
+            "probe": {"path": "/health", "timeout": 5},
+        },
+    },
+    # no description, no probe, one remote
+    {
+        "name": "search",
+        "port": 4001,
+        "remote": {"break_on": ["network_error"], "endpoints": [{"url": "https://search.invalid/"}]},
+    },
+    # no remote and no port: a custom controller
+    {"name": "internal", "controller": "harp.controllers.RoutingController"},
+]
+
+
+def _id(name: str) -> str:
+    """A transaction id a page author can read, as long as a real one."""
+    return f"tx{name}".ljust(27, "0")
+
+
+#: 2xx, scored, flagged, tagged, JSON request and response bodies
+SUCCESS = _id("Success")
+#: 2xx answered by the cache, HTML body
+CACHED = _id("Cached")
+#: 2xx, binary body
+BINARY = _id("Binary")
+#: 4xx
+CLIENT_ERROR = _id("Http4xx")
+#: 5xx
+SERVER_ERROR = _id("Http5xx")
+#: ERR: no response at all, an error message instead, without headers nor body
+NETWORK_ERROR = _id("NetworkError")
+#: unfinished and recent: counted as in progress by the list, never a row of it. No tpdex, no duration
+IN_PROGRESS = _id("InProgress")
+#: unfinished and old: listed with the ``abandoned`` marker. No tpdex, no duration
+ABANDONED = _id("Abandoned")
+#: its response body is not in the blob storage
+MISSING_BLOB = _id("MissingBlob")
+#: days old, without endpoint, message nor tpdex
+NO_ENDPOINT = _id("NoEndpoint")
+
+#: File name of the recorded detail of each transaction.
+TRANSACTIONS = {
+    "success": SUCCESS,
+    "cached": CACHED,
+    "binary": BINARY,
+    "http-4xx": CLIENT_ERROR,
+    "http-5xx": SERVER_ERROR,
+    "network-error": NETWORK_ERROR,
+    "in-progress": IN_PROGRESS,
+    "abandoned": ABANDONED,
+    "missing-blob": MISSING_BLOB,
+    "no-endpoint": NO_ENDPOINT,
+}
+
+#: A blob id a message refers to and that the storage does not hold.
+MISSING_BLOB_ID = "0" * 40
+
+
+def _blob(data: str | bytes, content_type: str) -> Blob:
+    return Blob.from_data(data, content_type=content_type)
+
+
+def _headers(*lines: str) -> Blob:
+    return _blob("\n".join(lines), "http/headers")
+
+
+#: A 1x1 transparent PNG.
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d4944415478da63000100000005000100"
+    "0d0a2db40000000049454e44ae426082"
+)
+
+#: File name of each recorded blob.
+BLOBS = {
+    "success": _blob('{"id": 1, "status": "paid", "total": 12.5, "note": null}', "application/json"),
+    "json-request": _blob('{"id": 1, "items": ["café", "thé"]}', "application/json"),
+    "html": _blob("<!doctype html>\n<title>Results</title>\n<h1>Results</h1>\n", "text/html"),
+    "binary": _blob(PNG, "image/png"),
+    "json-error": _blob('{"error": "no such order"}', "application/json"),
+    "request-headers": _headers("host: proxy.invalid", "accept: application/json", "user-agent: fixtures"),
+    "response-headers": _headers("content-type: application/json", "server: fixtures"),
+    "html-response-headers": _headers("content-type: text/html", "cache-control: max-age=60"),
+    "binary-response-headers": _headers("content-type: image/png", "cache-control: no-store"),
+}
+
+
+def _exchange(
+    transaction_id, at, request, status, *, request_body=None, response_body=None, response_headers="response-headers"
+):
+    """The request and response messages of a transaction."""
+    common = {"transaction_id": transaction_id}
+    return [
+        Message(
+            **common,
+            kind="request",
+            summary=f"{request} HTTP/1.1",
+            headers=BLOBS["request-headers"].id,
+            body=request_body,
+            created_at=at,
+        ),
+        Message(
+            **common,
+            kind="response",
+            summary=f"HTTP/1.1 {status}",
+            headers=BLOBS[response_headers].id,
+            body=response_body,
+            created_at=at + timedelta(milliseconds=125),
+        ),
+    ]
+
+
+async def seed_transactions(storage):
+    async def transaction(id, *, ago, endpoint, method, status_class=None, finished=True, messages=(), **values):
+        started_at = NOW - ago
+        extras = {"method": method, "status_class": status_class, **values.pop("extras", {})}
+        await storage.transactions.create(
+            Transaction(
+                id=id,
+                type="http",
+                endpoint=endpoint,
+                started_at=started_at,
+                finished_at=started_at + timedelta(milliseconds=values.get("elapsed") or 0) if finished else None,
+                extras=extras,
+                **{key: value for key, value in values.items() if key != "tags"},
+            )
+        )
+        for message in messages:
+            await storage.messages.create(message)
+
+    async def tag(id, tags):
+        await storage.transactions.set_tags(await storage.transactions.find_one_by_id(id), tags)
+
+    minute, hour = timedelta(minutes=1), timedelta(hours=1)
+
+    await transaction(IN_PROGRESS, ago=minute, endpoint="orders", method="GET", finished=False)
+    await transaction(
+        SUCCESS,
+        ago=5 * minute,
+        endpoint="orders",
+        method="POST",
+        status_class="2xx",
+        elapsed=125.0,
+        ttfb=90.5,
+        tpdex=98,
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(
+            SUCCESS,
+            NOW - 5 * minute,
+            "POST /orders",
+            "201 Created",
+            request_body=BLOBS["json-request"].id,
+            response_body=BLOBS["success"].id,
+        ),
+    )
+    await tag(SUCCESS, {"env": "staging", "team": "billing"})
+    await storage.set_user_flag(transaction_id=SUCCESS, username="anonymous", flag=1)
+    await transaction(
+        CACHED,
+        ago=10 * minute,
+        endpoint="search",
+        method="GET",
+        status_class="2xx",
+        elapsed=2.0,
+        ttfb=1.5,
+        tpdex=100,
+        extras={"cached": True},
+        messages=_exchange(
+            CACHED,
+            NOW - 10 * minute,
+            "GET /?q=th%C3%A9",
+            "200 OK",
+            response_body=BLOBS["html"].id,
+            response_headers="html-response-headers",
+        ),
+    )
+    await tag(CACHED, {"env": "production"})
+    await transaction(
+        BINARY,
+        ago=15 * minute,
+        endpoint="search",
+        method="GET",
+        status_class="2xx",
+        elapsed=250.0,
+        ttfb=200.0,
+        tpdex=94,
+        extras={"remote": "https://search.invalid/", "no_cache": True},
+        messages=_exchange(
+            BINARY,
+            NOW - 15 * minute,
+            "GET /logo.png",
+            "200 OK",
+            response_body=BLOBS["binary"].id,
+            response_headers="binary-response-headers",
+        ),
+    )
+    await transaction(
+        CLIENT_ERROR,
+        ago=hour,
+        endpoint="orders",
+        method="GET",
+        status_class="4xx",
+        elapsed=500.0,
+        ttfb=400.0,
+        tpdex=60,
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(
+            CLIENT_ERROR, NOW - hour, "GET /orders/404", "404 Not Found", response_body=BLOBS["json-error"].id
+        ),
+    )
+    await transaction(
+        ABANDONED, ago=2 * hour, endpoint="orders", method="DELETE", finished=False, extras={"remote": None}
+    )
+    await transaction(
+        SERVER_ERROR,
+        ago=3 * hour,
+        endpoint="orders",
+        method="PUT",
+        status_class="5xx",
+        elapsed=2000.0,
+        ttfb=1500.0,
+        tpdex=20,
+        markers={"truncated-response-body"},
+        extras={"remote": "http://orders-b.invalid/"},
+        messages=_exchange(SERVER_ERROR, NOW - 3 * hour, "PUT /orders/1", "503 Service Unavailable"),
+    )
+    at = NOW - 4 * hour
+    await transaction(
+        NETWORK_ERROR,
+        ago=4 * hour,
+        endpoint="search",
+        method="GET",
+        status_class="ERR",
+        elapsed=8.0,
+        ttfb=8.0,
+        tpdex=0,
+        extras={"remote": "https://search.invalid/"},
+        messages=[
+            Message(
+                transaction_id=NETWORK_ERROR,
+                kind="request",
+                summary="GET /?q=down HTTP/1.1",
+                headers=BLOBS["request-headers"].id,
+                body=None,
+                created_at=at,
+            ),
+            Message(
+                transaction_id=NETWORK_ERROR,
+                kind="error",
+                summary="Remote server is unreachable",
+                headers=None,
+                body=None,
+                created_at=at + timedelta(milliseconds=8),
+            ),
+        ],
+    )
+    await transaction(
+        MISSING_BLOB,
+        ago=26 * hour,
+        endpoint="orders",
+        method="GET",
+        status_class="2xx",
+        elapsed=125.0,
+        tpdex=98,
+        messages=_exchange(MISSING_BLOB, NOW - 26 * hour, "GET /orders/2", "200 OK", response_body=MISSING_BLOB_ID),
+    )
+    await transaction(
+        NO_ENDPOINT, ago=timedelta(days=3), endpoint=None, method="PATCH", status_class="2xx", elapsed=64.0
+    )
+
+
+async def seed_storage_figures(storage):
+    """Items dropped under pressure (a partial bucket of the overview), and the last sample of the janitor."""
+    await storage.record_dropped({NOW - timedelta(hours=2): {"transactions": 3, "messages": 6}})
+    async with storage.session_factory() as session:
+        samples = {
+            "storage.transactions": 10,
+            "storage.messages": 15,
+            "storage.blobs": 7,
+            "storage.blobs.orphans": None,
+        }
+        metrics = {name: Metric(name=name) for name in samples}
+        session.add_all(metrics.values())
+        await session.flush()
+        session.add_all(
+            MetricValue(metric_id=metrics[name].id, value=value, created_at=NOW) for name, value in samples.items()
+        )
+        await session.commit()
+
+
+def set_remote_states(proxy: Proxy):
+    """``orders`` has a remote up, one down and one being checked; ``search`` is up."""
+    orders, search = (endpoint.remote for endpoint in proxy.endpoints[:2])
+    orders.set_up("http://orders-a.invalid/")
+    orders["http://orders-b.invalid/"].failure("CONNECT_ERROR")
+    orders.refresh()
+    search.set_up("https://search.invalid/")
+
+
+async def seed(system):
+    storage = system.provider.get("storage")
+    for blob in BLOBS.values():
+        await system.provider.get("storage.blobs").put(blob)
+    await seed_transactions(storage)
+    await seed_storage_figures(storage)
+    set_remote_states(system.provider.get(Proxy))

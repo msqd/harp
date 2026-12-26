@@ -145,8 +145,26 @@ Rules:
 * **Biome** lints and formats; there is no ESLint nor Prettier here.
 * API types are the ones ``make types`` generates, read from ``../frontend/types/``: never redeclare them. They are
   global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
-* A unit test declares every route it calls (``server.use``, msw): a request nothing mocks fails the test.
+* Unit tests run against the recorded answers of the API (below): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
+
+Recorded API answers
+^^^^^^^^^^^^^^^^^^^^
+
+``src/testing/fixtures/<domain>/<query>/<case>.ts`` holds what the API answered, one file per route and case, typed with
+the generated types. They are recorded through the whole application, from the dataset of
+``harp_apps/dashboard/tests/_recorded_dataset.py``. Never edit them: a test fails when they differ from what the API
+answers. ``make fixtures`` (part of ``make types``) writes them again.
+
+By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
+on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body. To have a route
+answer another case, whatever the request:
+
+.. code-block:: typescript
+
+    server.use(answer("transactions/list", "empty")); // or "internal-error", "not-found"...
+
+A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
 
 Visual references
 ^^^^^^^^^^^^^^^^^
