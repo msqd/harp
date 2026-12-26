@@ -58,7 +58,7 @@ class Transaction(Entity):
     # Computed fields
 
     elapsed: float = None
-    """Elapsed time in seconds, if the transaction has ended."""
+    """Elapsed time in milliseconds, if the transaction has ended."""
 
     ttfb: float = None
     """Time to first byte in milliseconds: from the request start to the first response byte sent to the client. Set

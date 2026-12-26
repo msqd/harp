@@ -110,8 +110,8 @@ Answers as ``GET /api/system/proxy``. ``400`` for a body that does not fit, ``40
 
 No parameter. An object with the settings of each application, plus ``applications``, those loaded. Its keys follow the
 :doc:`configuration </operate/configure/index>`. Secrets HARP recognises read ``***`` (:doc:`/user/system`). **A secret
-in a free-form string reads in clear**: in a rule's source, a URL path, a query parameter with an unlisted name, a probe
-``path``. Check before sharing.
+in a free-form string reads in clear**, for instance in a rule's source, a URL path, a query parameter with an unlisted
+name, a probe ``path`` or ``http_client.arguments``. Check before sharing.
 
 ``GET /api/system/storage``
 ...........................
@@ -209,7 +209,8 @@ transactions in progress that match. Each item of ``items`` is a transaction:
 - ``ttfb``: number or null.
 - ``endpoint``?, ``finished_at``? (strings), ``elapsed``? (number), ``tpdex``? (integer).
 - ``messages``: list of ``{id, transaction_id, kind, summary, created_at, headers?, body?}``; ``id`` is an integer,
-  ``headers`` and ``body`` are blob ids.
+  ``headers`` and ``body`` are blob ids. A request's ``summary`` is its request line, as left by the ``on_request``
+  rules: the query string is in clear unless a rule redacts the parameter (:doc:`/apps/storage/redaction`).
 - ``tags``: object, key to value.
 - ``extras``: open object, such as ``method``, ``status_class``, ``remote``, ``cached`` and ``flags`` (your own).
 - ``markers``: list of strings, see :doc:`/apps/storage/markers`.

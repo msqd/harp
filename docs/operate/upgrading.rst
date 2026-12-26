@@ -23,7 +23,8 @@ Storage
   same instants. HARP now sends ``timezone`` as a start-up parameter when it connects. PgBouncer accepts it. A pooler
   or proxy that refuses it would make HARP fail to connect: configure it to accept or ignore ``timezone``, or connect
   to PostgreSQL directly. Where it is ignored (PgBouncer's ``ignore_startup_parameters`` included), set it on HARP's
-  role: ``ALTER ROLE <role> SET timezone = 'UTC'``.
+  role: ``ALTER ROLE <role> SET timezone = 'UTC'``. Behind PgBouncer ignoring it, then run ``RECONNECT``
+  on PgBouncer and restart HARP: either alone is not enough.
 
 Sentry
 ::::::

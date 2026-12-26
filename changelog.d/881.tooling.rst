@@ -1,0 +1,1 @@
+Browser tests run with chromium alone (the firefox and webkit Playwright projects are removed), and the setup guide and FAQ give the command that installs it.
