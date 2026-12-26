@@ -24,7 +24,7 @@ apt install -y python3.12 python3-pip python3-poetry \
                docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
 # Install NodeJS
-curl -fsSL https://deb.nodesource.com/setup_20.x -o nodesource_setup.sh
+curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh
 bash nodesource_setup.sh
 apt-get install -y nodejs
 node -v

@@ -151,6 +151,8 @@ include = [
 exclude = [
     "**/node_modules/",
     "harp_apps/dashboard/frontend",
+    "harp_apps/dashboard/next",
+    "harp_apps/dashboard/web_next",
 ]
 
 [tool.hatch.build.targets.sdist.force-include]
@@ -164,6 +166,9 @@ include = [
 exclude = [
     "**/node_modules/",
     "harp_apps/dashboard/frontend",
+    # The dashboard being rebuilt: not shipped until it is served (#1789).
+    "harp_apps/dashboard/next",
+    "harp_apps/dashboard/web_next",
     # Test code and dev-only utilities: not needed to run HARP in production.
     "**/tests/",
     "**/test_*.py",

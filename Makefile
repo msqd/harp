@@ -55,6 +55,8 @@ COMMA := ,
 
 # constants
 FRONTEND_DIR = harp_apps/dashboard/frontend
+# The dashboard being rebuilt on lydia: needs Node 24.
+NEXT_DIR = harp_apps/dashboard/next
 
 # helpers
 define execute
@@ -84,15 +86,20 @@ kitchen-sink:  ## Starts the kitchen-sink demo environment (docker compose + har
 # Dependencies
 ########################################################################################################################
 
-.PHONY: install install-dev install-frontend install-backend install-backend-dev install-hooks
+.PHONY: install install-dev install-frontend install-frontend-current install-frontend-next install-backend install-backend-dev install-hooks
 
 install: install-frontend install-backend  ## Installs harp dependencies (backend, dashboard) without development tools.
 
 install-dev: install-backend-dev install-frontend install-hooks  ## Installs harp dependencies (backend, dashboard) with development tools and pre-commit hooks.
 
-install-frontend:  ## Installs harp dashboard dependencies (frontend).
+install-frontend: install-frontend-current install-frontend-next  ## Installs harp dashboard dependencies (both frontends).
+
+install-frontend-current:
 	@mkdir -p harp_apps/dashboard/web
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) install $(if $(DEBUG),,--silent))
+
+install-frontend-next:
+	$(call execute,cd $(NEXT_DIR); $(PNPM) install $(if $(DEBUG),,--loglevel=error))
 
 install-backend:  ## Installs harp dependencides (backend).
 	@mkdir -p harp_apps/dashboard/web
@@ -123,7 +130,7 @@ docs:  ## Build html documentation
 docs-dev:  ## Spin up a livereload documentation server
 	$(call execute,$(UV_RUN) $(MAKE) -C docs dev)
 
-docs-assets: build-frontend  ## Regenerates the diagrams and dashboard captures of the docs (needs graphviz and playwright chromium).
+docs-assets: build-frontend-current  ## Regenerates the diagrams and dashboard captures of the docs (needs graphviz and playwright chromium).
 	$(call execute,$(UV_RUN) python -m docs._captures)
 
 
@@ -131,10 +138,15 @@ docs-assets: build-frontend  ## Regenerates the diagrams and dashboard captures 
 # Dashboard application
 ########################################################################################################################
 
-.PHONY: build-frontend
+.PHONY: build-frontend build-frontend-current build-frontend-next
 
-build-frontend: install-frontend  ## Builds the harp dashboard frontend (compiles typescript and other sources into bundled version).
+build-frontend: build-frontend-current build-frontend-next  ## Builds both dashboard frontends (compiles typescript and other sources into bundled versions).
+
+build-frontend-current: install-frontend-current
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) build)
+
+build-frontend-next: install-frontend-next
+	$(call execute,cd $(NEXT_DIR); $(PNPM) build)
 
 
 ########################################################################################################################
@@ -156,13 +168,13 @@ qa-full:  ## Runs all QA checks, including all supported databases.
 qa-nofront:  ## Runs all QA checks without frontend tests.
 	$(call execute,TEST_SKIP_FRONT=1 $(MAKE) qa)
 
-types: install-frontend  ## Generates frontend types from the python code.
+types: install-frontend-current  ## Generates frontend types from the python code.
 	$(call execute,$(UV_RUN) bin/generate_types)
 	$(call execute,$(UV_RUN) bin/generate_ts_types)
 
 format:  ## Formats the full codebase (backend and frontend).
 	$(call execute,$(MAKE) format-backend)
-	$(call execute,test -z "$(TEST_SKIP_FRONT)" && $(MAKE) format-frontend || (cd $(FRONTEND_DIR); $(PNPM) prettier -w src/Models))
+	$(call execute,if [ -z "$(TEST_SKIP_FRONT)" ]; then $(MAKE) format-frontend; else cd $(FRONTEND_DIR) && $(PNPM) prettier -w src/Models; fi)
 
 format-backend:  ## Formats the backend codebase.
 	$(call execute,$(UV_RUN) ruff check --fix harp harp_apps tests)
@@ -171,6 +183,7 @@ format-backend:  ## Formats the backend codebase.
 format-frontend: install-frontend  ## Formats the frontend codebase.
 	$(call execute,(cd $(FRONTEND_DIR); $(PNPM) lint:fix $(if $(DEBUG),,--quiet)))
 	$(call execute,(cd $(FRONTEND_DIR); $(PNPM) prettier -w src $(if $(DEBUG),,--log-level=warn)))
+	$(call execute,(cd $(NEXT_DIR); $(PNPM) lint:fix))
 
 optimize-images:  ## Optimizes PNG images in documentation.
 	find docs -name \*.png | xargs optimizt
@@ -202,12 +215,17 @@ test-frontend: install-frontend lint-frontend  ## Runs frontend tests.
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) test:unit)
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) test:browser)
 	$(call execute,bin/runc_visualtests pnpm test:ui:dev)
+	$(call execute,cd $(NEXT_DIR); $(PNPM) test:unit)
+	$(call execute,cd $(NEXT_DIR); $(PNPM) test:browser)
+	$(call execute,bin/runc_visualtests_next)
 
 test-frontend-update: install-frontend lint-frontend  ## Runs frontend tests while updating snapshots.
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) test:unit:update)
+	$(call execute,cd $(NEXT_DIR); $(PNPM) test:unit:update)
 
 test-frontend-ui-update: install-frontend lint-frontend  ## Update user interface visual snapshots.
 	$(call execute,bin/runc_visualtests pnpm test:ui:update)
+	$(call execute,bin/runc_visualtests_next test:visual:update)
 
 test-e2e-cache: install-backend-dev  ## Runs the RFC 9111 compliance suite against HARP.
 	$(call execute,git submodule update --init --recursive misc/cache-tests/cache-tests)
@@ -223,6 +241,7 @@ test-security-probes: install-backend-dev  ## Replays the security fixes against
 
 lint-frontend: install-frontend  ## Lints the frontend codebase.
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) lint)
+	$(call execute,cd $(NEXT_DIR); $(PNPM) lint)
 
 coverage:  ## Generates coverage report.
 	$(call execute,$(PYTEST) $(PYTEST_TARGETS) tests -m 'not subprocess' $(PYTEST_COVERAGE_OPTIONS) $(PYTEST_COMMON_OPTIONS) $(PYTEST_OPTIONS))
@@ -285,10 +304,10 @@ wheel:  ## Builds a python wheel (sandboxed)
 	$(call execute,PWD_ORIG=$(PWD) UV=$(UV) UVX=$(UVX) bin/sandbox bin/build_wheel)
 
 clean-frontend-modules:  ## Cleans up the frontend node modules directory.
-	-rm -rf $(FRONTEND_DIR)/node_modules
+	-rm -rf $(FRONTEND_DIR)/node_modules $(NEXT_DIR)/node_modules
 
 clean-dist:  ## Cleans up the distribution files (wheels...)
-	-rm -rf $(FRONTEND_DIR)/dist
+	-rm -rf $(FRONTEND_DIR)/dist harp_apps/dashboard/web_next
 	-rm -rf dist
 
 clean-docs:  ## Cleanup the documentation builds.

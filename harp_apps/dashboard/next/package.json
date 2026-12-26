@@ -1,0 +1,59 @@
+{
+  "name": "harp-dashboard-next",
+  "description": "HARP dashboard on lydia",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "packageManager": "pnpm@10.22.0+sha512.bf049efe995b28f527fd2b41ae0474ce29186f7edcb3bf545087bd61fbbebb2bf75362d1307fda09c2d288e1e499787ac12d4fcb617a974718a6051f2eee741c",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "lint": "biome ci --error-on-warnings && tsc --noEmit",
+    "lint:fix": "biome check --write",
+    "test:unit": "TZ=America/Havana vitest run --update=none",
+    "test:unit:update": "TZ=America/Havana vitest run --update",
+    "test:browser": "playwright test",
+    "storybook": "storybook dev -p 6007 --no-open --host 127.0.0.1",
+    "storybook:build": "storybook build",
+    "test:visual": "storybook build --quiet && playwright test -c playwright.visual.config.ts",
+    "test:visual:update": "storybook build --quiet && playwright test -c playwright.visual.config.ts --update-snapshots=all"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "esbuild",
+      "msw"
+    ]
+  },
+  "dependencies": {
+    "@headlessui/react": "^2.2.10",
+    "@msqd/lydia": "0.13.0",
+    "@tanstack/react-query": "^5.108.9",
+    "echarts": "^6.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.8",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@storybook/react-vite": "^11.1.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "msw": "^2.15.0",
+    "storybook": "^11.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

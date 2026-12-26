@@ -160,6 +160,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: cd harp_apps/dashboard/frontend && pnpm audit --audit-level high
 
+      - name: pnpm audit of the dashboard being rebuilt (if this fails, bump the package in harp_apps/dashboard/next)
+        if: ${{ !cancelled() }}
+        run: cd harp_apps/dashboard/next && pnpm audit --audit-level high
+
       # Fails a pull request that adds a dependency with a high or critical advisory (runtime scope only).
       # Only meaningful on a pull request (needs a base to diff against); a step-level condition keeps the
       # job green on pushes, so the gate can require it unconditionally.
@@ -546,6 +550,71 @@ jobs:
       - name: Run visual tests
         run: bin/runc_visualtests pnpm test:ui:dev --update-snapshots=none
 
+  # The dashboard being rebuilt on lydia (harp_apps/dashboard/next). Its visual snapshots are the job below.
+  test-dashboard-next:
+    name: Test Dashboard Next
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          # Never on a release tag, and this job publishes nothing: what is released is built without any cache.
+          cache: ${{ github.ref_type != 'tag' && 'pnpm' || '' }} # zizmor: ignore[cache-poisoning]
+          cache-dependency-path: harp_apps/dashboard/next/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: cd harp_apps/dashboard/next && pnpm install --frozen-lockfile --ignore-workspace
+
+      - name: Biome and types (if this fails, run `make format`, then `make lint-frontend`)
+        run: cd harp_apps/dashboard/next && pnpm lint
+
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: cd harp_apps/dashboard/next && pnpm test:unit
+
+      - name: Install Playwright chromium
+        if: ${{ !cancelled() }}
+        run: cd harp_apps/dashboard/next && pnpm exec playwright install --with-deps chromium
+
+      - name: Build and browser tests
+        if: ${{ !cancelled() }}
+        run: cd harp_apps/dashboard/next && pnpm test:browser
+
+  test-dashboard-next-visual:
+    name: Test Dashboard Next Visual
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Visual snapshots (to update the references, run `bin/runc_visualtests_next test:visual:update` and commit)
+        run: bin/runc_visualtests_next
+
+      - name: Upload the screenshots that differ
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dashboard-next-visual-diffs
+          path: harp_apps/dashboard/next/test-results/
+          retention-days: 7
+
   # The built wheel installs and runs on a clean Python.
   test-python-package:
     name: Test Python Package (Py${{ matrix.python-version }})
@@ -766,6 +835,8 @@ jobs:
       - test-frontend-unit
       - test-frontend-browser
       - test-frontend-visual
+      - test-dashboard-next
+      - test-dashboard-next-visual
       - helm-chart
       - helm-chart-cluster
     # always() so a failed need fails the gate instead of skipping it (a skipped required check passes)
