@@ -113,8 +113,9 @@ The dashboard being rebuilt
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``harp_apps/dashboard/next/`` is the dashboard being rebuilt on `lydia <https://github.com/msqd/lydia>`_ (React 19,
-Vite, TypeScript, TanStack Query, react-router). It is not served nor shipped yet; the current frontend above only gets
-security and blocking fixes meanwhile. It needs **Node.js 24** or later.
+Vite, TypeScript, TanStack Query, react-router). It builds to ``harp_apps/dashboard/web_next/``, ships in the wheel and
+is served under ``/next/``, beside the current frontend above, which only gets security and blocking fixes meanwhile. It
+needs **Node.js 24** or later.
 
 .. code-block:: shell
 
@@ -128,15 +129,22 @@ security and blocking fixes meanwhile. It needs **Node.js 24** or later.
     pnpm test:unit
     pnpm exec playwright install chromium   # once
     pnpm test:browser
+    uv run pnpm test:served     # against HARP itself, login included: needs both builds (make build-frontend)
 
     pnpm storybook      # stories, on port 6007
+
+On the dashboard port, ``/next/`` is always the last build (``make build-frontend-next``), the development server of the
+current frontend running or not: that server is only asked for the other paths. Without a build, ``/next/`` answers 404
+and nothing else changes. To see a change at once, use ``pnpm dev``, which serves the application under ``/next/`` on its
+own port, without the API.
 
 Where code goes:
 
 * ``src/pages/``: one component per page, its stories (``*.stories.tsx``) and tests next to it;
 * ``src/domain/``: per API domain, its query key factory and query options;
 * ``src/api/``: ``fetchJson``, which every request goes through, and the ``QueryClient`` defaults;
-* ``tests/browser/``: Playwright tests of the running application; ``tests/visual/``: screenshots of the stories.
+* ``tests/browser/``: Playwright tests of the running application; ``tests/served/``: of what HARP serves;
+  ``tests/visual/``: screenshots of the stories.
 
 Rules:
 

@@ -250,6 +250,9 @@ In no gate at all
     * - ``pnpm lint``, ``test:unit``, ``test:browser`` of ``dashboard/next``
       - package.json
       - CI, job *Test Dashboard Next*
+    * - ``pnpm test:served`` of ``dashboard/next``
+      - package.json
+      - CI, job *Test Python Package* (Python 3.13, against the installed wheel)
     * - ``bin/runc_visualtests_next``
       - ``make test-frontend``
       - CI, job *Test Dashboard Next Visual*
@@ -263,7 +266,7 @@ The *All Checks Passed* gate needs every one of these jobs to succeed:
 * *Builds*: the Python package, its SBOM, the documentation and Storybook.
 * Four backend jobs (core, apps, e2e, subprocess; SQLite and PostgreSQL only, MySQL and MariaDB are no longer tested
   since 0.13), run on Python 3.13 for a pull request and on every supported version elsewhere.
-* *Test Python Package*: the built wheel installs and runs.
+* *Test Python Package*: the built wheel installs, runs and serves both dashboards.
 * Frontend: unit tests (``pnpm test:unit``), browser tests, and visual tests.
 * Dashboard rebuild: Biome, types, unit tests, build, browser tests, and visual tests.
 

@@ -45,7 +45,7 @@
 /harp.db
 /harp_apps/dashboard/frontend/stats.html
 /harp_apps/dashboard/web/*
-/harp_apps/dashboard/web_next/
+/harp_apps/dashboard/web_next/*
 /misc/cache-tests/cache-tests/node_modules/
 /misc/cache-tests/results/
 /misc/kitchen-sink/harp.db
@@ -95,13 +95,14 @@ venv/
 web/
 wheels/
 
-# The dashboard web build output is git-ignored (it is produced by the frontend
-# build), but its directory is a hatchling force-include target: it must exist on
+# The dashboard web build outputs are git-ignored (they are produced by the frontend
+# builds), but their directories are hatchling force-include targets: they must exist on
 # a fresh checkout or `uv sync` / the wheel build fails with FileNotFoundError.
-# Keep an empty .gitkeep so the directory always ships. These rules must stay
+# Keep an empty .gitkeep so the directories always ship. These rules must stay
 # below the generic `web/` ignore above to take precedence over it.
 !/harp_apps/dashboard/web/
 /harp_apps/dashboard/web/*
 !/harp_apps/dashboard/web/.gitkeep
+!/harp_apps/dashboard/web_next/.gitkeep
 docs/changelogs/unreleased.rst
 docs/changelogs/_unreleased_toctree.inc

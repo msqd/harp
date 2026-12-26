@@ -91,6 +91,9 @@ class DashboardController(RoutingController):
     #: Static directory to look for pre-built assets.
     static_build_path = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(dashboard.__file__)), "web"))
 
+    #: The same for the dashboard being rebuilt, served under /next/.
+    next_build_path = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(dashboard.__file__)), "web_next"))
+
     def __init__(
         self,
         storage: IStorage,
@@ -135,18 +138,19 @@ class DashboardController(RoutingController):
                 port=self.settings.devserver.port
             )
 
-        # if no devserver is configured, we may need to serve static files
+        # the devserver is the one of the current dashboard: the build of the next one is served beside it. No build there
+        # is no error, every path under /next/ is then not found.
+        builds = {"/next": self.next_build_path}
         if not self._ui_devserver_proxy_controller:
-            if os.path.exists(self.static_build_path):
-                self._ui_static_files = StaticFiles({"/": self.static_build_path})
-
-        # if no devserver is configured and no static files are found, we can't serve the dashboard
-        if not self._ui_static_files and not self._ui_devserver_proxy_controller:
-            raise ConfigurationError(
-                "Dashboard controller could not initiate because it got neither compiled assets nor a devserver "
-                "configuration. If you're using an editable install, make sure to run `make build-frontend` in the "
-                "target working copy, or start a frontend development server."
-            )
+            # if no devserver is configured and no static files are found, we can't serve the dashboard
+            if not os.path.exists(self.static_build_path):
+                raise ConfigurationError(
+                    "Dashboard controller could not initiate because it got neither compiled assets nor a devserver "
+                    "configuration. If you're using an editable install, make sure to run `make build-frontend` in the "
+                    "target working copy, or start a frontend development server."
+                )
+            builds["/"] = self.static_build_path
+        self._ui_static_files = StaticFiles(builds)
 
     def __repr__(self):
         features = {
@@ -168,6 +172,11 @@ class DashboardController(RoutingController):
             logging=False,
             name="dashboard-devserver",
         )
+
+    def _is_static(self, path: str) -> bool:
+        if path.startswith("/api/"):
+            return False
+        return not self._ui_devserver_proxy_controller or self._ui_static_files.covers(path)
 
     def _allowed_methods(self, path: str) -> list[str]:
         """The methods of the routes matching a path, whatever the method asked."""
@@ -234,7 +243,7 @@ class DashboardController(RoutingController):
 
         # Is this a prebuilt static asset? They are written straight to asgi_send, so this ties the controller to the
         # underlying webserver protocol.
-        if self._ui_static_files and not request.path.startswith("/api/") and hasattr(request._impl, "asgi_receive"):
+        if self._is_static(request.path) and hasattr(request._impl, "asgi_receive"):
             await self._ui_static_files(request, asgi_send, request._impl.asgi_receive)
             return AlreadyHandledHttpResponse()
 

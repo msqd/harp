@@ -8,24 +8,28 @@
 set -e
 set -x
 
-# Install dependencies and build frontend
-# The current dashboard only: harp_apps/dashboard/next is not shipped yet.
-make install-backend-dev install-frontend-current build-frontend-current
+# The builds the wheel ships, under harp_apps/dashboard/: the current dashboard, and the one being rebuilt (Node 24).
+WEB_BUILDS="web web_next"
 
-# Remove unnecessary files from the wheel (frontend source, keep only built assets in web/)
-rm -rf harp_apps/dashboard/frontend
+# Install dependencies and build frontends
+make install-backend-dev install-frontend build-frontend
+
+# Remove unnecessary files from the wheel (frontend sources, keep only built assets)
+rm -rf harp_apps/dashboard/frontend harp_apps/dashboard/next
 rm -rf harp_apps/dashboard/web/src
 
-# Verify web directory still exists after removal.
+# Verify the builds still exist after removal.
 #
 # This aborts rather than printing. It used to `|| echo`, which cannot fail the
 # build: the message scrolled past and the wheel was packaged anyway. A guard
 # that only prints is not a guard.
-if [ ! -f harp_apps/dashboard/web/index.html ]; then
-    printf "\n❌ ERROR: harp_apps/dashboard/web/index.html is missing after cleanup.\n" >&2
-    printf "The frontend build did not produce a dashboard, or the cleanup above removed too much.\n" >&2
-    exit 1
-fi
+for BUILD in $WEB_BUILDS; do
+    if [ ! -f "harp_apps/dashboard/$BUILD/index.html" ]; then
+        printf "\n❌ ERROR: harp_apps/dashboard/%s/index.html is missing after cleanup.\n" "$BUILD" >&2
+        printf "The frontend build did not produce a dashboard, or the cleanup above removed too much.\n" >&2
+        exit 1
+    fi
+done
 
 # Build the wheel
 if [ -n "$UV" ]; then
@@ -59,27 +63,31 @@ else
 fi
 
 WHEEL_FILE=$(ls dist/*.whl)
-WEB_ASSET_COUNT=$("${PYTHON[@]}" -c 'import sys, zipfile; print(sum(1 for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith("harp_apps/dashboard/web/")))' "$WHEEL_FILE")
-printf "\n📊 Wheel contains %d files in harp_apps/dashboard/web/\n\n" "$WEB_ASSET_COUNT" >&2
-if [ "$WEB_ASSET_COUNT" -lt 10 ]; then
-    printf "❌ ERROR: Expected at least 10 web assets, but found only %d\n" "$WEB_ASSET_COUNT" >&2
-    printf "This likely means frontend assets were not included in the wheel!\n" >&2
-    exit 1
-fi
+for BUILD in $WEB_BUILDS; do
+    WEB_PATH="harp_apps/dashboard/$BUILD/"
 
-# The dashboard serves the compressed siblings the frontend build writes: a wheel without them still works, only
-# three times heavier for every visitor, so nothing else would tell.
-"${PYTHON[@]}" -c 'import sys, zipfile
-names = [n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith("harp_apps/dashboard/web/")]
+    WEB_ASSET_COUNT=$("${PYTHON[@]}" -c 'import sys, zipfile; print(sum(1 for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith(sys.argv[2])))' "$WHEEL_FILE" "$WEB_PATH")
+    printf "\n📊 Wheel contains %d files in %s\n\n" "$WEB_ASSET_COUNT" "$WEB_PATH" >&2
+    if [ "$WEB_ASSET_COUNT" -lt 10 ]; then
+        printf "❌ ERROR: Expected at least 10 web assets in %s, but found only %d\n" "$WEB_PATH" "$WEB_ASSET_COUNT" >&2
+        printf "This likely means frontend assets were not included in the wheel!\n" >&2
+        exit 1
+    fi
+
+    # The dashboard serves the compressed siblings the frontend build writes: a wheel without them still works, only
+    # three times heavier for every visitor, so nothing else would tell.
+    "${PYTHON[@]}" -c 'import sys, zipfile
+names = [n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith(sys.argv[2])]
 missing = [s for s in (".br", ".gz") if not any(n.endswith(s) for n in names)]
-sys.exit("\n".join("❌ ERROR: wheel contains no %s file under harp_apps/dashboard/web/" % s for s in missing) or 0)' "$WHEEL_FILE"
+sys.exit("\n".join("❌ ERROR: wheel contains no %s file under %s" % (s, sys.argv[2]) for s in missing) or 0)' "$WHEEL_FILE" "$WEB_PATH"
 
-# No TypeScript declarations may ship in the dashboard assets (the app build must not run vite-plugin-dts).
-WEB_DTS=$("${PYTHON[@]}" -c 'import sys, zipfile; print("\n".join(n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith("harp_apps/dashboard/web/") and n.endswith(".d.ts")))' "$WHEEL_FILE")
-if [ -n "$WEB_DTS" ]; then
-    printf "❌ ERROR: wheel contains .d.ts files under harp_apps/dashboard/web/:\n%s\n" "$WEB_DTS" >&2
-    exit 1
-fi
+    # No TypeScript declarations may ship in the dashboard assets (the app build must not run vite-plugin-dts).
+    WEB_DTS=$("${PYTHON[@]}" -c 'import sys, zipfile; print("\n".join(n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith(sys.argv[2]) and n.endswith(".d.ts")))' "$WHEEL_FILE" "$WEB_PATH")
+    if [ -n "$WEB_DTS" ]; then
+        printf "❌ ERROR: wheel contains .d.ts files under %s:\n%s\n" "$WEB_PATH" "$WEB_DTS" >&2
+        exit 1
+    fi
+done
 
 # Check the wheel with twine
 if [ -n "$UVX" ]; then

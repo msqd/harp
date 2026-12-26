@@ -28,27 +28,28 @@ TEST_FILE = re.compile(r"(^|/)(tests|testing|__snapshots__)/|(^|/)conftest\.py$|
 TEMPLATE_PREFIX = "harp/commandline/cookiecutters/"
 
 
-def _wheel_distribution_paths():
+def _distribution_paths(target="wheel"):
     pytest.importorskip("hatchling.builders.wheel")
+    from hatchling.builders.sdist import SdistBuilder
     from hatchling.builders.wheel import WheelBuilder
 
     if not (REPO_ROOT / "pyproject.toml").exists():
         pytest.skip("not a source checkout")
 
-    builder = WheelBuilder(str(REPO_ROOT))
+    builder = {"wheel": WheelBuilder, "sdist": SdistBuilder}[target](str(REPO_ROOT))
     return {f.distribution_path for f in builder.recurse_included_files()}
 
 
 def test_wheel_excludes_python_test_code():
     """No test files or testing utilities leak into the wheel (cookiecutter templates aside)."""
-    paths = _wheel_distribution_paths()
+    paths = _distribution_paths()
     leaked = sorted(p for p in paths if p.endswith(".py") and TEST_FILE.search(p) and not p.startswith(TEMPLATE_PREFIX))
     assert leaked == [], f"test code should not ship in the wheel: {leaked}"
 
 
 def test_wheel_keeps_cookiecutter_template_scaffolding():
     """The generated-project scaffolding (incl. its tests/ and conftest.py) stays shipped."""
-    paths = _wheel_distribution_paths()
+    paths = _distribution_paths()
     template_tests = [
         p for p in paths if p.startswith(TEMPLATE_PREFIX) and ("/tests/" in p or p.endswith("conftest.py"))
     ]
@@ -57,19 +58,21 @@ def test_wheel_keeps_cookiecutter_template_scaffolding():
 
 def test_wheel_keeps_production_modules():
     """Excluding tests must not drop production code."""
-    paths = _wheel_distribution_paths()
+    paths = _distribution_paths()
     for module in ("harp/__init__.py", "harp/config/__init__.py", "harp_apps/proxy/__init__.py"):
         assert module in paths, f"production module missing from wheel: {module}"
 
 
-def _force_include_source_dirs():
-    """The force-include source directories declared for the sdist and wheel builds."""
+def _build_targets():
     if not (REPO_ROOT / "pyproject.toml").exists():
         pytest.skip("not a source checkout")
-    config = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
-    targets = config["tool"]["hatch"]["build"]["targets"]
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["tool"]["hatch"]["build"]["targets"]
+
+
+def _force_include_source_dirs():
+    """The force-include source directories declared for the sdist and wheel builds."""
     sources = set()
-    for target in targets.values():
+    for target in _build_targets().values():
         sources.update(target.get("force-include", {}).keys())
     return sorted(source for source in sources if (REPO_ROOT / source).is_dir())
 
@@ -101,13 +104,13 @@ def test_force_include_sources_survive_a_fresh_checkout():
 
 
 def test_wheel_ships_no_typescript_declarations_in_dashboard_web():
-    """The app build must not leak ``.d.ts`` files into the shipped dashboard assets.
+    """The app builds must not leak ``.d.ts`` files into the shipped dashboard assets.
 
     ``vite-plugin-dts`` belongs to the lib build only. Checked against whatever the
-    frontend build left in ``harp_apps/dashboard/web`` (vacuous on a fresh checkout).
+    frontend builds left in ``harp_apps/dashboard/web`` and ``web_next`` (vacuous on a fresh checkout).
     """
-    paths = _wheel_distribution_paths()
-    leaked = sorted(p for p in paths if p.startswith("harp_apps/dashboard/web/") and p.endswith(".d.ts"))
+    paths = _distribution_paths()
+    leaked = sorted(p for p in paths if re.match(r"harp_apps/dashboard/web(_next)?/.*\.d\.ts$", p))
     assert leaked == [], f"declaration files should not ship in the wheel: {leaked}"
 
 
@@ -135,7 +138,7 @@ def _imported_modules(path: str, tree: ast.AST):
 
 def test_wheel_modules_only_import_modules_the_wheel_ships():
     """A module shipped in the wheel must not import a first-party module the wheel leaves out."""
-    shipped_files = {p for p in _wheel_distribution_paths() if p.endswith(".py")}
+    shipped_files = {p for p in _distribution_paths() if p.endswith(".py")}
     paths = {p for p in shipped_files if not p.startswith(TEMPLATE_PREFIX)}
     shipped = {_module_name(p) for p in shipped_files}
     on_disk = {
@@ -188,19 +191,20 @@ def test_wheel_metadata_offers_the_sentry_extra():
 
 def test_wheel_excludes_typescript_generation_helper():
     """The type generation helper is dev tooling: it lives in tools/, outside the shipped package."""
-    paths = _wheel_distribution_paths()
+    paths = _distribution_paths()
     assert [p for p in paths if "typescript" in p.split("/")] == []
     assert (REPO_ROOT / "tools" / "typescript.py").exists()
 
 
 @pytest.mark.parametrize("target", ["wheel", "sdist"])
-def test_distributions_hold_nothing_of_the_dashboard_being_rebuilt(target):
-    """``harp_apps/dashboard/next`` and its build are not shipped until the dashboard serves them (#1789)."""
-    pytest.importorskip("hatchling.builders.wheel")
-    from hatchling.builders.sdist import SdistBuilder
-    from hatchling.builders.wheel import WheelBuilder
+@pytest.mark.parametrize("build", ["web", "web_next"])
+def test_distributions_hold_both_dashboard_builds(target, build):
+    assert f"harp_apps/dashboard/{build}/.gitkeep" in _distribution_paths(target)
+    # the built files are git-ignored: only a force-include brings them in
+    source = f"harp_apps/dashboard/{build}"
+    assert _build_targets()[target]["force-include"][source] == source
 
-    builder = {"wheel": WheelBuilder, "sdist": SdistBuilder}[target](str(REPO_ROOT))
-    paths = [f.distribution_path for f in builder.recurse_included_files()]
 
-    assert [p for p in paths if re.match(r"harp_apps/dashboard/(next|web_next)/", p)] == []
+@pytest.mark.parametrize("target", ["wheel", "sdist"])
+def test_distributions_hold_no_source_of_the_dashboards(target):
+    assert [p for p in _distribution_paths(target) if re.match(r"harp_apps/dashboard/(frontend|next)/", p)] == []

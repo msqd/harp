@@ -1,14 +1,21 @@
 /// <reference types="vitest/config" />
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { compressAssets } from "./vite-plugins/compressAssets.ts";
+
+const outDir = resolve(import.meta.dirname, "../web_next");
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  build: { outDir: "../web_next", emptyOutDir: true },
+  // Where the dashboard serves the build.
+  base: "/next/",
+  plugins: [react(), tailwindcss(), compressAssets(outDir)],
+  // public/.gitkeep puts back the tracked placeholder the build empties the directory of.
+  build: { outDir, emptyOutDir: true },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["{src,vite-plugins}/**/*.test.{ts,tsx}"],
     setupFiles: ["src/testing/setup.ts"],
   },
 });

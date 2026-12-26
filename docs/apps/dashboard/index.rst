@@ -95,6 +95,15 @@ To explicitly serve the dashboard without authentication, set the type to ``none
     An unauthenticated dashboard exposes everything that goes through the proxy to anyone who can reach its port. HARP
     logs a warning at every start. Only use it behind a network boundary you trust.
 
+Preview of the next dashboard
+-----------------------------
+
+The dashboard is being rebuilt. The new one is served at ``/next/``, on the same port, beside the current one at ``/``,
+which does not change. For now it is a placeholder page: there is nothing to use there yet.
+
+It is behind the same login and sends the same security headers. No setting turns it off: it is there as long as the
+dashboard is.
+
 Metrics port
 ------------
 
