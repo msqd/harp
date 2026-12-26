@@ -30,7 +30,7 @@ for (const path of ["/next", "/next/", "/next/index.html", "/next/transactions"]
     await expect(page).toHaveURL(/\/next\/transactions$/);
     // Asked to the API at its absolute path, with the login of the page.
     await expect(page.getByRole("group", { name: "This instance" })).toContainText("Signed in as tester");
-    await expect(page.getByRole("navigation")).toHaveCSS("background-color", "rgb(28, 47, 101)");
+    await expect(page.getByRole("navigation").first()).toHaveCSS("background-color", "rgb(28, 47, 101)");
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check("16px Lato"))).toBe(true);
     // The browser asks for /favicon.ico by itself; whether the current dashboard has one is not the point here.
@@ -62,7 +62,7 @@ test("the entries without a page here lead to the current dashboard", async ({ p
   await login(page, "/next/");
   await page.goto("/next/");
 
-  await page.getByRole("navigation").getByRole("link", { name: "System" }).click();
+  await page.getByRole("navigation").first().getByRole("link", { name: "System" }).click();
 
   await expect(page).toHaveURL(/:49771\/system$/);
   expect(await page.locator("script[src^='/assets/']").count()).toBeGreaterThan(0);

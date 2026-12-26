@@ -22,6 +22,8 @@ export interface PageHandle {
   currentDashboard?: string;
   /** What of the address that view reads too, under the same names. Without it, the link carries no query string. */
   currentDashboardQuery?: (params: URLSearchParams) => URLSearchParams;
+  /** The page of an address nothing answers to: no entry of the menu is current there, whatever its path starts with. */
+  unknownAddress?: boolean;
 }
 
 /** The entries with no page here yet lead to the current dashboard. */
@@ -55,7 +57,11 @@ function useFocusKept() {
 
 /** The layout every page is shown in: it stays mounted from one route to the next. */
 export function Shell() {
-  const { title, currentDashboard, currentDashboardQuery } = (useMatches().at(-1)?.handle ?? {}) as Partial<PageHandle>;
+  // The last route which says something about itself: a child route with no handle keeps its parent's.
+  const handle = useMatches()
+    .filter((match) => match.handle)
+    .at(-1)?.handle;
+  const { title, currentDashboard, currentDashboardQuery, unknownAddress } = (handle ?? {}) as Partial<PageHandle>;
   const { pathname } = useLocation();
   const params = useParams();
   const [search] = useSearchParams();
@@ -72,7 +78,7 @@ export function Shell() {
   return (
     <DefaultLayout
       title={title}
-      navBarProps={{ brand: "HARP", navigation: navigation(pathname), linkComponent: AppLink }}
+      navBarProps={{ brand: "HARP", navigation: navigation(unknownAddress ? "" : pathname), linkComponent: AppLink }}
       // lydia's NavBar shows no user name and takes nothing at its end: what tells about the instance goes here.
       toolbar={
         <InstanceStatus

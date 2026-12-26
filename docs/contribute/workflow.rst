@@ -153,17 +153,27 @@ Where code goes:
 * ``tests/browser/``: Playwright tests of the running application; ``tests/served/``: of what HARP serves;
   ``tests/visual/``: screenshots of the stories.
 
-A new page is one entry of the route table. Its ``handle`` gives the shell its ``title`` and, for a view the current
-dashboard has too, its path there, ``currentDashboard`` (with the parameters of the route, such as
-``/transactions/:id``), which the shell links to:
+A new page is one entry of the route table and, for a view of the menu, its entry in ``src/shell/Shell.tsx``. In the
+route, ``handle`` gives the shell the ``title`` and, for a view the current dashboard has too, its path there,
+``currentDashboard`` (with the parameters of the route, such as ``/transactions/:id``), which the shell links to. A child
+route with no ``handle`` keeps its parent's. The link carries the query string only through ``currentDashboardQuery``,
+which keeps what that view reads under the same names. For the System page, the route:
 
 .. code-block:: typescript
 
     { path: "system", element: <SystemPage />, handle: { title: "System", currentDashboard: "/system" } satisfies PageHandle }
 
-The menu entries of the views which are still in the current dashboard only are in ``src/shell/Shell.tsx``. A link to a
-path (``/transactions``) is followed by the router, one to an absolute address (``currentDashboardUrl("/system")``) by
-the browser.
+and its menu entry, which leads to the current dashboard until then:
+
+.. code-block:: typescript
+
+    // before
+    { name: "System", href: currentDashboardUrl("/system") },
+    // after
+    { name: "System", href: "/system", current: /^\/system(\/|$)/.test(pathname) },
+
+A link to a path (``/system``) is followed by the router, one to an absolute address
+(``currentDashboardUrl("/system")``) by the browser.
 
 Rules:
 

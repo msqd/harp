@@ -23,7 +23,11 @@ export const routes: RouteObject[] = [
           currentDashboardQuery: forCurrentDashboard,
         } satisfies PageHandle,
       },
-      { path: "*", element: <NotFoundPage />, handle: { title: "Page not found" } satisfies PageHandle },
+      {
+        path: "*",
+        element: <NotFoundPage />,
+        handle: { title: "Page not found", unknownAddress: true } satisfies PageHandle,
+      },
     ],
   },
 ];

@@ -115,3 +115,24 @@ test("Overview leaves the new dashboard for the current one", async ({ page }) =
 
   expect(new URL((await request).url()).pathname).toBe("/");
 });
+
+// Neither has a place to break at: the name of a service account, and the version of an untagged build.
+const longName = "maximiliane".repeat(8);
+const devVersion = "0.14.0.dev134+g0123456789abcdef.d20261227";
+
+for (const width of [320, 390]) {
+  for (const [what, long] of [
+    ["an 88 character user name and a development version", { user: longName, version: devVersion }],
+    ["a development version", { version: devVersion }],
+  ] as const) {
+    test(`with ${what}, the page does not scroll sideways at ${width}px`, async ({ page }) => {
+      await page.route("**/api/system", (route) => route.fulfill({ json: { ...success.body, ...long } }));
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/next/");
+
+      await expect(page.getByText(`v${devVersion}`)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+}
