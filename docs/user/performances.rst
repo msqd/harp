@@ -31,6 +31,13 @@ This score is then converted into a letter rating for display.
 * **Y Axis**: TPDEX
 * **X Axis**: TTLB in milliseconds (TTFB for a streamed response)
 
+Means over a period
+:::::::::::::::::::
+
+The overview's mean TPDEX weighs every transaction holding a score the same, whichever hour or day it falls in.
+Transactions without a score (a request still in progress, for example) are left out, and a period without any scored
+transaction has no score at all, which is not a score of 0.
+
 Letter Rating
 :::::::::::::
 

@@ -1,5 +1,6 @@
 import zoneinfo
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import ANY, Mock
 
 import freezegun
@@ -47,11 +48,11 @@ class TestOverviewSamplingRate(StorageTestFixtureMixin):
         assert response["sampling"] == {"rate": 0.5}
 
 
-class _Any24IntegerValues(object):
+class _Any24Values(object):
     "A helper object that compares equal to everything."
 
     def __eq__(self, other):
-        return len(other) == 24 and all(lambda x: isinstance(x.get("value"), int) for x in other)
+        return len(other) == 24
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -60,7 +61,7 @@ class _Any24IntegerValues(object):
         return "<Any24Values>"
 
 
-Any24IntegerValues = _Any24IntegerValues()
+Any24Values = _Any24Values()
 
 parametrize_with_now = pytest.mark.parametrize(
     "now",
@@ -82,9 +83,9 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
         with freezegun.freeze_time(now):
             response = await controller.get_summary_data(request)
         assert response == {
-            "tpdex": {"data": Any24IntegerValues, "mean": 100},
-            "errors": {"data": Any24IntegerValues, "period": "day", "rate": 0},
-            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": 0},
+            "tpdex": {"data": Any24Values, "mean": None},
+            "errors": {"data": Any24Values, "period": "day", "rate": 0},
+            "transactions": {"data": Any24Values, "period": "day", "rate": 0},
         }
 
     @parametrize_with_now
@@ -99,9 +100,9 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
         with freezegun.freeze_time(now):
             response = await controller.get_summary_data(request)
         assert response == {
-            "tpdex": {"data": Any24IntegerValues, "mean": 100},
-            "errors": {"data": Any24IntegerValues, "period": "day", "rate": 0},
-            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": 3},
+            "tpdex": {"data": Any24Values, "mean": None},
+            "errors": {"data": Any24Values, "period": "day", "rate": 0},
+            "transactions": {"data": Any24Values, "period": "day", "rate": Decimal("3.1")},
         }
 
     @parametrize_with_now
@@ -120,7 +121,7 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
             "count": 3,
             "errors": {"count": 0, "rate": 0.0},
             "meanDuration": 0.0,
-            "meanTpdex": 100,
+            "meanTpdex": None,
             "sampling": {"rate": 1},
             "timeRange": "7d",
             "transactions": ANY,
@@ -225,9 +226,9 @@ class TestOverviewControllerThroughASGI(
         assert response["headers"] == ((b"content-type", b"application/json"),)
 
         assert json.loads(response["body"]) == {
-            "tpdex": {"data": Any24IntegerValues, "mean": 100},
-            "errors": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
-            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": "3"},
+            "tpdex": {"data": Any24Values, "mean": None},
+            "errors": {"data": Any24Values, "period": "day", "rate": "0"},
+            "transactions": {"data": Any24Values, "period": "day", "rate": "3.1"},
         }
 
 

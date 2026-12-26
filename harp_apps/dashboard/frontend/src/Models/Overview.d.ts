@@ -15,6 +15,6 @@ export interface OverviewData extends OverviewTransactionsReport {
   }
   count: number
   meanDuration: number
-  meanTpdex: number
+  meanTpdex: number | null
   timeRange: string
 }

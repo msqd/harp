@@ -10,6 +10,11 @@ Dashboard
   bodies must read ``{"status", "code", "message"}``. A ``401`` is this JSON on every path of the dashboard port, pages
   included. See :ref:`API errors <dashboard-api-errors>`.
 
+- **"No score" is** ``null`` **in the overview answers**: clients of ``GET /api/overview`` and
+  ``/api/overview/summary`` must handle ``null`` in ``meanTpdex``, ``tpdex.mean`` and ``tpdex.data[].value``, sent when no
+  transaction of the range, or of the hour, has a TPDEX; 100 was sent before. ``meanTpdex``, of the range and of each
+  bucket, is a number on PostgreSQL too, where it was a string.
+
 .. _upgrading-0-15-1:
 
 Upgrading to 0.15.1

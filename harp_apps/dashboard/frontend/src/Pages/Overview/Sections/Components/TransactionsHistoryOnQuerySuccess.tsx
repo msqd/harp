@@ -16,7 +16,8 @@ export const TransactionsHistoryOnQuerySuccess = ({
   className,
 }: TransactionsHistoryOnQuerySuccessProps) => {
   const meanDurationSeconds = Math.trunc(data.meanDuration) / 1000
-  const meanTpdex = Math.trunc(data.meanTpdex)
+  // no score (null) is not a score of 0
+  const meanTpdex = data.meanTpdex === null ? null : Math.trunc(data.meanTpdex)
   const errorsRate = data.errors.rate.toLocaleString(undefined, { style: "percent", minimumFractionDigits: 1 })
   return (
     <div className={className}>
