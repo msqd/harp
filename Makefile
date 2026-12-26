@@ -174,7 +174,7 @@ types: install-frontend-current  ## Generates frontend types from the python cod
 
 format:  ## Formats the full codebase (backend and frontend).
 	$(call execute,$(MAKE) format-backend)
-	$(call execute,test -z "$(TEST_SKIP_FRONT)" && $(MAKE) format-frontend || (cd $(FRONTEND_DIR); $(PNPM) prettier -w src/Models))
+	$(call execute,if [ -z "$(TEST_SKIP_FRONT)" ]; then $(MAKE) format-frontend; else cd $(FRONTEND_DIR) && $(PNPM) prettier -w src/Models; fi)
 
 format-backend:  ## Formats the backend codebase.
 	$(call execute,$(UV_RUN) ruff check --fix harp harp_apps tests)
