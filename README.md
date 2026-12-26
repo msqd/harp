@@ -31,9 +31,10 @@ version to the next.
 Limits to know before relying on it:
 
 - **Recording is best-effort.** Under load HARP sheds message detail first, then whole transactions, instead of slowing
-  your traffic down (one known exception: a stalled database shared with the HTTP cache,
+  your traffic down (two known exceptions, in the HTTP cache: a slow write holds the end of the response,
+  [#1347](https://github.com/msqd/harp/issues/1347), and a stalled storage database stops the proxy,
   [#1352](https://github.com/msqd/harp/issues/1352)). Treat the transaction record as an operational view, not as a
-  complete account. A recorded request or response body is cut at 1 MiB (`proxy.max_recorded_body_size`). The
+  complete account. A recorded request or response body is cut at 1 MiB by default (`proxy.max_recorded_body_size`). The
   [storage documentation](https://docs.harp-project.net/en/stable/apps/storage/) gives the measured capacity and the
   memory it needs.
 - **Server-sent events and long-polling are not supported yet.** Responses are streamed to the client, but a stream that
@@ -47,13 +48,15 @@ Limits to know before relying on it:
 
 - [Caching](https://docs.harp-project.net/en/stable/features/caching.html) that follows HTTP caching headers (RFC 9111).
 - A [circuit breaker](https://docs.harp-project.net/en/stable/features/circuit-breaker.html) with pools of remote URLs
-  and health probes.
+  and health probes, off by default: you turn it on per endpoint, with its `remote.liveness` setting.
 - A [rules engine](https://docs.harp-project.net/en/stable/apps/rules/) (preview) to change requests and responses with
   small Python scripts.
 - An [audit log](https://docs.harp-project.net/en/stable/features/auditlog.html) of the transactions, shown in a
   [dashboard](https://docs.harp-project.net/en/stable/apps/dashboard/) protected by a login.
 - [Prometheus metrics](https://docs.harp-project.net/en/stable/operate/prometheus.html) on the dashboard port, behind its
   login (or on an optional, unauthenticated `dashboard.metrics_port`). `--enable metrics` adds the request metrics.
+- [Notifications](https://docs.harp-project.net/en/stable/apps/notifications/) of server errors (5xx) to Slack or Google
+  Chat webhooks, once you enable the `notifications` application.
 
 ![The transactions list of the HARP dashboard](https://raw.githubusercontent.com/msqd/harp/main/docs/user/images/transactions.png)
 
@@ -66,6 +69,9 @@ dashboard on port 4080:
 ```bash
 uvx -p 3.13 harp-proxy server --endpoint httpbin=4000:http://httpbin.org
 ```
+
+HARP listens on every network interface, and the proxy port asks for no login; `--set dashboard.host=127.0.0.1` closes
+the dashboard to the network, not the proxy port.
 
 The dashboard asks for a login. HARP prints a generated password for the `admin` user in its output, on a line containing
 `Dashboard login`. It changes at every start. To set your own users or to turn the login off, see the
@@ -85,10 +91,10 @@ Then open http://localhost:4080 and go to the *Transactions* tab.
 With Docker, the same thing is:
 
 ```bash
-docker run --init -it --rm -p 4000-4100:4000-4100 makersquad/harp-proxy server --endpoint httpbin=4000:http://httpbin.org
+docker run --init -it --rm -p 127.0.0.1:4000-4100:4000-4100 makersquad/harp-proxy server --endpoint httpbin=4000:http://httpbin.org
 ```
 
-The proxy and the dashboard use the same ports, and the generated password is printed in the container output.
+The ports are the same, published on `127.0.0.1` only, and the generated password is printed in the container output.
 
 ## Where to go next
 
