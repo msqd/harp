@@ -3,8 +3,8 @@ Sentry
 
 .. tags:: applications
 
-The ``harp_apps.contrib.sentry`` application reports proxy errors to `Sentry <https://sentry.io>`_ when a ``dsn``
-is configured, and traces requests if you ask for it.
+When a ``dsn`` is configured, the ``harp_apps.contrib.sentry`` application reports to `Sentry <https://sentry.io>`_
+the requests HARP fails to proxy and the errors it logs. It also traces requests if you ask for it.
 
 Install the ``sentry`` extra, the Docker images already include it:
 
@@ -43,6 +43,8 @@ HARP warns that the ``sentry`` application is not loaded, although its settings 
 the start: see `#2055 <https://github.com/msqd/harp/issues/2055>`_.
 
 
+.. _sentry-tracing:
+
 Tracing
 :::::::
 
@@ -56,36 +58,58 @@ Sentry header to the requests it sends upstream. Set the share of requests to tr
 
 With any value, ``0`` included, a request whose ``sentry-trace`` header says it is sampled is traced, and HARP adds
 ``sentry-trace`` and ``baggage`` headers to the requests it sends upstream. ``baggage`` tells the upstream the public
-key of your DSN, the environment and the release, besides the trace's identifiers and sampling. To stop tracing, remove the setting or set
-it to ``null``.
+key of your DSN, the environment, the release, and your Sentry organization's id when the DSN's host starts with it
+(``o<id>.``), besides the trace's identifiers and sampling. To stop tracing, remove the setting or set it to ``null``.
 
 
-Secrets are kept out of events
-::::::::::::::::::::::::::::::
+What Sentry receives
+::::::::::::::::::::
 
-Settings can carry secrets (a database password in ``storage.url``), whether they come from the command line, a
-configuration file or an environment variable. Events sent to Sentry never include:
+**What Sentry receives is as sensitive as HARP's logs and storage: give access to the Sentry project to the people who
+may read both.** Anything HARP proxies, logs or stores can be in it. HARP's :ref:`redaction <storage-redaction>` does
+not apply to the requests described there: a value stored as ``REDACTED`` can reach Sentry in clear.
 
-- the command line (``sys.argv``), so a ``--set storage.url=...`` argument is not reported;
-- the local variables of the frames in a traceback, where a setting loaded from a file or the environment may be held.
+The lists below are examples of this rule, not its limits.
 
-Exception messages are still sent as they are: do not put secrets in them.
+Errors
+------
 
+HARP sends an event for each request it fails to proxy, and for each record it logs at ``ERROR`` level or above, tied
+to a request or not. An event can hold:
 
-What an error event holds
-:::::::::::::::::::::::::
+- **the request**: method, URL and query string, percent-decoded, and headers, ``Proxy-Authorization``,
+  ``X-Auth-Token`` and your own included;
+- **the exception**: its message, and its traceback with the surrounding source lines. A message can quote a header or
+  a URL, such as a malformed header in an upstream's response. When the storage fails, it can quote the SQL statement
+  with its parameters: request lines with their query string, upstream URLs;
+- **what happened before it** (Sentry's breadcrumbs): log records from ``INFO`` level, URLs and query strings of
+  upstream requests, SQL statements, and the PostgreSQL host, port, database and user. With ``LOGGING_SQL=info``, the
+  statements come with their parameters: on PostgreSQL, request bodies and headers are among them;
+- **the server**: host name, environment, release, installed packages with their versions.
 
-With a DSN set, the event for a failed request is sent with:
+Traces
+------
 
-- its method, URL and query string, as received;
-- its headers and their values, except those listed below: ``Proxy-Authorization``, ``X-Auth-Token`` and your own
-  headers are sent as they are;
-- the method, URL and query string of the request HARP sent upstream, without the URL's user name and password, and
-  the SQL statements HARP ran for it, without their parameters;
-- the exception, its traceback with the surrounding source lines, the host name, the environment, the release, and
-  the installed packages with their versions.
+With a :ref:`sample rate <sentry-tracing>` set, HARP sends a trace of each sampled request, successful ones and the
+dashboard's included. It can hold the same description of the request and of the server, without the packages, the URL
+and query string of the upstream request, the text of the SQL statements, and the database: its name (the file's path
+on SQLite), and on PostgreSQL its host, port and user.
 
-The request body is not sent. The values of the headers with these names, in any case, are removed:
+Request counts
+--------------
+
+Without any error or trace, HARP still sends how many requests it received and how many had an error, with the
+environment and the release.
+
+What is left out
+----------------
+
+HARP keeps two things the SDK sends by default out of events, because settings such as ``storage.url`` can hold a
+password: the command line (``sys.argv``), and the local variables of the frames in a traceback.
+
+In the event of a request HARP failed to proxy, the description of the request has no body, and the values of the
+headers with these names, in any case, are removed. The same values can still be elsewhere in the event, in an
+exception message or a breadcrumb:
 
 .. code-block:: text
 
