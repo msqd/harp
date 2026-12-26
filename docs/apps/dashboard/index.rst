@@ -103,6 +103,8 @@ can scrape it without credentials. Any other path there answers 404. Keep it on 
 :doc:`/operate/prometheus`.
 
 
+.. _dashboard-api-errors:
+
 API errors
 ----------
 
@@ -125,7 +127,7 @@ Every error of the dashboard API, under ``/api/``, is answered as ``application/
       - A query or body value that cannot be used, such as an unknown or empty ``timeRange``.
     * - ``401``
       - ``unauthorized``
-      - Missing or wrong credentials. The answer carries ``WWW-Authenticate``.
+      - Missing or wrong credentials. The answer carries ``WWW-Authenticate``, and is this JSON on pages too.
     * - ``403``
       - ``forbidden``
       - A cross-site request that changes state.
