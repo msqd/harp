@@ -184,6 +184,7 @@ class StaticFiles:
         if isinstance(body, bytes):
             await asgi_send({"type": "http.response.body", "body": b"" if request.method == "HEAD" else body})
             return
+        # at least one round: an empty file still sends its last message
         for offset in range(0, max(body.size, 1), MAX_SEND_SLICE):
             block = await _read(client_gone, _read_block, body, offset)
             if block is None:
