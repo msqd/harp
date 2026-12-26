@@ -1,0 +1,1 @@
+Every JSON answer of the dashboard API, errors included, has a generated TypeScript type under ``Apps.Dashboard``. The answers themselves are unchanged.

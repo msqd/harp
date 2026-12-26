@@ -4,7 +4,6 @@ from statistics import StatisticsError, mean
 
 from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpRequest
-from harp.views import json
 from harp_apps.storage.constants import TimeBucket
 from harp_apps.storage.settings import StorageSettings
 from harp_apps.storage.settings.sampling import SamplingSettings
@@ -12,6 +11,7 @@ from harp_apps.storage.types import IStorage
 
 from ..utils.dates import generate_continuous_time_range, get_start_datetime_from_range
 from .errors import api_error
+from .models.overview import Overview, OverviewSummary
 
 time_bucket_for_range = {
     "1h": TimeBucket.HOUR.value,
@@ -80,7 +80,7 @@ class OverviewController(RoutingController):
         )
         mean_tpdex = _calculate_mean_tpdex(transactions_by_date_list)
 
-        return json(
+        return OverviewSummary.model_validate(
             {
                 "tpdex": {
                     "mean": int(mean_tpdex),
@@ -146,7 +146,7 @@ class OverviewController(RoutingController):
             "sampling": {"rate": self.sampling.rate_for(endpoint)},
         }
 
-        return json(result)
+        return Overview.model_validate(result)
 
 
 def _flag_partial_buckets(buckets, dropped):

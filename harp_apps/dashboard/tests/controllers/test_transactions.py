@@ -13,6 +13,7 @@ from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.transactions import TransactionsController
 from harp_apps.dashboard.filters.base import MAX_FACET_VALUES
 from harp_apps.dashboard.filters.transaction_tag import MAX_TAG_KEYS
+from harp_apps.dashboard.tests._mixins import as_json
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 METHODS = [{"name": name, "count": 0} for name in ("GET", "POST", "PUT", "DELETE", "PATCH")]
@@ -34,7 +35,7 @@ class TestTransactionsController(TransactionsControllerTestFixtureMixin, Storage
 
     async def test_filters_using_handler(self, controller: TransactionsController):
         request = Mock(spec=HttpRequest, query=MultiDict(), extensions={"user": "anonymous"})
-        response = await controller.filters(request)
+        response = as_json(await controller.filters(request))
 
         # todo this format may/will change, but we add this test to ensure we start to be meticulous about quality
         assert response == {
@@ -65,8 +66,7 @@ class TestTransactionsControllerFlags(TransactionsControllerTestFixtureMixin, St
         first = await controller.set_user_flag(self.request("PUT"), transaction.id, "favorite")
         second = await controller.set_user_flag(self.request("PUT"), transaction.id, "favorite")
 
-        assert first.status == 200
-        assert second.status == 200
+        assert as_json(first) == as_json(second) == {"success": True}
         assert await self.flags_of(controller, transaction.id) == ["favorite"]
 
     async def test_delete_removes_only_the_named_flag(self, controller: TransactionsController, monkeypatch):
@@ -80,7 +80,7 @@ class TestTransactionsControllerFlags(TransactionsControllerTestFixtureMixin, St
 
         response = await controller.set_user_flag(self.request("DELETE"), transaction.id, "other")
 
-        assert response.status == 200
+        assert as_json(response) == {"success": True}
         assert await self.flags_of(controller, transaction.id) == ["favorite"]
 
     async def test_delete_flag_not_set_answers_2xx(self, controller: TransactionsController):
@@ -88,7 +88,7 @@ class TestTransactionsControllerFlags(TransactionsControllerTestFixtureMixin, St
 
         response = await controller.set_user_flag(self.request("DELETE"), transaction.id, "favorite")
 
-        assert response.status == 200
+        assert as_json(response) == {"success": True}
 
     async def test_unknown_flag_answers_400(self, controller: TransactionsController):
         transaction = await self.create_transaction(controller.storage)
