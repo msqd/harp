@@ -701,8 +701,10 @@ async def test_requests_ended_early_leave_nothing_behind_but_the_read_in_progres
     assert all(file.closed for file in opened)
 
 
-async def test_a_client_gone_during_a_transfer_ends_it(static, large, opened):
-    client, bodies = Client(), []
+async def test_a_client_gone_during_a_transfer_ends_it(static, large, monkeypatch):
+    client, bodies, calls = Client(), [], []
+    submit = static_module._READER.submit
+    monkeypatch.setattr(static_module._READER, "submit", lambda *args: calls.append(args) or submit(*args))
 
     async def asgi_send(message):
         if message["type"] == "http.response.body":
@@ -713,7 +715,7 @@ async def test_a_client_gone_during_a_transfer_ends_it(static, large, opened):
     await static(HttpRequest(path="/large.bin"), asgi_send, client)
 
     assert [message["more_body"] for message in bodies] == [True]
-    assert len(opened) == 2  # hashed, then one block
+    assert len(calls) == 2  # the response, then one block: nothing is queued once the client is gone
 
 
 async def test_the_default_thread_pool_is_left_to_the_others(static, large, opened, held):
