@@ -598,6 +598,20 @@ def close_idle_connections():
         WSStream._send_error_response = _ending_refused_websockets(WSStream._send_error_response)
 
 
+def _ignoring_h2c_upgrade(check_protocol):
+    """hypercorn's ``H11Protocol._check_protocol``, ignoring ``Upgrade: h2c`` so requests are served over HTTP/1.1:
+    RFC 9113 (section 3.1) dropped the upgrade (RFC 9110 section 7.8 lets a server ignore it), and hypercorn 0.17
+    crashes on it with h2 4.4+. Prior knowledge (``PRI * HTTP/2.0``) is left to hypercorn."""
+    from hypercorn.protocol.h11 import H2ProtocolAssumedError
+
+    async def check(self, event):
+        if event.method == b"PRI" and event.target == b"*" and event.http_version == b"2.0":
+            raise H2ProtocolAssumedError(b"PRI * HTTP/2.0\r\n\r\n" + self.connection.trailing_data[0])
+
+    check.patched = True
+    return check
+
+
 def contain_connection_failures():
     """Whatever the server fails on costs one connection, never the others nor the stop of the server. Written for
     hypercorn 0.17, the version pinned."""
@@ -609,6 +623,15 @@ def contain_connection_failures():
         H11Protocol._create_stream = _refusing_malformed_http1_requests(H11Protocol._create_stream)
 
 
+def ignore_h2c_upgrade():
+    """A client asking for the removed ``Upgrade: h2c`` is answered over HTTP/1.1 instead of receiving ``101`` and
+    losing its connection. Written for hypercorn 0.17, the version pinned."""
+    from hypercorn.protocol.h11 import H11Protocol
+
+    if not getattr(H11Protocol._check_protocol, "patched", False):
+        H11Protocol._check_protocol = _ignoring_h2c_upgrade(H11Protocol._check_protocol)
+
+
 def patch_hypercorn():
     """Applies every patch above, once per process. Raises ``AttributeError`` when hypercorn lacks what one replaces."""
     bound_http2_response_buffers()
@@ -617,6 +640,7 @@ def patch_hypercorn():
     contain_http2_failures()
     close_idle_connections()
     contain_connection_failures()
+    ignore_h2c_upgrade()
 
 
 class HypercornAdapter:

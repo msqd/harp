@@ -700,7 +700,7 @@ def test_a_request_the_server_fails_on_during_a_stop_does_not_fail_the_stop(run,
         del client  # held until there
 
     run(scenario, Application())
-    assert len(errors()) == (connect is http1_h2c_upgrade)
+    assert not errors()
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ from hypercorn.protocol.ws_stream import WSStream
 from harp.config.adapters.hypercorn import patch_hypercorn
 
 originals = {(owner, name): getattr(owner, name) for owner, name in [
+    (H11Protocol, "_check_protocol"),
     (H11Protocol, "_create_stream"),
     (H11Protocol, "handle"),
     (H11Protocol, "stream_send"),
