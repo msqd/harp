@@ -10,7 +10,7 @@ You will need the following tools installed on your machine:
 
 - Git and GNU Make
 - A working Python 3.13, 3.14 or 3.15 environment with the ``uv`` package manager installed.
-- A working NodeJS (lts/iron) environment with the ``pnpm`` package manager installed.
+- A working Node.js 24 (or later) environment with the ``pnpm`` package manager installed.
 - A working Docker + Docker Compose environment.
 
 .. note::
@@ -39,7 +39,7 @@ Install the project's dependencies in an isolated virtual environment:
 This installs, in order:
 
 - the backend and its development tools, in a separate virtual environment managed by uv;
-- the dashboard's frontend dependencies (``pnpm install``);
+- the frontend dependencies of the dashboard and of its rebuild (``pnpm install``);
 - the git pre-commit hooks.
 
 .. note::
@@ -51,6 +51,9 @@ This installs, in order:
     .. code-block:: bash
 
         (cd harp_apps/dashboard/frontend; pnpm exec playwright install-deps)
+
+    The browser tests of ``harp_apps/dashboard/next`` need their own chromium:
+    ``(cd harp_apps/dashboard/next; pnpm exec playwright install chromium)``.
 
 Running your first development server
 ::::::::::::::::::::::::::::::::::::::

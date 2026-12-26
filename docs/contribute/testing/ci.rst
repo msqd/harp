@@ -67,6 +67,18 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Uses pnpm and Node.js 24
   * Runs ``pnpm test:unit`` in ``harp_apps/dashboard/frontend``
 
+**test-dashboard-next**
+  Biome and type check, unit tests, build and browser tests (chromium) of ``harp_apps/dashboard/next``
+
+  * Required by *All Checks Passed*
+
+**test-dashboard-next-visual**
+  Compares a screenshot of each story of ``harp_apps/dashboard/next`` with its reference
+  (``bin/runc_visualtests_next``)
+
+  * Required by *All Checks Passed*
+  * The screenshots that differ are in the ``dashboard-next-visual-diffs`` artifact (7 day retention)
+
 Static checks job
 ^^^^^^^^^^^^^^^^^
 
@@ -80,7 +92,7 @@ Security jobs
 ^^^^^^^^^^^^^
 
 **audits**
-  One job, a named step per check, required by *All Checks Passed*: ``pip-audit`` on ``uv.lock``, ``pnpm audit`` on ``pnpm-lock.yaml`` and the dependency review. The steps below describe each.
+  One job, a named step per check, required by *All Checks Passed*: ``pip-audit`` on ``uv.lock``, ``pnpm audit`` on each ``pnpm-lock.yaml`` and the dependency review. The steps below describe each.
 
 **Review dependency changes** (a step of *audits*)
   On pull requests, fails when the change adds a runtime dependency with a high or critical advisory (``actions/dependency-review-action``)
@@ -91,7 +103,8 @@ Security jobs
   * Reproduce: ``uv export --frozen --all-extras --all-groups --no-emit-project -o /tmp/req.txt && uvx pip-audit --disable-pip --no-deps -r /tmp/req.txt``
 
 **pnpm audit pnpm-lock.yaml** (a step of *audits*)
-  Fails on any high or critical advisory in ``pnpm-lock.yaml`` (``pnpm audit --audit-level high``)
+  Fails on any high or critical advisory in ``pnpm-lock.yaml`` (``pnpm audit --audit-level high``). A second step does
+  the same for ``harp_apps/dashboard/next``.
 
 **pre-commit** (a step of *static-checks*)
   Runs every pre-commit hook on all files, secret detection (``detect-secrets``) included
@@ -465,7 +478,7 @@ Supply chain
 
 * Every third-party action is pinned to a full commit SHA, with its version as a trailing comment. Never use a tag or a branch.
 * Dependabot (``.github/dependabot.yml``) bumps ``uv``, ``npm``, ``github-actions`` and ``docker`` dependencies, including the pinned SHAs.
-* A new release waits 3 days before being adopted: the Dependabot ``cooldown``, ``exclude-newer`` in ``pyproject.toml`` (uv) and ``minimum-release-age`` in ``harp_apps/dashboard/frontend/.npmrc`` (pnpm). Keep the three in sync.
+* A new release waits 3 days before being adopted: the Dependabot ``cooldown``, ``exclude-newer`` in ``pyproject.toml`` (uv) and ``minimum-release-age`` in ``harp_apps/dashboard/frontend/.npmrc`` and ``harp_apps/dashboard/next/.npmrc`` (pnpm). Keep them in sync. ``@msqd/lydia``, our component library, does not wait in ``next``.
 
 Further reading
 ---------------

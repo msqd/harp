@@ -247,6 +247,12 @@ In no gate at all
     * - ``pnpm lint``
       - package.json
       - CI, *Static Checks* job, step ``pnpm lint``
+    * - ``pnpm lint``, ``test:unit``, ``build``, ``test:browser`` of ``dashboard/next``
+      - package.json
+      - CI, job *Test Dashboard Next*
+    * - ``bin/runc_visualtests_next``
+      - ``make test-frontend``
+      - CI, job *Test Dashboard Next Visual*
 
 The *All Checks Passed* gate needs every one of these jobs to succeed:
 
@@ -259,6 +265,7 @@ The *All Checks Passed* gate needs every one of these jobs to succeed:
   since 0.13), run on Python 3.13 for a pull request and on every supported version elsewhere.
 * *Test Python Package*: the built wheel installs and runs.
 * Frontend: unit tests (``pnpm test:unit``), browser tests, and visual tests.
+* Dashboard rebuild: Biome, types, unit tests, build, browser tests, and visual tests.
 
 That is the entire automated gate. Everything else in the Makefile runs only when a human runs it.
 

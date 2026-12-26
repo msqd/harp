@@ -108,3 +108,54 @@ never npm. The build also writes the ``.gz`` and ``.br`` files the dashboard ser
 
     # Component development
     pnpm ui:serve
+
+The dashboard being rebuilt
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``harp_apps/dashboard/next/`` is the dashboard being rebuilt on `lydia <https://github.com/msqd/lydia>`_ (React 19,
+Vite, TypeScript, TanStack Query, react-router). It is not served nor shipped yet; the current frontend above only gets
+security and blocking fixes meanwhile. It needs **Node.js 24** or later.
+
+.. code-block:: shell
+
+    cd harp_apps/dashboard/next
+
+    pnpm install
+    pnpm dev
+
+    pnpm lint           # Biome and type check
+    pnpm lint:fix       # Biome formatting and safe fixes
+    pnpm test:unit
+    pnpm exec playwright install chromium   # once
+    pnpm test:browser
+
+    pnpm storybook      # stories, on port 6007
+
+Where code goes:
+
+* ``src/pages/``: one component per page, its stories (``*.stories.tsx``) and tests next to it;
+* ``src/domain/``: per API domain, its query key factory and query options;
+* ``src/api/``: ``fetchJson``, which every request goes through, and the ``QueryClient`` defaults;
+* ``tests/browser/``: Playwright tests of the running application; ``tests/visual/``: screenshots of the stories.
+
+Rules:
+
+* **Styling is Tailwind 4 classes only**, composed with ``twMerge``. No CSS-in-JS, no CSS module, no stylesheet of our
+  own beyond ``src/index.css``, which loads Tailwind and the lydia theme. Components come from ``@msqd/lydia``.
+* **Biome** lints and formats; there is no ESLint nor Prettier here.
+* API types are the ones ``make types`` generates, read from ``../frontend/types/``: never redeclare them.
+* A unit test declares every route it calls (``server.use``, msw): a request nothing mocks fails the test.
+* Only environment variables prefixed with ``VITE_`` reach the build.
+
+Visual references
+^^^^^^^^^^^^^^^^^
+
+Each story has one reference screenshot in ``tests/visual/__screenshots__/``. They are taken and compared in the
+Playwright Docker image, locally as in CI, so run them through the script, from the repository root:
+
+.. code-block:: shell
+
+    bin/runc_visualtests_next                       # compare
+    bin/runc_visualtests_next test:visual:update    # regenerate, then review and commit the images
+
+A missing reference fails the run, as does a reference or a unit snapshot nothing asks for anymore.
