@@ -13,26 +13,30 @@ Access
 - **Authentication**: every route of the dashboard port takes HTTP Basic credentials. By default the user is ``admin``,
   with a password generated and logged at each start; ``dashboard.auth`` sets your own users, or ``type: none`` disables
   the login (see :doc:`index`). Without valid credentials the answer is ``401``.
-- **Calls that change state** (``PUT``, ``DELETE``) must send ``Content-Type: application/json``, else ``415``. A
-  ``Sec-Fetch-Site`` header other than ``same-origin`` or ``none``, or an ``Origin`` whose host is not the ``Host`` of
-  the request, is answered ``403``. ``curl`` sends neither header by itself.
+- **Calls that change state** (any method but ``GET``, ``HEAD``, ``OPTIONS``) must send ``Content-Type:
+  application/json``, else ``415``. A ``Sec-Fetch-Site`` other than ``same-origin`` or ``none``, or an ``Origin`` whose
+  host and port are not those of ``Host``, is ``403``. Both come before ``404`` and ``405``. ``curl`` sends neither
+  header.
 - **Errors** under ``/api/`` share one body, ``{status, code, message}``: see :ref:`dashboard-api-errors`.
-- **Paths**: a trailing slash is ignored under ``/api/``. ``HEAD`` and ``OPTIONS`` are answered ``405`` with ``Allow``,
-  an unknown path under ``/api/`` ``404``. A path outside ``/api/``, ``/metrics`` aside, belongs to the frontend, not to
+- **Paths**: under ``/api/``, a trailing slash is ignored, ``HEAD`` and ``OPTIONS`` on a route are ``405`` with
+  ``Allow``, an unknown path is ``404``. A path outside ``/api/``, ``/metrics`` aside, belongs to the frontend, not to
   this API.
 
 Examples
 ::::::::
 
-Replace ``PASSWORD`` with the password of ``admin``, taken from the start-up log or from your configuration. The last
-two steps need at least one stored transaction.
+There is no log-in step: each call carries the credentials. The password of ``admin`` (start-up log or your
+configuration) is asked for, and stays out of the shell history. The last two steps need a stored transaction. HARP
+serves plain HTTP: reach a remote dashboard over HTTPS, through a reverse proxy.
 
 .. code-block:: shell
 
+    {
     HARP=http://localhost:4080
-    AUTH='admin:PASSWORD'
+    printf 'Password of admin: '; read -rs PASSWORD; echo
+    AUTH="admin:$PASSWORD"
 
-    # log in
+    # show the version and your user
     curl -u "$AUTH" "$HARP/api/system"
 
     # list transactions with a filter
@@ -48,6 +52,7 @@ two steps need at least one stored transaction.
         python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])')
     curl -u "$AUTH" -X PUT -H 'Content-Type: application/json' "$HARP/api/transactions/$ID/flags/favorite"
     curl -u "$AUTH" -X DELETE -H 'Content-Type: application/json' "$HARP/api/transactions/$ID/flags/favorite"
+    }
 
 Routes
 ::::::
@@ -87,7 +92,7 @@ No parameter. ``endpoints`` is a list of ``{settings, remote}``:
     or null. ``liveness.type`` is ``ignore``, ``inherit``, ``naive`` (with ``failure_threshold`` and
     ``success_threshold``) or ``leaky`` (with ``rate``, ``capacity`` and ``threshold``).
 
-Passwords in URLs read ``***``.
+Masked as in ``GET /api/system/settings``, probe header values included, with the same gaps (:doc:`/user/system`).
 
 ``PUT /api/system/proxy``
 .........................
@@ -103,15 +108,17 @@ Answers as ``GET /api/system/proxy``. ``400`` for a body that does not fit, ``40
 ``GET /api/system/settings``
 ............................
 
-No parameter. An object with the settings of each application, plus ``applications``, the list of those loaded. Its
-keys follow the :doc:`configuration </operate/configure/index>`. Secrets read ``***``.
+No parameter. An object with the settings of each application, plus ``applications``, those loaded. Its keys follow the
+:doc:`configuration </operate/configure/index>`. Secrets HARP recognises read ``***`` (:doc:`/user/system`). **A secret
+in a free-form string reads in clear**: in a rule's source, a URL path, a query parameter with an unlisted name, a probe
+``path``. Check before sharing.
 
 ``GET /api/system/storage``
 ...........................
 
 No parameter.
 
-- ``settings``: the storage settings, secrets masked (object).
+- ``settings``: the storage settings that differ from their default, secrets masked (object).
 - ``counts``: ``transactions``, ``messages``, ``blobs``, ``blobs.orphans``, each an integer or null. Sampled by the
   janitor, not counted at the call: empty before the first sample.
 - ``sampled_at``: the date of each sample, under the same keys.
@@ -182,7 +189,8 @@ Newest first, 40 per page. Transactions in progress are not listed.
     * - ``flag``
       - ``favorite``, ``NULL`` (no flag).
     * - ``tpdexmin``, ``tpdexmax``
-      - Numbers; anything else is ignored.
+      - Finite numbers. Text that is not a number is ignored. ``inf`` and ``-inf`` bound as infinities, what ``nan``
+        lists depends on the database, and ``/filters`` gives all three back as null.
     * - ``tag``, ``remote``
       - Repeat to give several. See :doc:`index` for both.
     * - ``search``
@@ -215,7 +223,7 @@ Takes the parameters of the list; ``search``, ``from`` and ``to`` narrow the cou
 - ``endpoint``, ``method``, ``status``, ``flag``: ``{values, current}``; ``values`` is a list of ``{name, count}``,
   ``current`` the values asked for, or null. ``flag`` also has ``fallbackName``.
 - ``tpdex``: ``{values: ["min", "max"], current: {min, max}}``, each a number or null.
-- ``tags``: ``{values, current}``; see :doc:`index`.
+- ``tags``: ``{values, current}``, ``current`` being null without ``tag``; see :doc:`index`.
 
 ``GET /api/transactions/{id}``
 ..............................
@@ -236,10 +244,11 @@ Blobs
 ``GET /api/blobs/{id}``
 .......................
 
-The captured headers or body named by a message. Not JSON: the recorded content type (``http/headers`` for headers, one
-``name: value`` per line), ``application/octet-stream`` without one. Some contents are reformatted to be readable, so the
-bytes may differ from those captured. ``404`` if there is no such blob, including one that has since been deleted. It is
-served as a download, see :doc:`index`.
+The captured headers or body named by a message. Not JSON: the recorded content type (``http/headers``: one ``name:
+value`` per line), else ``application/octet-stream``. Some contents are reformatted, so bytes may differ. In headers,
+``Authorization``, ``Proxy-Authorization``, ``Cookie`` and ``Set-Cookie`` read ``REDACTED`` unless a rule says otherwise
+(:doc:`/apps/storage/redaction`). ``404`` for no such blob, deleted ones included. Served as a download, see
+:doc:`index`.
 
 Metrics
 -------
@@ -247,7 +256,8 @@ Metrics
 ``GET /metrics``
 ................
 
-Prometheus metrics, as ``text/plain``; see :doc:`/operate/prometheus`. On the dashboard port it takes the dashboard's
-credentials, and it is exactly ``/metrics``: ``/metrics/`` is a page of the frontend. The method is not checked.
+Prometheus metrics, as ``text/plain``; see :doc:`/operate/prometheus`. The dashboard port asks for its credentials, and
+the path is exactly ``/metrics``: ``/metrics/`` is a page of the frontend. Every method gets the metrics, ``HEAD`` and
+``OPTIONS`` included, after the checks on calls that change state.
 
 With ``dashboard.metrics_port`` set, that port serves it too, without authentication; every other path there is ``404``.
