@@ -99,7 +99,7 @@ install-frontend-current:
 	$(call execute,cd $(FRONTEND_DIR); $(PNPM) install $(if $(DEBUG),,--silent))
 
 install-frontend-next:
-	$(call execute,cd $(NEXT_DIR); $(PNPM) install $(if $(DEBUG),,--silent))
+	$(call execute,cd $(NEXT_DIR); $(PNPM) install $(if $(DEBUG),,--loglevel=error))
 
 install-backend:  ## Installs harp dependencides (backend).
 	@mkdir -p harp_apps/dashboard/web

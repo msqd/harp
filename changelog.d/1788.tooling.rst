@@ -1,1 +1,1 @@
-Contributors: scaffold, toolchain and CI jobs of the dashboard being rebuilt on lydia, in ``harp_apps/dashboard/next`` (needs Node.js 24). Nothing of it is served nor shipped yet.
+Contributors: scaffold, toolchain and CI jobs of the dashboard being rebuilt on lydia, in ``harp_apps/dashboard/next`` (needs Node.js 24, which ``.nvmrc`` now selects). Nothing of it is served nor shipped yet.
