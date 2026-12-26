@@ -34,6 +34,7 @@ test.each([
   ["an empty body", ""],
   ["JSON that is not the envelope", '{"detail":"nope"}'],
   ["a JSON null", "null"],
+  ["a code and no message", '{"code":"internal_error"}'],
 ])("throws the status, without a code, on an error answer with %s", async (_, body) => {
   answer(() => new HttpResponse(body, { status: 502 }));
 
@@ -41,6 +42,38 @@ test.each([
 
   expect(error).toBeInstanceOf(RequestError);
   expect(error).toMatchObject({ status: 502, code: null, message: "The API answered 502." });
+});
+
+/** The content type the API receives on a request made with `init`. */
+async function sentContentType(init?: RequestInit) {
+  let contentType: string | null | undefined;
+  server.use(
+    http.all("/api/thing", ({ request }) => {
+      contentType = request.headers.get("Content-Type");
+      return HttpResponse.json({});
+    }),
+  );
+  // Only the request matters here: a HEAD is answered without a body, which is not JSON.
+  await fetchJson("/api/thing", init).catch(() => undefined);
+  return contentType;
+}
+
+test.each(["POST", "PUT", "PATCH", "DELETE"])("says a %s is JSON, as the API refuses it otherwise", async (method) => {
+  await expect(sentContentType({ method })).resolves.toBe("application/json");
+});
+
+test.each([undefined, "GET", "get", "HEAD", "OPTIONS"])(
+  "sends no content type on a safe request (%s)",
+  async (method) => {
+    await expect(sentContentType({ method })).resolves.toBeNull();
+  },
+);
+
+test.each([
+  ["Content-Type", { "Content-Type": "application/merge-patch+json" }],
+  ["content-type", new Headers({ "content-type": "application/merge-patch+json" })],
+])("leaves the content type a caller sets, as %s", async (_, headers) => {
+  await expect(sentContentType({ method: "PATCH", headers })).resolves.toBe("application/merge-patch+json");
 });
 
 test.each([

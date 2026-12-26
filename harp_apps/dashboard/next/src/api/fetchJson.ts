@@ -61,8 +61,22 @@ async function request<T>(url: string, init: RequestInit | undefined, read: (res
   return { response, body: body as T };
 }
 
+/** The methods the API takes without a content type; it answers 415 to any other one not saying it is JSON. */
+const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
+
+function asJson(init?: RequestInit) {
+  if (SAFE_METHODS.includes((init?.method ?? "GET").toUpperCase())) {
+    return init;
+  }
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return { ...init, headers };
+}
+
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const { response, body } = await request(url, init, async (answer) => parse(await answer.text()));
+  const { response, body } = await request(url, asJson(init), async (answer) => parse(await answer.text()));
   if (body === undefined) {
     throw new RequestError(response.status, null, "The API answered something else than JSON.");
   }
