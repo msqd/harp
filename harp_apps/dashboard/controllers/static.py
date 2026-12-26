@@ -155,6 +155,10 @@ class StaticFiles:
         )
         self._etags: dict[_File, str] = {}
 
+    def covers(self, path: str) -> bool:
+        """Whether a request path, percent encoded, is under the prefix of one of the builds."""
+        return self._build_of(unquote(path)) is not None
+
     async def __call__(self, request: HttpRequest, asgi_send: ASGISendCallable, asgi_receive: ASGIReceiveCallable):
         client_gone = asyncio.ensure_future(_disconnected(asgi_receive))
         try:
@@ -237,6 +241,13 @@ class StaticFiles:
                 self._etags[file] = etag
         return file, self._etags[file]
 
+    def _build_of(self, path: str) -> tuple[str, Path] | None:
+        """The prefix and the directory of the build a decoded path belongs to."""
+        for prefix, root in self._roots:
+            if path == prefix or path.startswith(prefix + "/"):
+                return prefix, root
+        return None
+
     def _find(self, path: str) -> tuple[Path, Path] | None:
         """The build a request path belongs to and the file it gets there, if any."""
         try:
@@ -247,12 +258,9 @@ class StaticFiles:
         if len(path) > MAX_PATH_LENGTH or "\0" in path or "\\" in path:
             return None
 
-        for prefix, root in self._roots:
-            if path == prefix or path.startswith(prefix + "/"):
-                break
-        else:
+        if not (build := self._build_of(path)):
             return None
-
+        prefix, root = build
         relative = path[len(prefix) + 1 :]
         # absolute or climbing: refused as named, even when it would lead back into the build
         if relative.startswith("/") or ".." in relative.split("/"):
