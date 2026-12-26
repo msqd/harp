@@ -100,7 +100,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
 
   return (
     <Pane hasDefaultPadding={false} className="divide-y divide-gray-100 overflow-hidden text-gray-900 sm:text-sm">
-      {filtersQuery.isSuccess && filtersQuery.data.endpoint ? (
+      {filtersQuery.data?.endpoint ? (
         <Facet
           title="Endpoint"
           name="endpoint"
@@ -111,7 +111,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
         />
       ) : null}
 
-      {filtersQuery.isSuccess && filtersQuery.data.method ? (
+      {filtersQuery.data?.method ? (
         <Facet
           title="Request Method"
           name="method"
@@ -122,7 +122,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
         />
       ) : null}
 
-      {filtersQuery.isSuccess && filtersQuery.data.status ? (
+      {filtersQuery.data?.status ? (
         <Facet
           title="Response Status"
           name="status"
@@ -133,7 +133,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
         />
       ) : null}
 
-      {filtersQuery.isSuccess && filtersQuery.data.flag ? (
+      {filtersQuery.data?.flag ? (
         <Facet
           title="Flags"
           name="flags"
@@ -145,7 +145,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
         />
       ) : null}
 
-      {filtersQuery.isSuccess ? (
+      {filtersQuery.data ? (
         <RangeSliderFacet
           title="Performances Index"
           name="performanceIndex"
@@ -161,7 +161,7 @@ export function FiltersSidebar({ filters }: FiltersSidebarProps) {
       ) : null}
 
       {/* TODO implement */}
-      {filtersQuery.isSuccess && filtersQuery.data.period ? (
+      {filtersQuery.data?.period ? (
         <Facet
           title="Period"
           name="period"

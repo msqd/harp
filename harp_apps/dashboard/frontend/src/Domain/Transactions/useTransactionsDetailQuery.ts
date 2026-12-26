@@ -1,6 +1,7 @@
 import { useQuery } from "react-query"
 
-import { useApi } from "Domain/Api"
+import { ApiError, useApi } from "Domain/Api"
+import { retryUnlessRefused } from "Domain/Api/retryUnlessRefused"
 import { Transaction } from "Models/Transaction"
 
 export class TransactionNotFoundError extends Error {
@@ -16,11 +17,15 @@ export function useTransactionsDetailQuery(id?: string) {
   return useQuery<Transaction>(
     ["transactions", "detail", id],
     async () => {
-      const response = await api.fetch(`/transactions/${id}`)
-      if (response.status === 404) throw new TransactionNotFoundError(id)
-      if (!response.ok) throw new Error(`Unable to load transaction ${id} (${response.status})`)
+      const response = await api.fetch(`/transactions/${id}`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) throw new TransactionNotFoundError(id)
+        throw error
+      })
       return (await response.json()) as Transaction
     },
-    { enabled: !!id, retry: (count, error) => !(error instanceof TransactionNotFoundError) && count < 3 },
+    {
+      enabled: !!id,
+      retry: (count, error) => !(error instanceof TransactionNotFoundError) && retryUnlessRefused(count, error),
+    },
   )
 }

@@ -1,3 +1,15 @@
+.. _upgrading-0-16:
+
+Upgrading to 0.16
+=================
+
+Dashboard
+:::::::::
+
+- **Dashboard API errors have one body**: clients of the dashboard API reading the previous plain text or ``{"error"}``
+  bodies must read ``{"status", "code", "message"}``. A ``401`` is this JSON on every path of the dashboard port, pages
+  included. See :ref:`API errors <dashboard-api-errors>`.
+
 .. _upgrading-0-15-1:
 
 Upgrading to 0.15.1

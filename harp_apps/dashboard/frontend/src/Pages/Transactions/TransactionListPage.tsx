@@ -126,7 +126,7 @@ export default function TransactionListPage({ TransactionDataTable }: Transactio
               className="w-96 order-last lg:order-first pr-6"
               search={search}
             />
-            {query.isSuccess ? (
+            {query.data ? (
               <div className="flex flex-col items-end">
                 <OptionalPaginator
                   current={page}

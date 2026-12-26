@@ -52,7 +52,7 @@ export const handlers: RequestHandler[] = [
         },
       })
     } else {
-      return HttpResponse.json({ error: "Blob not found" }, { status: 404 })
+      return HttpResponse.json({ status: 404, code: "not_found", message: "Blob not found." }, { status: 404 })
     }
   }),
   api.transactions,

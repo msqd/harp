@@ -1,1 +1,1 @@
-export { useApi } from "./useApi.ts"
+export { ApiError, useApi } from "./useApi.ts"

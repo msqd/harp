@@ -23,7 +23,7 @@ EMPTY_FLAGS = [{"name": "favorite", "count": 0}, {"name": "NULL", "count": 0}]
 class TransactionsControllerTestFixtureMixin:
     @pytest.fixture
     def controller(self, sql_storage):
-        return TransactionsController(storage=sql_storage, handle_errors=False)
+        return TransactionsController(storage=sql_storage)
 
 
 class TestTransactionsController(TransactionsControllerTestFixtureMixin, StorageTestFixtureMixin):
@@ -290,7 +290,9 @@ class TestTransactionsListFiltersThroughASGI(
 
         assert response["status"] == 400
         assert json.loads(response["body"]) == {
-            "error": f"Too many values for the endpoint filter (at most {MAX_FACET_VALUES})"
+            "status": 400,
+            "code": "invalid_parameter",
+            "message": f"Too many values for the endpoint filter (at most {MAX_FACET_VALUES})",
         }
 
     @parametrize_with_database_urls("sqlite", "postgresql")
@@ -666,7 +668,7 @@ class TestTransactionsListTimeRangeThroughASGI(
         status, body = await self._list(client, f"{name}=garbage")
 
         assert status == 400
-        assert name in body["error"]
+        assert name in body["message"]
 
     @pytest.mark.parametrize("name", ["from", "to"])
     @pytest.mark.parametrize("value", ["9999-12-31T23:59:59-05:00", "0001-01-01T00:00:00%2B14:00"])
@@ -674,7 +676,7 @@ class TestTransactionsListTimeRangeThroughASGI(
         status, body = await self._list(client, f"{name}={value}")
 
         assert status == 400
-        assert name in body["error"]
+        assert name in body["message"]
 
     async def test_blank_bounds_are_absent(self, client: ASGICommunicator, sql_storage):
         await self._at(sql_storage, -5, "tx-early")

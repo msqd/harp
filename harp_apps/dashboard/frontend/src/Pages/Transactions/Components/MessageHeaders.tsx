@@ -14,7 +14,7 @@ export function MessageHeaders({ id }: MessageHeadersProps) {
   const decoder = new TextDecoder("utf-8")
   const ref = useRef<HTMLTableElement>(null)
 
-  if (query && query.isSuccess && query.data !== undefined) {
+  if (query.data !== undefined) {
     return (
       <div className="flex space-y-2">
         <CopyToClipboard
