@@ -9,7 +9,7 @@ export function MessageBody({ id }: { id: string }) {
   const query = useBlobQuery(id)
   const ref = useRef<HTMLDivElement>(null)
 
-  if (query && query.isSuccess && query.data !== undefined) {
+  if (query.data !== undefined) {
     if (query.data.content.byteLength) {
       return (
         <div className="flex space-y-2">

@@ -1,17 +1,18 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { QueryClient, QueryClientProvider } from "react-query"
+import { QueryClientProvider } from "react-query"
 import { ReactQueryDevtools } from "react-query/devtools"
 import { createBrowserRouter } from "react-router"
 import { RouterProvider } from "react-router/dom"
 
+import { createQueryClient } from "Domain/Api/createQueryClient"
 import GlobalStyles from "Styles/GlobalStyles"
 
 import "./index.css"
 import { routes } from "./routes"
 
 const router = createBrowserRouter(routes)
-const queryClient = new QueryClient()
+const queryClient = createQueryClient()
 
 // Enable mocking in development using msw server set up for the browser
 async function enableMocking() {

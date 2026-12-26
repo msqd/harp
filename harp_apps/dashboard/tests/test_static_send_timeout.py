@@ -26,6 +26,8 @@ from harp_apps.dashboard.controllers.static import StaticFiles
 from harp_apps.dashboard.settings import DashboardSettings
 from harp_apps.storage.types import IStorage
 
+from ._mixins import no_sub_controllers
+
 SEND_TIMEOUT = 0.5
 ASSET_SIZE = 1024 * 1024
 
@@ -38,6 +40,7 @@ async def dashboard(tmp_path):
         storage=cast(IStorage, Mock(spec=IStorage)),
         settings=DashboardSettings(auth={"type": "none"}, devserver={"enabled": True, "port": 5173}),
         http_client=Mock(spec=AsyncClient),
+        **no_sub_controllers(),
     )
     controller._ui_devserver_proxy_controller = None
     controller._ui_static_files = StaticFiles({"/": tmp_path})

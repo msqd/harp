@@ -33,6 +33,7 @@ class TestBlobsControllerService(BaseSystemTest):
         controller = system.provider.get("dashboard.controller.blobs")
         assert isinstance(controller, BlobsController)
 
-        # the router is a singleton, for this application
-        router = system.provider.get("dashboard.router")
-        assert router is controller.router
+        # the dashboard controller composes it: its routes are served by the dashboard router
+        dashboard = system.provider.get("dashboard.controller")
+        assert dashboard.router is system.provider.get("dashboard.router")
+        assert "/api/blobs/{id}" in [route.path for route in dashboard.router.routes()]

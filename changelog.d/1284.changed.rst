@@ -1,0 +1,1 @@
+Dashboard API errors (400, 401, 403, 404, 405, 415, 500) all answer JSON ``{"status", "code", "message"}``, without a traceback; a wrong method answers 405 with ``Allow`` and bad input a 400 instead of a 500, so scripts reading the previous bodies must be updated.

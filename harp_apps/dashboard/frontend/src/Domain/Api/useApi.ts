@@ -1,16 +1,31 @@
 import urlJoin from "url-join"
 
+/** An answer with an error status: its body is not the data asked for, whatever its format. */
+export class ApiError extends Error {
+  constructor(
+    url: string,
+    public readonly status: number,
+  ) {
+    super(`Request to ${url} failed (${status})`)
+    this.name = "ApiError"
+  }
+}
+
 export function useApi() {
   /**
-   * Raw fetch wrapper, embedding authentication and common parameters into init.
+   * Raw fetch wrapper, embedding authentication and common parameters into init. Rejects with an `ApiError` on an
+   * error status, so that queries and mutations fail instead of taking the error body for data.
    *
    * @param path
    * @param init
    */
-  function _fetch(url: string, init?: RequestInit) {
-    return fetch(urlJoin("/api/", url), {
+  async function _fetch(url: string, init?: RequestInit) {
+    const target = urlJoin("/api/", url)
+    const response = await fetch(target, {
       ...(init || {}),
     })
+    if (!response.ok) throw new ApiError(target, response.status)
+    return response
   }
 
   /**
@@ -63,7 +78,7 @@ export function useApi() {
   }
 
   return {
-    fetch: (url: string) => fetch(urlJoin("/api/", url)),
+    fetch: (url: string) => _fetch(url),
     get,
     post,
     del,

@@ -197,6 +197,10 @@ class TestDefaultDashboardAuth:
             system.provider.get("storage"),
             system.provider.get(DashboardSettings),
             system.provider.get("http_client"),
+            **{
+                name: system.provider.get(f"dashboard.controller.{name}")
+                for name in ("blobs", "overview", "system", "transactions")
+            },
         )
         await system.dispose()
         await asyncio.wait([controller._create_users_task])

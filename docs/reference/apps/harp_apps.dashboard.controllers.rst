@@ -20,6 +20,7 @@ Submodules
     :maxdepth: 1
 
     .blobs <harp_apps.dashboard.controllers.blobs>
+    .errors <harp_apps.dashboard.controllers.errors>
     .metrics <harp_apps.dashboard.controllers.metrics>
     .models <harp_apps.dashboard.controllers.models>
     .overview <harp_apps.dashboard.controllers.overview>

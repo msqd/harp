@@ -11,6 +11,7 @@ from harp_apps.storage.settings.sampling import SamplingSettings
 from harp_apps.storage.types import IStorage
 
 from ..utils.dates import generate_continuous_time_range, get_start_datetime_from_range
+from .errors import api_error
 
 time_bucket_for_range = {
     "1h": TimeBucket.HOUR.value,
@@ -53,10 +54,10 @@ def _format_aggregate(items, count, key, *, default=None):
 
 @RouterPrefix("/api/overview")
 class OverviewController(RoutingController):
-    def __init__(self, *, storage: IStorage, settings: StorageSettings = None, handle_errors=True, router=None):
+    def __init__(self, *, storage: IStorage, settings: StorageSettings = None):
         self.storage = storage
         self.sampling = settings.sampling if settings else SamplingSettings()
-        super().__init__(handle_errors=handle_errors, router=router)
+        super().__init__(handle_errors=False)
 
     @GetHandler("/summary")
     async def get_summary_data(self, request: HttpRequest):
@@ -102,8 +103,12 @@ class OverviewController(RoutingController):
         endpoint = request.query.get("endpoint")
         range = request.query.get("timeRange", "24h")
 
+        if range not in time_bucket_for_range:
+            expected = ", ".join(time_bucket_for_range)
+            return api_error(400, f"Invalid 'timeRange': expected one of {expected}, got {range!r}")
+
         # time buckets and start_datetime accordingly
-        time_bucket = time_bucket_for_range.get(range, "day")
+        time_bucket = time_bucket_for_range[range]
         start_datetime = get_start_datetime_from_range(range)
 
         transactions_by_date_list = await self.storage.transactions_grouped_by_time_bucket(

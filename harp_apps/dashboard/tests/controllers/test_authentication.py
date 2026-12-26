@@ -16,6 +16,8 @@ from harp_apps.dashboard.settings import BasicAuthSettings, DashboardSettings
 from harp_apps.dashboard.settings.auth import User
 from harp_apps.storage.types import IStorage
 
+from .._mixins import no_sub_controllers
+
 
 async def test_controller_no_auth():
     controller = await _create_mock_controller()
@@ -177,6 +179,7 @@ async def _create_mock_controller(settings: DashboardSettings = None):
         storage=cast(IStorage, Mock(spec=IStorage)),
         settings=settings or DashboardSettings(auth={"type": "none"}, devserver={"enabled": True, "port": 5173}),
         http_client=Mock(spec=AsyncClient),
+        **no_sub_controllers(),
     )
     # Disable the devserver proxy to avoid actual HTTP calls in tests
     controller._ui_devserver_proxy_controller = None
