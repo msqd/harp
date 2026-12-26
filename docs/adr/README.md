@@ -15,6 +15,7 @@ stays with its status changed.
 | [0009](./0009-credentials-redacted-before-storage-by-rule.md) | Credentials are redacted before storage, by rule, and credential headers are redacted by default | accepted, not yet implemented |
 | [0010](./0010-docker-images-install-exactly-uv-lock.md) | Docker images install exactly `uv.lock` | accepted |
 | [0015](./0015-free-threaded-python-not-supported-yet.md) | Free-threaded Python (3.14t) is not supported yet | accepted |
+| [0016](./0016-generated-captures-and-text-diagrams.md) | Captures come from a seeded HARP through Playwright; diagrams are Graphviz text | accepted |
 
 ## Writing one
 

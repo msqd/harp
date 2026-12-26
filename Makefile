@@ -109,7 +109,7 @@ install-hooks:  ## Installs the git pre-commit hooks.
 # Documentation
 ########################################################################################################################
 
-.PHONY: reference docs docs-dev
+.PHONY: reference docs docs-dev docs-assets
 
 reference: harp  ## Generates API reference documentation as ReST files (docs).
 	rm -rf docs/reference/core docs/reference/apps
@@ -122,6 +122,9 @@ docs:  ## Build html documentation
 
 docs-dev:  ## Spin up a livereload documentation server
 	$(call execute,$(UV_RUN) $(MAKE) -C docs dev)
+
+docs-assets: build-frontend  ## Regenerates the diagrams and dashboard captures of the docs (needs graphviz and playwright chromium).
+	$(call execute,$(UV_RUN) python -m docs._captures)
 
 
 ########################################################################################################################
@@ -268,7 +271,7 @@ help:   ## Shows available commands.
 	@grep -E '^(preqa|qa|qa-full|qa-nofront|test|test-backend|test-frontend|test-backend-update|test-frontend-update|test-frontend-ui-update|test-e2e-cache|test-e2e-cache-baseline|test-security-probes|lint-frontend|format|format-backend|format-frontend|types|coverage|cloc|optimize-images):.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?##"}; {printf "    make \033[36m%-30s\033[0m %s\n", $$1, $$2}'
 	@echo
 	@echo "\033[1mDocumentation\033[0m"
-	@grep -E '^(reference|docs|docs-dev):.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?##"}; {printf "    make \033[36m%-30s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^(reference|docs|docs-dev|docs-assets):.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?##"}; {printf "    make \033[36m%-30s\033[0m %s\n", $$1, $$2}'
 	@echo
 	@echo "\033[1mContainers\033[0m"
 	@grep -E '^(buildc|buildc-pypi|pushc|runc|runc-shell):.*?##' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?##"}; {printf "    make \033[36m%-30s\033[0m %s\n", $$1, $$2}'
