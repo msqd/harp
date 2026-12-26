@@ -167,10 +167,12 @@ Recorded API answers
 ``src/testing/fixtures/<domain>/<query>/<case>.ts`` holds what the API answered, one file per route and case, typed with
 the generated types. They are recorded through the whole application, from the dataset of
 ``harp_apps/dashboard/tests/_recorded_dataset.py``. Never edit them: a test fails when they differ from what the API
-answers. ``make fixtures`` (part of ``make types``) writes them again.
+answers. ``make fixtures`` (part of ``make types``) writes them again, and removes from ``fixtures/`` every file it did
+not record.
 
 The dataset is a dashboard signed in as ``jane``, with a list of two pages. Its special cases are named after what they
-show (``transactions/detail/cached``, ``network-error``, ``long``...) and are on top of the list, before the ordinary traffic.
+show (``transactions/detail/cached``, ``network-error``, ``long``, one or more per :doc:`marker </apps/storage/markers>`...)
+and are on top of the list, before the ordinary traffic.
 
 By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
 on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the

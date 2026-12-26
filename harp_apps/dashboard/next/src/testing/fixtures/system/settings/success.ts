@@ -199,7 +199,7 @@ export default {
           }
         }
       ],
-      "max_recorded_body_size": 1048576,
+      "max_recorded_body_size": 128,
       "max_request_body_size": 33554432,
       "request_body_budget": 134217728,
       "request_body_budget_client_share": 25.0,

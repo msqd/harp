@@ -38,7 +38,7 @@ export default {
         "transaction_id": "txBinary0000000000000000000",
         "kind": "response",
         "summary": "HTTP/1.1 200 OK",
-        "headers": "f86ae29ccab4195e96a6c4450af61d5017b917a6",
+        "headers": "8dbfd1c094cc8a29e31ea3c181de023125a21ef3",
         "body": "c6fecedf92d7a0fe685b2e36b3c786136f79c63b",
         "created_at": "2026-10-01T12:15:00.250000Z"
       }
