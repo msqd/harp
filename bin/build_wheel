@@ -26,10 +26,6 @@ if [ ! -f harp_apps/dashboard/web/index.html ]; then
     exit 1
 fi
 
-# Clean up README (remove People & Credits section)
-sed '/^People & Credits/,$ d' README.rst > README.rst.tmp
-mv README.rst.tmp README.rst
-
 # Build the wheel
 if [ -n "$UV" ]; then
     $UV build

@@ -55,6 +55,9 @@ render them at build time:
 Readers that cannot run Sphinx, such as GitHub and PyPI for the README, need a file: each source has its SVG next to
 it. Commit both together. Another version of Graphviz may lay the same source out slightly differently.
 
+Nothing refers to the four ``docs/images/HowItWorks-*.png`` figures any more. They stay: the PyPI pages of releases
+already published load them from ``main``.
+
 Class diagrams, such as those of :doc:`/core/events`, have no source file: ``inheritance-diagram`` derives them from
 the code.
 
