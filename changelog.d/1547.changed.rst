@@ -1,0 +1,1 @@
+Sentry: tracing is off by default, where every request was traced; set ``sentry.traces_sample_rate: 1`` to keep it. (#1547)

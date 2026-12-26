@@ -10,6 +10,12 @@ Dashboard
   bodies must read ``{"status", "code", "message"}``. A ``401`` is this JSON on every path of the dashboard port, pages
   included. See :ref:`API errors <dashboard-api-errors>`.
 
+Sentry
+::::::
+
+- **Tracing is off by default**: every request was traced. To keep it so, set ``sentry.traces_sample_rate: 1``. See
+  :doc:`Sentry </apps/contrib/sentry/index>`.
+
 .. _upgrading-0-15-1:
 
 Upgrading to 0.15.1

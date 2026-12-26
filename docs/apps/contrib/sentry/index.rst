@@ -3,8 +3,8 @@ Sentry
 
 .. tags:: applications
 
-The ``harp_apps.contrib.sentry`` application reports proxy errors and traces to `Sentry <https://sentry.io>`_ when a
-``dsn`` is configured.
+The ``harp_apps.contrib.sentry`` application reports proxy errors to `Sentry <https://sentry.io>`_ when a ``dsn``
+is configured, and traces requests if you ask for it.
 
 Install the ``sentry`` extra, the Docker images already include it:
 
@@ -17,6 +17,46 @@ Install the ``sentry`` extra, the Docker images already include it:
     :maxdepth: 1
 
     Internals </reference/apps/harp_apps.contrib.sentry>
+
+
+Configuration
+:::::::::::::
+
+The application is not enabled by default. Add the ``sentry`` key to your configuration:
+
+.. literalinclude:: ../../../../harp/config/examples/sentry.yml
+    :language: yaml
+
+and enable the application with ``--enable``, by its full name:
+
+.. code-block:: shell
+
+    harp-proxy server --file harp.yml --enable harp_apps.contrib.sentry
+
+``--enable`` adds Sentry to the applications HARP runs. An ``applications:`` list in a configuration file would
+replace them: each one you left out of it would not start.
+
+The DSN can also come from the environment, as ``HARP_SENTRY__DSN``. Without a DSN, or with an empty one, the SDK is
+not even loaded. HARP refuses to start on a DSN that is not one, or without the ``sentry`` extra.
+
+HARP warns that the ``sentry`` application is not loaded, although its settings are applied, and ``--strict`` stops
+the start: see `#2055 <https://github.com/msqd/harp/issues/2055>`_.
+
+
+Tracing
+:::::::
+
+Tracing is off by default: no request is traced, not even one whose caller already sampled it, and HARP adds no
+Sentry header to the requests it sends upstream. Set the share of requests to trace, from ``0`` to ``1``:
+
+.. code-block:: yaml
+
+    sentry:
+      traces_sample_rate: 0.1
+
+With any value, ``0`` included, a request whose ``sentry-trace`` header says it is sampled is traced, and HARP adds
+``sentry-trace`` and ``baggage`` headers to the requests it sends upstream. To stop tracing, remove the setting or set
+it to ``null``.
 
 
 Secrets are kept out of events
