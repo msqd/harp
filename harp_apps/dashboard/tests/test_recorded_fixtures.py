@@ -12,6 +12,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -182,7 +183,7 @@ def _normalized(route: Route, answer: dict) -> dict:
     return answer
 
 
-class _FrozenDatetime(dataset.datetime):
+class _FrozenDatetime(datetime):
     @classmethod
     def now(cls, tz=None):
         return dataset.NOW
@@ -340,7 +341,9 @@ async def _served_routes(system) -> set[tuple[str, str]]:
 async def test_every_route_of_the_router_has_fixtures(boot):
     system, client = await boot("harp.db", [])
 
-    assert await _served_routes(system) == set(ROUTES), "a route has no fixtures, or fixtures have no route"
+    assert await _served_routes(system) == set(ROUTES), (
+        "A route has no fixtures, or fixtures have no route: update ROUTES and SEEDED, then run `make fixtures`."
+    )
     assert set(SEEDED) == set(ROUTES)
 
 
