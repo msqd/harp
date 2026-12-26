@@ -13,6 +13,24 @@ Proxy
   unreadable ``Range`` header goes to the upstream instead of being answered ``500``. None of these, nor any error
   raised before the request is sent, counts against the upstream's liveness any more.
 
+- **The** ``Expect`` **header is no longer forwarded upstream**, whatever its value, one set by a rule included: HARP
+  reads the whole request body before it sends the request. Check upstreams and rules that rely on it. See
+  :ref:`buffering and streaming <proxy-buffering-and-streaming>`.
+
+- **A large request body sent to a slow upstream can now be cut**: with the default (aiohttp) transport,
+  ``http_client.timeout`` (30 seconds by default) now bounds every wait for the upstream's response head, while the
+  upstream takes no more of the request body and once the request is written. Whatever the upstream sends, an interim
+  (``1xx``) response included, restarts it. Before, nothing bounded the wait while the body was being written, nor after
+  an interim response. Past it, HARP answers ``504``, which counts against the upstream's liveness like any network
+  error. On Linux, the wait also starts again each time the upstream's system acknowledges some of the body, so an
+  upstream that reads, in each timeout, less than its receive buffer holds can be cut, as can one whose system holds the
+  whole body and which takes longer than the timeout to read the rest and answer. Raise ``http_client.timeout`` for slow
+  upstreams. See :doc:`/apps/http_client/index`.
+
+- **A client still sending its request body after HARP has answered is disconnected** after the keep-alive timeout
+  (5 seconds), over HTTP/2 once its connection has no other request in progress. See
+  :ref:`client write timeout <proxy-client-write-timeout>`.
+
 
 .. _upgrading-0-14:
 
