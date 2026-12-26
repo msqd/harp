@@ -234,3 +234,46 @@ async def test_internal_errors(boot, monkeypatch, caplog, debug, failure):  # no
     body = assert_envelope(response, 500, "internal_error")
     assert "secret detail" not in body["message"]
     assert [record for record in caplog.records if record.levelno == logging.ERROR]
+
+
+async def recorded_transaction(client):
+    """Sends one request through the proxy, and returns its transaction once the storage worker recorded it."""
+    assert (await client.http_request("POST", "/echo", body=b"hello", port=80))["status"] == 200
+    for _attempt in range(100):
+        items = json.loads((await request(client, "GET", "/api/transactions/"))["body"])["items"]
+        if items:
+            return items[0]
+        await asyncio.sleep(0.05)
+    raise AssertionError("The transaction was never recorded.")
+
+
+async def test_valid_requests_answer_on_every_route(boot):  # noqa: F811
+    system, client = await boot(OPEN)
+    transaction = await recorded_transaction(client)
+    routes = {
+        ("GET", "/api/blobs/{id}"): transaction["messages"][0]["body"],
+        ("GET", "/api/overview"): None,
+        ("GET", "/api/overview/summary"): None,
+        ("GET", "/api/system"): None,
+        ("GET", "/api/system/dependencies"): None,
+        ("GET", "/api/system/proxy"): None,
+        ("PUT", "/api/system/proxy"): None,
+        ("GET", "/api/system/settings"): None,
+        ("GET", "/api/system/storage"): None,
+        ("GET", "/api/transactions"): None,
+        ("GET", "/api/transactions/filters"): None,
+        ("GET", "/api/transactions/{id}"): transaction["id"],
+        ("PUT", "/api/transactions/{id}/flags/{flag}"): transaction["id"],
+        ("DELETE", "/api/transactions/{id}/flags/{flag}"): transaction["id"],
+    }
+    registered = system.provider.get("dashboard.router").routes()
+    assert set(routes) == {(method, route.path) for route in registered for method in route.methods}
+
+    for (method, path), identifier in routes.items():
+        url = path.replace("{id}", identifier or "").replace("{flag}", "favorite")
+        body = proxy_input(action="up") if (method, path) == ("PUT", "/api/system/proxy") else b""
+        response = await request(client, method, url, headers=JSON, body=body)
+
+        assert response["status"] == 200, (method, url, response["body"])
+        expected = b"application/octet-stream" if path == "/api/blobs/{id}" else b"application/json"
+        assert header(response, b"content-type") == expected, (method, url)
