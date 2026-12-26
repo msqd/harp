@@ -157,9 +157,9 @@ Every dashboard response carries ``X-Content-Type-Options: nosniff`` and ``X-Fra
 dashboard also sends a ``Content-Security-Policy`` that allows only its own scripts, styles and API, and forbids
 framing (``frame-ancestors 'none'``). The dashboard cannot be embedded in another page.
 
-Requests that change state (``PUT``, ``POST``, ``DELETE``) are refused unless they are ``application/json`` and come
-from the dashboard itself: a cross-site ``Origin`` or ``Sec-Fetch-Site`` is answered ``403``, a missing JSON content
-type ``415``. Scripts calling these routes must send ``Content-Type: application/json``.
+Requests that change state (every method but ``GET``, ``HEAD`` and ``OPTIONS``) are refused unless they are
+``application/json`` and come from the dashboard itself: a cross-site ``Origin`` or ``Sec-Fetch-Site`` is answered
+``403``, a missing JSON content type ``415``. Scripts calling these routes must send ``Content-Type: application/json``.
 
 Captured message bodies (``/api/blobs/{id}``) are served with ``Content-Disposition: attachment`` and
 ``Content-Security-Policy: sandbox; default-src 'none'``: opening one in a browser downloads it, and it never runs as
@@ -190,7 +190,7 @@ combines with the other filters, ``search``, ``from`` and ``to``.
 
 .. code-block:: shell
 
-    $ curl -u 'admin:PASSWORD' 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
+    $ curl -u admin 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
 
 A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, more than 100 pairs, or more than 20 distinct keys is answered
 ``400``. A key or value holding a NUL byte matches nothing.
@@ -232,7 +232,7 @@ the host lowercased, the path as configured. The filter combines with the other 
 
 .. code-block:: shell
 
-    $ curl -u 'admin:PASSWORD' 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
+    $ curl -u admin 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
 
 
 Dev Server

@@ -48,22 +48,27 @@ need it, Node.js 22 is enough for:
 .. code-block:: bash
 
     make install-backend-dev
+    make install-hooks              # git pre-commit hooks, no Node.js either
     make test TEST_SKIP_FRONT=1
     make types                      # installs the current dashboard's dependencies
     make format TEST_SKIP_FRONT=1   # uses them: run "make types" once before
 
-.. note::
+Browser tests
+:::::::::::::
 
-    Depending on your system, you may get a warning about playwright not finding the system dependencies it needs. This
-    is only required if you want to run the browser based tests, and can be safely ignored. On a linux system, you can
-    install the missing dependencies with:
+The installation above does not download the browsers Playwright drives. Install chromium for each dashboard whose
+browser tests you run: the two use different Playwright versions, so one download does not serve both.
 
-    .. code-block:: bash
+.. code-block:: bash
 
-        (cd harp_apps/dashboard/frontend; pnpm exec playwright install-deps)
+    # current dashboard
+    (cd harp_apps/dashboard/frontend; pnpm exec playwright install --with-deps chromium)
+    # rebuilt dashboard (next), with Node.js 24
+    (cd harp_apps/dashboard/next; pnpm exec playwright install --with-deps chromium)
 
-    The browser tests of ``harp_apps/dashboard/next`` need their own chromium:
-    ``(cd harp_apps/dashboard/next; pnpm exec playwright install chromium)``.
+On Debian and Ubuntu, ``--with-deps`` also installs the system libraries with ``apt-get``: that part needs root, asked
+for through ``sudo``. The browser itself goes to your user cache and needs no root: without it, leave the option out,
+and the libraries must already be there. Then run ``pnpm test:browser`` in the same directory.
 
 Running your first development server
 ::::::::::::::::::::::::::::::::::::::
