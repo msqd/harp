@@ -25,13 +25,15 @@ async function settle(page: Page) {
 }
 
 /** What tells about the instance is above every page: the page itself still starts on the first screen. */
-async function checkContentInSight(page: Page) {
+async function checkContentInSight(page: Page, where: Where) {
+  const below = `${placeOf(where)}: not on the first screen. Make what is above it shorter`;
   // as much as there is to show: the dataset's instance has a warning and a new version to tell of
   await expect(page.getByRole("button", { name: /development-only setting/ })).toBeVisible();
   await expect(page.getByRole("link", { name: "Release notes" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { level: 1 }), below).toBeInViewport({ ratio: 1 });
   // the first thing the page writes or draws, inside the shell's focus target
-  await expect(page.locator("main [tabindex='-1'] :not(:has(*))").first()).toBeInViewport({ ratio: 1 });
+  const content = page.locator("main [tabindex='-1'] :not(:has(*))").first();
+  await expect(content, below).toBeInViewport({ ratio: 1 });
 }
 
 /** Opens a page in a state, then runs the check there. */
@@ -64,10 +66,11 @@ for (const { path, states } of table) {
       const where = { path, state: state.name, width };
       test(placeOf(where), async ({ page }) => {
         await visit(page, where, state, async () => {
-          if (state === loaded && width === PHONE) {
-            await checkContentInSight(page);
-          }
+          // first: what sticks out sideways is also out of sight
           await checkNoSidewaysScroll(page, where);
+          if (state === loaded && width === PHONE) {
+            await checkContentInSight(page, where);
+          }
           await checkAccessibility(page, where, exceptions);
         });
       });
