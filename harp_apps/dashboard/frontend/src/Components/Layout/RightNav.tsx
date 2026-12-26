@@ -8,7 +8,8 @@ import { useSystemQuery } from "../../Domain/System"
 
 export function RightNav() {
   const systemQuery = useSystemQuery()
-  return systemQuery && systemQuery.isSuccess ? (
+  // `data` rather than `isSuccess`: a failed refresh keeps what was loaded.
+  return systemQuery.data ? (
     <div className="flex items-center gap-3">
       <div className="text-sm text-white text-right" title={systemQuery.data.revision}>
         <UserCircleIcon className="inline-block w-4 h-4 mr-1" />

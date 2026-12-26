@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { useApi } from "./useApi"
+import { ApiError, useApi } from "./useApi"
 
 function stubFetch() {
   const fetchMock = vi.fn().mockResolvedValue(new Response("{}"))
@@ -39,5 +39,18 @@ describe("useApi", () => {
     await useApi().get("/system")
 
     expect(sentContentType(fetchMock)).toBeNull()
+  })
+})
+
+describe("useApi on an error status", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(["fetch", "get", "post", "put", "del"] as const)("%s rejects with the status", async (verb) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html></html>", { status: 502 })))
+
+    const answer = useApi()[verb]("/system")
+
+    await expect(answer).rejects.toBeInstanceOf(ApiError)
+    await expect(answer).rejects.toMatchObject({ status: 502, message: "Request to /api/system failed (502)" })
   })
 })
