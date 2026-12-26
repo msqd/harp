@@ -13,6 +13,7 @@
     events
     extending
     makefile
+    images
     workflow
     storage/index
     ../apps/dashboard/development/index
