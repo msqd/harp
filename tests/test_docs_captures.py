@@ -47,6 +47,12 @@ def test_seed_data_has_unique_ids():
     assert len(ids) == len(set(ids))
 
 
+def test_the_detailed_transaction_is_the_most_recent_one():
+    transactions = [transaction for transaction, _ in build_transactions()]
+
+    assert max(transactions, key=lambda t: t.started_at).id == DETAILS_TRANSACTION_ID
+
+
 def test_seed_writes_the_messages_and_the_bodies_of_the_detailed_transaction(tmp_path):
     url = f"sqlite+aiosqlite:///{tmp_path / 'harp.db'}"
 
@@ -93,6 +99,17 @@ def test_a_busy_port_is_refused_before_anything_starts():
 
         with pytest.raises(RuntimeError, match=str(port)):
             require_free([port])
+
+
+def test_capture_starts_nothing_on_a_busy_port(tmp_path, monkeypatch):
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: pytest.fail("started something"))
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        ports = {name: listener.getsockname()[1] for name in ("dashboard", "payments", "geocoding", "weather")}
+
+        with pytest.raises(RuntimeError, match="is in use"):
+            capture(tmp_path, ports)
 
 
 def test_each_diagram_source_is_rendered_to_an_svg_next_to_it(tmp_path, monkeypatch):
@@ -148,25 +165,39 @@ def test_every_diagram_source_has_its_svg_and_is_rendered_by_the_docs():
 @pytest.mark.subprocess
 def test_capture_serves_the_seeded_harp_to_the_browser_script_then_stops_it(tmp_path, monkeypatch):
     seen = tmp_path / "seen.json"
+    ports = {name: get_available_network_port() for name in ("dashboard", "payments", "geocoding", "weather")}
     fake_tool(
         monkeypatch,
         tmp_path / "bin",
         "node",
-        "import json, sys\nfrom urllib.request import urlopen\n"
-        "_, script, base_url, output, now, details_id = sys.argv\n"
-        "transaction = json.load(urlopen(f'{base_url}/api/transactions/{details_id}'))\n"
-        "system = json.load(urlopen(f'{base_url}/api/system'))\n"
-        f"open({str(seen)!r}, 'w').write(json.dumps("
-        "{'base_url': base_url, 'now': now, 'endpoint': transaction['endpoint'], 'version': system['version'], 'revision': system['revision']}))\n",
+        f"""
+import json, socket, sys
+from urllib.request import urlopen
+
+_, script, base_url, output, now, details_id = sys.argv
+system = json.load(urlopen(base_url + "/api/system"))
+with socket.socket(socket.AF_INET6) as other_interface:
+    beyond_loopback = other_interface.connect_ex(("::1", {ports["payments"]})) == 0
+seen = {{
+    "base_url": base_url,
+    "now": now,
+    "endpoint": json.load(urlopen(base_url + "/api/transactions/" + details_id))["endpoint"],
+    "sampled_at": json.load(urlopen(base_url + "/api/system/storage"))["sampled_at"]["transactions"],
+    "version": system["version"],
+    "revision": system["revision"],
+    "beyond_loopback": beyond_loopback,
+}}
+open({str(seen)!r}, "w").write(json.dumps(seen))
+""",
     )
-    ports = {name: get_available_network_port() for name in ("dashboard", "payments", "geocoding", "weather")}
 
     capture(tmp_path / "output", ports)
 
     result = json.loads(seen.read_text())
     assert result["base_url"] == f"http://127.0.0.1:{ports['dashboard']}"
-    assert result["now"] == NOW.isoformat()
+    assert result["now"] == result["sampled_at"] == NOW.isoformat()
     assert result["endpoint"] == "payments"
+    assert not result["beyond_loopback"]
     # The release the checkout is heading to, never the git describe string of the day.
     assert not set(result["version"]) - set("0123456789.")
     assert result["revision"] == result["version"]
