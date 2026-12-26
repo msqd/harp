@@ -1,0 +1,1 @@
+The dashboard is served compressed (Brotli or gzip) and cached by the browser: a first visit downloads about a third of what it did, a reload next to nothing.

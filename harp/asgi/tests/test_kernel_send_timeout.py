@@ -149,9 +149,11 @@ async def _h2_client(port: int, *, window: int):
     return reader, writer, connection
 
 
-def _get(connection, path: bytes):
+def _get(connection, path: bytes, *, stream_id: int = 1):
     connection.send_headers(
-        1, [(b":method", b"GET"), (b":path", path), (b":scheme", b"http"), (b":authority", b"x")], end_stream=True
+        stream_id,
+        [(b":method", b"GET"), (b":path", path), (b":scheme", b"http"), (b":authority", b"x")],
+        end_stream=True,
     )
 
 

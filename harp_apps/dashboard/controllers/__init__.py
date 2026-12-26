@@ -2,7 +2,6 @@ import asyncio
 import os
 from urllib.parse import urlsplit
 
-from asgi_middleware_static_file import ASGIMiddlewareStaticFile
 from asgiref.typing import ASGISendCallable
 from http_router import InvalidMethodError, NotFoundError, Router
 from httpx import AsyncClient
@@ -24,6 +23,7 @@ from .blobs import BlobsController
 from .errors import api_error
 from .metrics import METRICS_PATH, metrics_controller
 from .overview import OverviewController
+from .static import StaticFiles
 from .system import SystemController
 from .transactions import TransactionsController
 
@@ -84,7 +84,7 @@ class DashboardController(RoutingController):
     settings: DashboardSettings
     http_client: AsyncClient
 
-    _ui_static_middleware = None
+    _ui_static_files = None
     _ui_devserver_proxy_controller = None
     _create_users_task = None
 
@@ -138,10 +138,10 @@ class DashboardController(RoutingController):
         # if no devserver is configured, we may need to serve static files
         if not self._ui_devserver_proxy_controller:
             if os.path.exists(self.static_build_path):
-                self._ui_static_middleware = ASGIMiddlewareStaticFile(None, "", [self.static_build_path])
+                self._ui_static_files = StaticFiles({"/": self.static_build_path})
 
         # if no devserver is configured and no static files are found, we can't serve the dashboard
-        if not self._ui_static_middleware and not self._ui_devserver_proxy_controller:
+        if not self._ui_static_files and not self._ui_devserver_proxy_controller:
             raise ConfigurationError(
                 "Dashboard controller could not initiate because it got neither compiled assets nor a devserver "
                 "configuration. If you're using an editable install, make sure to run `make build-frontend` in the "
@@ -152,7 +152,7 @@ class DashboardController(RoutingController):
         features = {
             "api": True,
             "devserver": bool(self._ui_devserver_proxy_controller),
-            "static": bool(self._ui_static_middleware),
+            "static": bool(self._ui_static_files),
         }
         return f"{type(self).__name__}({'+'.join(f for f in features if features[f])})"
 
@@ -232,23 +232,10 @@ class DashboardController(RoutingController):
         if request.path == METRICS_PATH:
             return await metrics_controller()
 
-        # Is this a prebuilt static asset? Can we serve it using our middleware? This wil need refactoring, as it ties
-        # the controller implementation to the underlying webserver protocol implementation, but for now, it works.
-        if (
-            self._ui_static_middleware
-            and not request.path.startswith("/api/")
-            and hasattr(request._impl, "asgi_receive")
-        ):
-            # XXX todo fix
-            await self._ui_static_middleware(
-                {
-                    "type": "http",
-                    "path": request.path if "." in request.path else "/index.html",
-                    "method": request.method,
-                },
-                request._impl.asgi_receive,
-                asgi_send,
-            )
+        # Is this a prebuilt static asset? They are written straight to asgi_send, so this ties the controller to the
+        # underlying webserver protocol.
+        if self._ui_static_files and not request.path.startswith("/api/") and hasattr(request._impl, "asgi_receive"):
+            await self._ui_static_files(request, asgi_send, request._impl.asgi_receive)
             return AlreadyHandledHttpResponse()
 
         try:

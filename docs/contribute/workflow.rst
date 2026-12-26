@@ -92,7 +92,7 @@ Frontend development
 --------------------
 
 The frontend lives in ``harp_apps/dashboard/frontend/`` and builds to ``harp_apps/dashboard/web/``. Always use pnpm,
-never npm.
+never npm. The build also writes the ``.gz`` and ``.br`` files the dashboard serves to clients accepting them.
 
 .. code-block:: shell
 

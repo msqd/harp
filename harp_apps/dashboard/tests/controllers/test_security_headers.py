@@ -1,7 +1,8 @@
+import asyncio
 from typing import cast
 from unittest.mock import AsyncMock, Mock
 
-from asgi_middleware_static_file import ASGIMiddlewareStaticFile
+import pytest
 from httpx import AsyncClient
 from multidict import CIMultiDict
 
@@ -10,6 +11,7 @@ from harp.http import HttpRequest, HttpResponse
 from harp.views.json import json
 from harp_apps.dashboard.controllers import DashboardController
 from harp_apps.dashboard.controllers.blobs import INERT_BLOB_HEADERS
+from harp_apps.dashboard.controllers.static import StaticFiles
 from harp_apps.dashboard.settings import BasicAuthSettings, DashboardSettings
 from harp_apps.dashboard.settings.auth import User
 from harp_apps.storage.types import IStorage
@@ -32,6 +34,11 @@ def _create_controller(settings: DashboardSettings = None):
     )
     controller._ui_devserver_proxy_controller = None
     return controller
+
+
+async def _connected():
+    """The ASGI receive of a client that stays."""
+    await asyncio.Event().wait()
 
 
 def _assert_security_headers(headers):
@@ -84,20 +91,33 @@ async def test_unauthorized_responses_carry_security_headers():
     _assert_security_headers(response.headers)
 
 
-async def test_static_assets_carry_security_headers(tmp_path):
+@pytest.mark.parametrize(
+    "method, path, headers, status",
+    [
+        ("GET", "/", [], 200),
+        ("HEAD", "/", [], 200),
+        ("GET", "/", [(b"accept-encoding", b"gzip")], 200),
+        ("GET", "/", [(b"if-none-match", b"*")], 304),
+        ("GET", "/missing.js", [], 404),
+        ("GET", "/..%2fsecret", [], 404),
+        ("POST", "/", [(b"content-type", b"application/json")], 405),
+    ],
+)
+async def test_static_assets_carry_security_headers(tmp_path, method, path, headers, status):
     (tmp_path / "index.html").write_text("<!DOCTYPE html><title>HARP</title>")
+    (tmp_path / "index.html.gz").write_bytes(b"gzipped")
     controller = _create_controller()
-    controller._ui_static_middleware = ASGIMiddlewareStaticFile(None, "", [str(tmp_path)])
+    controller._ui_static_files = StaticFiles({"/": tmp_path})
     sent = []
 
     async def asgi_send(message):
         sent.append(message)
 
-    request = HttpRequest(HttpRequestAsgiBridge({"type": "http", "method": "GET", "path": "/"}, AsyncMock()))
-    await controller(request, asgi_send)
+    scope = {"type": "http", "method": method, "path": path, "headers": headers}
+    await controller(HttpRequest(HttpRequestAsgiBridge(scope, _connected)), asgi_send)
 
     start = next(message for message in sent if message["type"] == "http.response.start")
-    assert start["status"] == 200
+    assert start["status"] == status
     _assert_security_headers(CIMultiDict((k.decode(), v.decode()) for k, v in start["headers"]))
 
 
@@ -120,3 +140,20 @@ async def test_a_stricter_policy_set_by_a_handler_is_kept():
     response = await controller(HttpRequest(path="/api/blobs/x"), AsyncMock())
 
     assert response.headers.getall("content-security-policy") == ["sandbox; default-src 'none'"]
+
+
+async def test_an_unreadable_static_file_is_not_found_with_the_security_headers(tmp_path):
+    (tmp_path / "index.html").write_text("<!DOCTYPE html><title>HARP</title>")
+    (tmp_path / "index.html").chmod(0)
+    controller = _create_controller()
+    controller._ui_static_files = StaticFiles({"/": tmp_path})
+    sent = []
+
+    async def asgi_send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": []}
+    await controller(HttpRequest(HttpRequestAsgiBridge(scope, _connected)), asgi_send)
+
+    assert sent[0]["status"] == 404
+    _assert_security_headers(CIMultiDict((k.decode(), v.decode()) for k, v in sent[0]["headers"]))

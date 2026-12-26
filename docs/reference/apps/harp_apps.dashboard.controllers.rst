@@ -24,5 +24,6 @@ Submodules
     .metrics <harp_apps.dashboard.controllers.metrics>
     .models <harp_apps.dashboard.controllers.models>
     .overview <harp_apps.dashboard.controllers.overview>
+    .static <harp_apps.dashboard.controllers.static>
     .system <harp_apps.dashboard.controllers.system>
     .transactions <harp_apps.dashboard.controllers.transactions>

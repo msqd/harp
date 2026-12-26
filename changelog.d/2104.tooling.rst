@@ -1,0 +1,1 @@
+The contributors list is up to date, and the release guide says to check that the README renders on PyPI.
