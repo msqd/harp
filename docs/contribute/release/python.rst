@@ -333,6 +333,10 @@ Once the workflow completes successfully:
     # View on PyPI
     open https://pypi.org/project/harp-proxy/
 
+On that page, check that the README renders: headings, links and tables as formatted text rather than Markdown
+source, and no broken image. ``twine check`` passing does not prove it, as it does not render a Markdown
+description.
+
 **Check GitHub Release:**
 
 .. code-block:: bash

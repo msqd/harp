@@ -26,10 +26,6 @@ if [ ! -f harp_apps/dashboard/web/index.html ]; then
     exit 1
 fi
 
-# Clean up README (remove People & Credits section)
-sed '/^People & Credits/,$ d' README.rst > README.rst.tmp
-mv README.rst.tmp README.rst
-
 # Build the wheel
 if [ -n "$UV" ]; then
     $UV build
@@ -69,6 +65,13 @@ if [ "$WEB_ASSET_COUNT" -lt 10 ]; then
     printf "This likely means frontend assets were not included in the wheel!\n" >&2
     exit 1
 fi
+
+# The dashboard serves the compressed siblings the frontend build writes: a wheel without them still works, only
+# three times heavier for every visitor, so nothing else would tell.
+"${PYTHON[@]}" -c 'import sys, zipfile
+names = [n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith("harp_apps/dashboard/web/")]
+missing = [s for s in (".br", ".gz") if not any(n.endswith(s) for n in names)]
+sys.exit("\n".join("❌ ERROR: wheel contains no %s file under harp_apps/dashboard/web/" % s for s in missing) or 0)' "$WHEEL_FILE"
 
 # No TypeScript declarations may ship in the dashboard assets (the app build must not run vite-plugin-dts).
 WEB_DTS=$("${PYTHON[@]}" -c 'import sys, zipfile; print("\n".join(n for n in zipfile.ZipFile(sys.argv[1]).namelist() if n.startswith("harp_apps/dashboard/web/") and n.endswith(".d.ts")))' "$WHEEL_FILE")

@@ -8,7 +8,7 @@ version = "0.16.0.dev0"
 description = "HARP is an API Runtime Proxy, a toolkit to enhance the speed, reliability and observability of external APIs."
 authors = [{ name = "Romain Dorgueil", email = "romain@makersquad.fr" }]
 requires-python = ">=3.13,<3.16"
-readme = "README.rst"
+readme = "README.md"
 license = "LGPL-3.0-or-later"
 license-files = ["LICENSE.rst"]
 keywords = ["api", "proxy", "reverse-proxy", "http", "cache", "observability", "asgi"]
@@ -32,7 +32,6 @@ dependencies = [
     "aiohttp>=3.14.4,<4",
     "aiosqlite>=0.20,<0.22",
     "alembic>=1.17,<2",
-    "asgimiddlewarestaticfile>=0.6,<0.7",
     "asgiref>=3.10,<3.13",
     # Imported directly (the aiohttp transport trusts what httpx trusts). Floor: older bundles trust compromised eMudhra intermediates, see #1405.
     "certifi>=2026.10.19",

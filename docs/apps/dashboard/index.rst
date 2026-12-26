@@ -163,6 +163,20 @@ Captured message bodies (``/api/blobs/{id}``) are served with ``Content-Disposit
 a page of the dashboard.
 
 
+Static files and caching
+------------------------
+
+The built dashboard is served compressed: the frontend build writes a ``.br`` and a ``.gz`` file next to each text
+asset, and the client gets the best one its ``Accept-Encoding`` allows, or the plain file.
+
+- Bundled assets (``/assets/``, their name carries a hash of their content) are kept by the browser for a year
+  (``Cache-Control: public, max-age=31536000, immutable``).
+- ``index.html`` and every other static file are checked at each use (``Cache-Control: no-cache``): unchanged, they are
+  answered ``304 Not Modified``, with no body.
+- Captured message bodies (``/api/blobs/{id}``) are kept one hour, by the browser only
+  (``Cache-Control: private, max-age=3600``).
+
+
 Filtering transactions by tag
 -----------------------------
 

@@ -27,15 +27,6 @@ wheels = [
 ]
 
 [[package]]
-name = "aiofiles"
-version = "25.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/41/c3/534eac40372d8ee36ef40df62ec129bee4fdb5ad9706e58a29be53b2c970/aiofiles-25.1.0.tar.gz", hash = "sha256:a8d728f0a29de45dc521f18f07297428d56992a742f0cd2701ba86e44d23d5b2", size = 46354, upload-time = "2025-10-09T20:51:04.358Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/bc/8a/340a1555ae33d7354dbca4faa54948d76d89a27ceef032c8c3bc661d003e/aiofiles-25.1.0-py3-none-any.whl", hash = "sha256:abe311e527c862958650f9438e859c1fa7568a141b22abcd015e120e86a85695", size = 14668, upload-time = "2025-10-09T20:51:03.174Z" },
-]
-
-[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -336,18 +327,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/57/7e/3b32b26bdae52a12ef4c2be61d476037e830522fde52016544f381c89e2f/asgi_tools-3.3.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:25ffb4d338171e7064ae4159e1031fc283d6d882f546a119d18ea5a074e59bc4", size = 1070554, upload-time = "2026-11-19T08:47:46.228Z" },
     { url = "https://files.pythonhosted.org/packages/a9/fd/5347bd0afa675071dc3252ed0bffc81f0c0172190c0ba064075d9f68d475/asgi_tools-3.3.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:2cf08fa06ea31dcecdcfb2ad6bbe53c8d9240c705f0734601ba0e6b6a19c2975", size = 1077535, upload-time = "2026-11-19T08:47:47.484Z" },
     { url = "https://files.pythonhosted.org/packages/91/4b/0aaca3fd91556610463720f026cdf6a125cf68e4b940c8210a5d3b9508f2/asgi_tools-3.3.0-cp315-cp315-win_amd64.whl", hash = "sha256:5582b99a96fcd3599261a465c6a5d0836a3ca17b703575d212b72ac8b3308eba", size = 399765, upload-time = "2026-11-19T08:47:48.805Z" },
-]
-
-[[package]]
-name = "asgimiddlewarestaticfile"
-version = "0.6.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "aiofiles" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/ec/e353dd5c59e517cb82f958698c777d7f6abceb93d550b0b3e63604affe48/ASGIMiddlewareStaticFile-0.6.1.tar.gz", hash = "sha256:3bd2c8cfce4bdcb00ef570cd84d072e9f004d159568e6d1bbc72438d9936ca2a", size = 7400, upload-time = "2023-12-19T13:46:24.123Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/ca/cb74a1fea57a8227cf4d03cad9a71b7b6a968e102b44a0942d3b802cc2f3/ASGIMiddlewareStaticFile-0.6.1-py3-none-any.whl", hash = "sha256:8a604766c7bc63cce4359a62af2701ba0721b446f9ca27c807829e1886f4eec5", size = 6256, upload-time = "2023-12-19T13:46:22.168Z" },
 ]
 
 [[package]]
@@ -941,7 +920,6 @@ dependencies = [
     { name = "aiohttp" },
     { name = "aiosqlite" },
     { name = "alembic" },
-    { name = "asgimiddlewarestaticfile" },
     { name = "asgiref" },
     { name = "certifi" },
     { name = "click" },
@@ -1025,7 +1003,6 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20,<0.22" },
     { name = "alembic", specifier = ">=1.17,<2" },
     { name = "argon2-cffi", marker = "extra == 'argon2'", specifier = ">=23.1,<26" },
-    { name = "asgimiddlewarestaticfile", specifier = ">=0.6,<0.7" },
     { name = "asgiref", specifier = ">=3.10,<3.13" },
     { name = "asyncpg", marker = "extra == 'postgresql'", specifier = ">=0.32,<0.33" },
     { name = "certifi", specifier = ">=2026.10.19" },
