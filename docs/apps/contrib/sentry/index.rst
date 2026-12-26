@@ -65,9 +65,10 @@ key of your DSN, the environment, the release, and your Sentry organization's id
 What Sentry receives
 ::::::::::::::::::::
 
-**What Sentry receives is as sensitive as HARP's logs and storage: give access to the Sentry project to the people who
-may read both.** Anything HARP proxies, logs or stores can be in it. HARP's :ref:`redaction <storage-redaction>` does
-not apply to the requests described there: a value stored as ``REDACTED`` can reach Sentry in clear.
+**What Sentry receives is more sensitive than HARP's logs and storage: it can hold credentials that they hide. Give
+access to the Sentry project only to people who may see those in clear.** Anything HARP proxies, logs or stores can be
+in it. HARP's :ref:`redaction <storage-redaction>` does not apply to the requests described there: a value stored as
+``REDACTED`` can reach Sentry in clear.
 
 The lists below are examples of this rule, not its limits.
 
@@ -94,6 +95,10 @@ With a :ref:`sample rate <sentry-tracing>` set, HARP sends a trace of each sampl
 dashboard's included. It can hold the same description of the request and of the server, without the packages, the URL
 and query string of the upstream request, the text of the SQL statements, and the database: its name (the file's path
 on SQLite), and on PostgreSQL its host, port and user.
+
+The requests HARP makes itself while it handles a sampled one are in its trace too. The webhooks of the
+:doc:`notifications </apps/notifications/index>` are among them: their whole URL is sent, with the key or token that
+lets anyone post to the channel. They also receive the ``sentry-trace`` and ``baggage`` headers.
 
 Request counts
 --------------
