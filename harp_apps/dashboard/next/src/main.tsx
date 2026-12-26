@@ -7,7 +7,9 @@ import { SmokePage } from "./pages/SmokePage";
 import "./index.css";
 
 const queryClient = createQueryClient();
-const router = createBrowserRouter([{ path: "/", element: <SmokePage /> }]);
+// Without its last slash, for `/next` to be the home page as well as `/next/`.
+const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
+const router = createBrowserRouter([{ path: "/", element: <SmokePage /> }], { basename });
 const root = document.getElementById("root");
 
 if (root) {

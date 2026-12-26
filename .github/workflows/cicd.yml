@@ -228,7 +228,7 @@ jobs:
       - name: Build Python package
         # Note: We use 'make wheel' instead of 'uv build' because:
         # 1. Builds in an isolated sandbox environment for reproducibility
-        # 2. Builds and bundles the React frontend
+        # 2. Builds and bundles both dashboard frontends (the one being rebuilt needs Node.js 24)
         # 3. Validates the wheel with twine
         run: make clean-dist wheel
         env:
@@ -670,6 +670,28 @@ jobs:
           printf 'rules:\n  "*":\n    "*":\n      on_remote_response: |\n        logger.info("hi")\n' > rules.yml
           harp-proxy rules run --help
           harp-proxy rules run -f rules.yml api=http://127.0.0.1:9 GET /
+
+      # Both dashboards as the installed wheel serves them, in a browser and behind the login. One Python is enough.
+      - name: Set up pnpm
+        if: matrix.python-version == '3.13'
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        if: matrix.python-version == '3.13'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Dashboards of the installed wheel
+        if: matrix.python-version == '3.13'
+        run: |
+          cd harp_apps/dashboard/next
+          pnpm install --frozen-lockfile --ignore-workspace
+          pnpm exec playwright install --with-deps chromium
+          pnpm test:served
 
   # The Helm chart: linted, rendered with its default values and scanned (the bundled PostgreSQL enabled too, its image
   # scanned as well), validated against the Kubernetes schemas, then packaged as the release does, without pushing. The

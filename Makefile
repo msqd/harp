@@ -307,7 +307,7 @@ clean-frontend-modules:  ## Cleans up the frontend node modules directory.
 	-rm -rf $(FRONTEND_DIR)/node_modules $(NEXT_DIR)/node_modules
 
 clean-dist:  ## Cleans up the distribution files (wheels...)
-	-rm -rf $(FRONTEND_DIR)/dist harp_apps/dashboard/web_next
+	-rm -rf $(FRONTEND_DIR)/dist
 	-rm -rf dist
 
 clean-docs:  ## Cleanup the documentation builds.

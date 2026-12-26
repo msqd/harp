@@ -24,7 +24,19 @@ from harp_apps.storage.models import User as SqlUser
 DASHBOARD_PORT = 4080
 
 #: Paths that are not registered on the router but are served (or forwarded) by the dashboard port.
-EXTRA_PATHS = ("/", "/index.html", "/assets/app.js", "/no/such/page", "/no-such-file.txt", "/metrics", "/api/unknown")
+EXTRA_PATHS = (
+    "/",
+    "/index.html",
+    "/assets/app.js",
+    "/no/such/page",
+    "/no-such-file.txt",
+    "/metrics",
+    "/api/unknown",
+    "/next",
+    "/next/",
+    "/next/index.html",
+    "/next/assets/app.js",
+)
 
 PASSWORD_LOG = re.compile(r"username=(?P<username>\S+) password=(?P<password>\S+)")
 

@@ -32,9 +32,32 @@ def build(tmp_path):
     return root
 
 
+class Mounted:
+    """The files of a build, served as the dashboard does: at the root, or under a prefix beside another build. The
+    paths asked for are the ones inside the build."""
+
+    def __init__(self, build, prefix):
+        other = build.parent / "other"
+        other.mkdir(exist_ok=True)
+        (other / "index.html").write_bytes(b"the index of the other build")
+        self.prefix = prefix
+        self.files = StaticFiles({"/": other, "/next": other} | {prefix or "/": build})
+
+    async def __call__(self, request, asgi_send, asgi_receive):
+        path = self.prefix + request.path
+        await self.files(
+            HttpRequest(method=request.method, path=path, headers=request.headers), asgi_send, asgi_receive
+        )
+
+
+@pytest.fixture(params=["", "/next"], ids=["at-root", "at-next"])
+def prefix(request):
+    return request.param
+
+
 @pytest.fixture
-def static(build):
-    return StaticFiles({"/": build})
+def static(build, prefix):
+    return Mounted(build, prefix)
 
 
 class Response:
@@ -179,11 +202,11 @@ async def test_head_answers_like_get_without_the_body(static):
 
 
 @pytest.fixture
-def compressed(build):
+def compressed(build, prefix):
     asset = build / "assets" / "index-Cp_P-mlM.js"
     asset.with_name(asset.name + ".gz").write_bytes(GZIPPED)
     asset.with_name(asset.name + ".br").write_bytes(BROTLI)
-    return StaticFiles({"/": build})
+    return Mounted(build, prefix)
 
 
 @pytest.mark.parametrize(
@@ -248,9 +271,8 @@ async def test_each_encoding_has_its_own_etag_which_answers_304(compressed):
     assert response.status == 200
 
 
-async def test_a_missing_sibling_falls_back_to_what_exists(build):
+async def test_a_missing_sibling_falls_back_to_what_exists(static, build):
     (build / "index.html.gz").write_bytes(GZIPPED)
-    static = StaticFiles({"/": build})
 
     assert (await request(static, "/", headers={"Accept-Encoding": "br, gzip"})).headers["content-encoding"] == "gzip"
     response = await request(static, "/", headers={"Accept-Encoding": "br, identity;q=0"})
@@ -300,11 +322,14 @@ def assert_not_found(response):
         "/transactions%5c",
         "/%ff.js",
         pytest.param("/" + "a" * 5000 + ".js", id="name-too-long"),
-        "*",
     ],
 )
 async def test_a_path_leaving_the_build_or_malformed_is_not_found(static, secret, path):
     assert_not_found(await request(static, path))
+
+
+async def test_an_asterisk_is_not_found(build):
+    assert_not_found(await request(StaticFiles({"/": build}), "*"))
 
 
 async def test_absolute_path_of_an_existing_file_is_not_found(static, secret):
@@ -420,8 +445,8 @@ async def test_a_very_long_path_is_refused_before_the_filesystem_is_asked(static
     assert not asked
 
 
-async def test_an_application_route_as_long_as_the_limit_gets_the_index(static):
-    assert (await request(static, "/" + "a" * 1023)).body == INDEX
+async def test_an_application_route_as_long_as_the_limit_gets_the_index(static, prefix):
+    assert (await request(static, "/" + "a" * (1023 - len(prefix)))).body == INDEX
 
 
 @pytest.mark.parametrize("path", ["//{index}", "/%2F{index}", "/..%2fweb/index.html", "/assets/../index.html"])

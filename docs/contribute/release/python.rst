@@ -565,7 +565,7 @@ Build the Wheel
 This command:
 
 * Builds in an isolated sandbox environment
-* Compiles and bundles the React frontend
+* Compiles and bundles both dashboard frontends (needs Node.js 24)
 * Creates the wheel package
 * Validates with ``twine check``
 
