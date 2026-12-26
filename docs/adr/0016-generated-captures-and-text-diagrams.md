@@ -13,8 +13,7 @@ nor Chromium, so a maintainer decides when images change.
 Captures and architecture diagrams were made by hand, outside the repository: nobody could refresh them
 without a graphics tool, so they drifted. The event class diagrams were generated (`make diagrams`, with
 pyreverse), into committed SVG that followed the code only when someone ran it. The README cannot run
-Sphinx (GitHub and PyPI render plain reStructuredText), so what it shows must be a file the repository
-holds.
+Sphinx (GitHub and PyPI render plain Markdown), so what it shows must be a file the repository holds.
 
 ## Options
 
@@ -30,7 +29,7 @@ Rejected:
 For the diagrams, Graphviz is already a docs dependency (`sphinx.ext.graphviz`, installed by Read the Docs).
 Rejected:
 
-- **Mermaid.** Not rendered in a reStructuredText README, and Sphinx needs an extension and a browser or
+- **Mermaid.** Not rendered by PyPI, which shows the README, and Sphinx needs an extension and a browser or
   Node toolchain.
 - **D2.** A binary to install in every docs environment, and an extension to maintain.
 - **Drawing editors, exported as PNG.** What existed: not diffable, not reviewable.

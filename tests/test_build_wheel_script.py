@@ -12,6 +12,8 @@ from pathlib import Path
 
 BUILD_WHEEL = Path(__file__).resolve().parent.parent / "bin" / "build_wheel"
 
+README = "# Harp\n\nPeople & Credits\n"
+
 MAKE_STUB = """#!/bin/bash
 mkdir -p harp_apps/dashboard/frontend harp_apps/dashboard/web
 touch harp_apps/dashboard/web/index.html
@@ -20,6 +22,7 @@ touch harp_apps/dashboard/web/index.html
 UV_STUB = f"""#!/bin/bash
 if [ "$1" = "build" ]; then
     mkdir -p dist
+    cp README.md dist-readme
     "{sys.executable}" -c 'import os, zipfile
 with zipfile.ZipFile("dist/harp-0.whl", "w") as z:
     for i in range(int(os.environ["WEB_ASSETS"])):
@@ -45,7 +48,7 @@ def _run_build_wheel(tmp_path: Path, *, web_assets: int, twine_exit: int):
     work, original = tmp_path / "work", tmp_path / "original"
     (original / "dist").mkdir(parents=True)
     work.mkdir()
-    (work / "README.rst").write_text("Harp\n\nPeople & Credits\n")
+    (work / "README.md").write_text(README)
 
     result = subprocess.run(
         ["bash", str(BUILD_WHEEL)],
@@ -83,3 +86,10 @@ def test_wheel_failing_twine_check_leaves_dist_untouched(tmp_path):
 
     assert result.returncode != 0
     assert dist == []
+
+
+def test_readme_is_packaged_as_it_is_in_the_repository(tmp_path):
+    result, _ = _run_build_wheel(tmp_path, web_assets=10, twine_exit=0)
+
+    assert result.returncode == 0
+    assert (tmp_path / "work" / "dist-readme").read_text() == README
