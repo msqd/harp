@@ -18,7 +18,11 @@ export const routes: RouteObject[] = [
         element: <TransactionsPage />,
         handle: { title: "Transactions", currentDashboard: "/transactions" } satisfies PageHandle,
       },
-      { path: "*", element: <NotFoundPage />, handle: { title: "Page not found" } satisfies PageHandle },
+      {
+        path: "*",
+        element: <NotFoundPage />,
+        handle: { title: "Page not found", unknownAddress: true } satisfies PageHandle,
+      },
     ],
   },
 ];
