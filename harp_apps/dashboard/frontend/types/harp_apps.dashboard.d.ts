@@ -6,11 +6,250 @@
  */
 
 declare namespace Apps.Dashboard {
+  /**
+   * The one error response of the dashboard API.
+   */
+  export interface ApiError {
+    status: number;
+    code:
+      | "invalid_parameter"
+      | "unauthorized"
+      | "forbidden"
+      | "not_found"
+      | "method_not_allowed"
+      | "unsupported_media_type"
+      | "internal_error";
+    message: string;
+  }
+  export interface Overview {
+    transactions: OverviewBucket[];
+    errors: OverviewErrors;
+    count: number;
+    meanDuration: number;
+    meanTpdex: number | string;
+    timeRange: "1h" | "24h" | "7d" | "1m" | "1y";
+    sampling: OverviewSampling;
+  }
+  /**
+   * The traffic of one period. ``count``, ``errors`` and the means are ``null`` where nothing was stored.
+   */
+  export interface OverviewBucket {
+    datetime: string;
+    count: number | null;
+    errors: number | null;
+    cached: number;
+    meanDuration: number | null;
+    meanTpdex: number | string | null;
+    partial: boolean;
+    dropped?: {
+      [k: string]: number;
+    };
+  }
+  export interface OverviewErrors {
+    count: number;
+    rate: number;
+  }
+  export interface OverviewSampling {
+    rate: number;
+  }
+  export interface OverviewSummary {
+    tpdex: SummaryTpdex;
+    transactions: SummaryRate;
+    errors: SummaryRate;
+  }
+  export interface SummaryTpdex {
+    mean: number;
+    data: SummaryPoint[];
+  }
+  export interface SummaryPoint {
+    datetime: string;
+    value: number;
+  }
+  export interface SummaryRate {
+    rate: string;
+    period: "sec" | "min" | "hour" | "day";
+    data: SummaryPoint[];
+  }
+  /**
+   * A setting that is fine on a laptop and unsafe in production.
+   */
+  export interface DevelopmentOnlySetting {
+    name: string;
+    message: string;
+  }
+  export interface ProxyEndpoint {
+    settings: ProxyEndpointSettings;
+    remote: ProxyRemote | null;
+  }
+  export interface ProxyEndpointSettings {
+    name: string;
+    port: number | null;
+    description: string | null;
+  }
+  export interface ProxyRemote {
+    settings: ProxyRemoteSettings;
+    current_pool_name: string;
+    probe: ProxyProbe | null;
+    current_pool: string[];
+    endpoints: ProxyRemoteEndpoint[];
+  }
+  export interface ProxyRemoteSettings {
+    min_pool_size: number;
+    break_on: string[];
+    check_after: number | null;
+  }
+  export interface ProxyProbe {
+    settings: ProxyProbeSettings;
+  }
+  export interface ProxyProbeSettings {
+    method: string;
+    path: string;
+    headers: {
+      [k: string]: string;
+    };
+    interval: number | null;
+    timeout: number | null;
+    verify: boolean;
+  }
+  export interface ProxyRemoteEndpoint {
+    settings: ProxyRemoteEndpointSettings;
+    status: number;
+    failure_reasons: string[] | null;
+  }
+  export interface ProxyRemoteEndpointSettings {
+    url: string;
+    pools: string[];
+    liveness: ProxyLivenessUnscored | ProxyLivenessNaive | ProxyLivenessLeaky;
+  }
+  export interface ProxyLivenessUnscored {
+    type: "ignore" | "inherit";
+  }
+  export interface ProxyLivenessNaive {
+    type: "naive";
+    failure_threshold: number;
+    success_threshold: number;
+  }
+  export interface ProxyLivenessLeaky {
+    type: "leaky";
+    rate: number | null;
+    capacity: number | null;
+    threshold: number | null;
+  }
+  export interface System {
+    version: string;
+    revision: string;
+    user: string | null;
+    development_only_settings: DevelopmentOnlySetting[];
+    update: SystemUpdate;
+  }
+  export interface SystemUpdate {
+    enabled: boolean;
+    current: string;
+    latest: string | null;
+    latest_patch: string | null;
+    checked_at: string | null;
+  }
+  export interface SystemDependencies {
+    python: {
+      [k: string]: string;
+    };
+  }
+  export interface SystemProxy {
+    endpoints: ProxyEndpoint[];
+  }
   export interface SystemPutProxyInput {
     endpoint: string;
     action: "up" | "down" | "checking";
     index: number;
     [k: string]: unknown;
+  }
+  /**
+   * The settings of every application, secrets masked: an open object.
+   */
+  export interface SystemSettings {
+    [k: string]: unknown;
+  }
+  export interface SystemStorage {
+    settings: {
+      [k: string]: unknown;
+    };
+    counts: {
+      [k: string]: number | null;
+    };
+    sampled_at: {
+      [k: string]: string;
+    };
+    period: number | null;
+  }
+  export interface ChoicesFilter {
+    values: FacetValue[];
+    current: string[] | null;
+    fallbackName?: string;
+  }
+  export interface FacetValue {
+    name: string;
+    count: number;
+  }
+  export interface MinMax {
+    min: number | null;
+    max: number | null;
+  }
+  export interface MinMaxFilter {
+    values: ("min" | "max")[];
+    current: MinMax;
+  }
+  export interface TagsFilter {
+    values: {
+      [k: string]: FacetValue[];
+    };
+    current: {
+      [k: string]: string[];
+    } | null;
+  }
+  export interface Transaction {
+    ttfb: number | null;
+    id: string;
+    type: string;
+    endpoint?: string;
+    started_at: string;
+    finished_at?: string;
+    elapsed?: number;
+    tpdex?: number;
+    messages: TransactionMessage[];
+    tags: {
+      [k: string]: string;
+    };
+    extras: {
+      [k: string]: unknown;
+    };
+    markers: string[];
+  }
+  export interface TransactionMessage {
+    id: number;
+    transaction_id: string;
+    kind: string;
+    summary: string;
+    headers?: string;
+    body?: string;
+    created_at: string;
+  }
+  export interface TransactionFilters {
+    endpoint: ChoicesFilter;
+    method: ChoicesFilter;
+    status: ChoicesFilter;
+    flag: ChoicesFilter;
+    tpdex: MinMaxFilter;
+    tags: TagsFilter;
+  }
+  export interface TransactionFlagUpdate {
+    success: boolean;
+  }
+  export interface TransactionList {
+    items: Transaction[];
+    pages: number;
+    total: number;
+    inProgress: number;
+    perPage: number;
   }
   /**
    * Root settings for the dashboard application.

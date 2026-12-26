@@ -67,6 +67,27 @@ Migrations are based on alembic, wrapped with custom logic.
     # Reset database
     harp-proxy db:reset
 
+Generated types
+---------------
+
+``make types`` writes TypeScript types from the Python models, and *Static Checks* in CI fails when the committed files
+are not what it generates. ``bin/generate_ts_types`` reads every module of an application (``tests``,
+``node_modules``, ``docs``, ``migrations`` and dunder modules aside) and exits with an error naming the first one it
+cannot import.
+
+Each JSON answer of the dashboard API, the error body included, is a pydantic model in
+``harp_apps/dashboard/controllers/models``, returned by its handler and typed under ``Apps.Dashboard``. When writing
+one:
+
+- derive it from ``_Response``: an undeclared key is then an error, not a key silently dropped, and the model stays out
+  of the settings reference (``docs/apps/dashboard/schema.json``);
+- declare the fields in the order they are sent;
+- write ``T | None`` for a key that is sent as ``null``, and ``absent_when_none()`` for a key that is left out;
+- type a number as ``Number`` (``int | float``), so that validation never turns ``0`` into ``0.0``.
+
+``test_recorded_responses.py`` holds the JSON of every route: a change in its snapshots is a change of the API. Run
+``make types`` and ``make reference`` after changing a model.
+
 Frontend development
 --------------------
 

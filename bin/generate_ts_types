@@ -12,7 +12,12 @@ from harp.utils.config import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tools.typescript import collect_models, generate_schema, generate_typescript_and_jsonschema
+from tools.typescript import (
+    collect_models,
+    generate_schema,
+    generate_typescript_and_jsonschema,
+    settings_models,
+)
 
 logger = get_logger(__name__)
 
@@ -26,14 +31,16 @@ def generate_typescript_definitions_for_application(
     Args:
         application_name (str): The name of the application.
         destination (str): The destination path for the TypeScript definitions.
-        schema_destination (str): The destination path for the JSON schema.
+        schema_destination (str): The destination path for the JSON schema of the settings (no API response model).
         namespace (str, optional): The namespace to use in the TypeScript definitions.
 
     """
     models = collect_models(application_name)
 
     schema = generate_schema(models)
-    with generate_typescript_and_jsonschema(schema, namespace=namespace) as (ts_filename, schema_filename):
+    with generate_typescript_and_jsonschema(
+        schema, namespace=namespace, reference_schema=generate_schema(settings_models(models))
+    ) as (ts_filename, schema_filename):
         copyfile(ts_filename, destination)
         copyfile(schema_filename, schema_destination)
 

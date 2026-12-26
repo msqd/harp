@@ -14,7 +14,7 @@ from harp.utils.testing.communicators import ASGICommunicator
 from harp.utils.testing.databases import parametrize_with_blob_storages_urls, parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.system import SystemController
-from harp_apps.dashboard.tests._mixins import SystemControllerTestFixtureMixin, parametrize_with_settings
+from harp_apps.dashboard.tests._mixins import SystemControllerTestFixtureMixin, as_json, parametrize_with_settings
 from harp_apps.proxy.constants import CHECKING, DOWN, UP
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
@@ -30,7 +30,7 @@ class TestSystemController(
         await sql_storage.metrics.insert_values({"storage.transactions": 12})
         await sql_storage.record_dropped({datetime.now(UTC): {"bodies": 3}})
 
-        response = await controller.get_storage()
+        response = as_json(await controller.get_storage())
 
         assert response["counts"] == {"transactions": 12}
 
@@ -38,8 +38,8 @@ class TestSystemController(
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("sql")
     async def test_get_settings_empty(self, controller: SystemController):
-        response = await controller.get_settings()
-        assert response.asdict() == {
+        response = as_json(await controller.get_settings())
+        assert response == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "blobs": {"type": "sql"},
@@ -55,8 +55,8 @@ class TestSystemController(
     @parametrize_with_database_urls("sqlite")
     @parametrize_with_blob_storages_urls("redis")
     async def test_get_settings_redis(self, controller: SystemController):
-        response = await controller.get_settings()
-        assert response.asdict() == {
+        response = as_json(await controller.get_settings())
+        assert response == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "blobs": {"type": "redis"},
@@ -71,8 +71,8 @@ class TestSystemController(
     @parametrize_with_settings({"storage": {"url": "sqlite+aiosqlite:///:memory:"}})
     @parametrize_with_database_urls("sqlite")
     async def test_get_settings_sqlalchemy(self, controller: SystemController):
-        response = await controller.get_settings()
-        assert response.asdict() == {
+        response = as_json(await controller.get_settings())
+        assert response == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "blobs": ANY,
@@ -87,8 +87,8 @@ class TestSystemController(
     @parametrize_with_settings({"applications": ["storage"]})
     @parametrize_with_database_urls("postgresql")
     async def test_get_settings_sqlalchemy_secure(self, controller: SystemController):
-        response = await controller.get_settings()
-        assert response.asdict() == {
+        response = as_json(await controller.get_settings())
+        assert response == {
             "applications": ["harp_apps.storage"],
             "storage": {
                 "enabled": True,
@@ -125,7 +125,7 @@ class TestSystemController(
     @parametrize_with_blob_storages_urls("sql")
     async def test_get_dependencies_success(self, controller: SystemController):
         """Test that get_dependencies returns a dict of installed packages."""
-        response = await controller.get_dependencies()
+        response = as_json(await controller.get_dependencies())
 
         assert "python" in response
         assert isinstance(response["python"], dict)
@@ -145,7 +145,7 @@ class TestSystemController(
             # Simulate a complete failure in dependency detection
             mock_get_deps.side_effect = Exception("Simulated dependency detection failure")
 
-            response = await controller.get_dependencies()
+            response = as_json(await controller.get_dependencies())
 
             # Should return empty dict instead of crashing
             assert response == {"python": {}}

@@ -1,0 +1,1 @@
+Fixed ``make types`` silently dropping the types of a module that fails to import: the generator now exits with an error naming it.

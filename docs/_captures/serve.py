@@ -26,6 +26,9 @@ if __name__ == "__main__":
     from harp.commandline import entrypoint
     from harp.config.builders.system import SystemBuilder
 
+    # The dashboard's response models too: pydantic cannot describe the ``datetime`` of a frozen clock.
+    import harp_apps.dashboard.controllers  # noqa: F401
+
     ignore_system_configuration()
     # Proxy endpoints have no host setting: keep them off the network of whoever runs this.
     SystemBuilder.__init__.__kwdefaults__["hostname"] = "127.0.0.1"
