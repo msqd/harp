@@ -119,7 +119,7 @@ The README is the first page most people read. Before each minor release:
   release, as :doc:`contributors` describes.
 * **README**: reread it against the release. Every claim must hold for this version and match the
   docs; every link must resolve; every path it offers into the docs must still lead somewhere
-  useful. Regenerate its captures and diagrams if the UI or the architecture changed.
+  useful. Regenerate its captures and diagrams (:doc:`../images`) if the UI or the architecture changed.
 
 Fix what is wrong in the same release.
 

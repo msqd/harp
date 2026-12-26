@@ -263,6 +263,9 @@ Documentation
     # Start live-reload documentation server
     make docs-dev
 
+    # Regenerate the diagrams and dashboard captures
+    make docs-assets
+
 The documentation is built with Sphinx and placed in ``docs/_build/html/``.
 
 Benchmarks
