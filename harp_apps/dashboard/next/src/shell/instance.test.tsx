@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { expect, test } from "vitest";
 import { TransactionsPage } from "../pages/TransactionsPage";
@@ -49,6 +49,18 @@ test("says a refresh failed, next to what was loaded", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe(FAILURE);
   expect(instance().getByText("Signed in as jane")).toBeDefined();
   expect(instance().getByText("v1.2.3")).toBeDefined();
+});
+
+test("no longer says a refresh failed once the next one succeeds", async () => {
+  server.use(answer("system/info", "internal-error"));
+  const { client } = renderApp("/transactions");
+  await screen.findByRole("alert");
+
+  server.resetHandlers();
+  await act(() => client.refetchQueries());
+
+  await signedIn();
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
 test("Help opens the documentation of the running version, in another tab", async () => {
@@ -107,6 +119,25 @@ test("a page with child routes keeps its title and its view in the current dashb
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Transactions");
   expect(document.title).toBe("Transactions · HARP Dashboard");
   expect(toCurrent()?.getAttribute("href")).toBe(`${window.location.origin}/transactions`);
+});
+
+test("a child route which says something about itself wins over its parent", async () => {
+  const parent = { title: "Transactions", currentDashboard: "/transactions" };
+  const child = { title: "A transaction", currentDashboard: "/transactions/:id" };
+  renderApp("/transactions/abc", [
+    {
+      path: "/",
+      element: <Shell />,
+      children: [
+        { path: "transactions", handle: parent, children: [{ path: ":id", element: <p>One</p>, handle: child }] },
+      ],
+    },
+  ]);
+  await signedIn();
+
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("A transaction");
+  expect(document.title).toBe("A transaction · HARP Dashboard");
+  expect(toCurrent()?.getAttribute("href")).toBe(`${window.location.origin}/transactions/abc`);
 });
 
 const { update, development_only_settings, ...rest } = success.body;
