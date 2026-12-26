@@ -1,0 +1,1 @@
+The "no flag" filter of the transactions list no longer takes other users' flags into account: the rows, the total and the number of pages are yours only, and pages are full again.

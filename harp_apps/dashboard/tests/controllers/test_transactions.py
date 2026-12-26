@@ -748,3 +748,29 @@ class TestTransactionsInProgressThroughASGI(
         listed = await self._get(client, "/api/transactions")
 
         assert {v["name"]: v["count"] for v in payload["endpoint"]["values"]} == {"a": listed["total"]} == {"a": 1}
+
+
+class TestTransactionsFlagFilterWithoutAuthenticationThroughASGI(
+    TransactionsControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_list_filters_on_the_anonymous_flags(self, controller, client):
+        storage = controller.storage
+        await storage.create_users(["alice"])
+        mine = await self.create_transaction(storage, id="a")
+        theirs = await self.create_transaction(storage, id="b")
+        await storage.set_user_flag(transaction_id=mine.id, username="anonymous", flag=1)
+        await storage.set_user_flag(transaction_id=theirs.id, username="alice", flag=1)
+
+        async def listed(query):
+            response = await client.http_get(f"/api/transactions/?{query}")
+            payload = json.loads(response["body"])
+            return sorted(item["id"] for item in payload["items"]), payload["total"]
+
+        assert await listed("flag=favorite") == (["a"], 1)
+        assert await listed("flag=NULL") == (["b"], 1)
+        assert await listed("flag=favorite,NULL") == (["a", "b"], 2)
+        # an unknown value is ignored by the dashboard: nothing is filtered
+        assert await listed("flag=nope") == (["a", "b"], 2)
