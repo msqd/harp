@@ -16,6 +16,8 @@ from harp.utils.bytes import HEADER_ENCODING, header_bytes
 from harp_apps.http_client.bodies import release_body
 from harp_apps.http_client.extensions import DELIVERY_EXTENSION, HARP_EXTENSION, ON_FORWARD_EXTENSION, Delivery
 
+from .constants import UnexpectedUpgradeResponse
+
 
 def strip_credentials(url: str) -> str:
     """The url without its ``user:password@`` part, safe to log and record."""
@@ -137,6 +139,12 @@ class HttpClientProxyAdapter:
             # The upstream has the body, or never will: the response, sent to the client at its pace, must not keep it.
             release_body(request)
         response.headers.encoding = HEADER_ENCODING  # obs-text must read back as the bytes it was
+
+        # HARP never forwards a client's Upgrade, so an origin has nothing to switch to: relaying a 101 would leave the
+        # client on a connection HARP does not speak the next protocol on.
+        if response.status_code == 101:
+            await response.aclose()
+            raise UnexpectedUpgradeResponse()
 
         # Add cache debugging headers if caching is being used
         if response.extensions.get("hishel_from_cache"):

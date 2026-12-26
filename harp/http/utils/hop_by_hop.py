@@ -20,6 +20,7 @@ HOP_BY_HOP_HEADERS = frozenset(
     {
         "connection",
         "content-length",
+        "http2-settings",
         "keep-alive",
         "proxy-authenticate",
         "proxy-authorization",

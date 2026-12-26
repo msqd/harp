@@ -43,9 +43,18 @@ ERR_REMOTE_STATUS_CODE = 502
 ERR_REMOTE_MESSAGE = "Remote server disconnected"
 ERR_REMOTE_VERBOSE_MESSAGE = "Bad Gateway (remote server disconnected)"
 
+ERR_UNEXPECTED_UPGRADE_STATUS_CODE = 502
+ERR_UNEXPECTED_UPGRADE_MESSAGE = "Unexpected protocol upgrade"
+ERR_UNEXPECTED_UPGRADE_VERBOSE_MESSAGE = "Bad Gateway (remote server answered an unexpected 101 Switching Protocols)"
+
 ERR_SSL_STATUS_CODE = 526
 ERR_SSL_MESSAGE = "Invalid SSL certificate"
 ERR_SSL_VERBOSE_MESSAGE = "Invalid SSL Certificate (certificate verification failed)"
+
+
+class UnexpectedUpgradeResponse(Exception):
+    """The remote server answered ``101 Switching Protocols`` although HARP never asked for an upgrade."""
+
 
 NETWORK_ERRORS = {
     httpcore.NetworkError: (

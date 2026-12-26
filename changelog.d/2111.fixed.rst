@@ -1,0 +1,1 @@
+The proxy no longer forwards ``HTTP2-Settings``, and answers 502 when a remote server sends an unexpected ``101 Switching Protocols`` instead of relaying it and failing to speak the next protocol.
