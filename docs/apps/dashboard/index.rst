@@ -19,6 +19,7 @@ not to ``metrics_port``, which keeps listening on ``[::]``.
     :hidden:
     :maxdepth: 1
 
+    API reference <api>
     Services <services>
     Settings <settings>
     Internals </reference/apps/harp_apps.dashboard>
@@ -146,6 +147,8 @@ Every error of the dashboard API, under ``/api/``, is answered as ``application/
 
 Authentication is checked first, then ``403`` and ``415``, then the path and method.
 
+The routes, their parameters and their answers are in :doc:`api`.
+
 
 Security headers
 ----------------
@@ -187,7 +190,7 @@ combines with the other filters, ``search``, ``from`` and ``to``.
 
 .. code-block:: shell
 
-    $ curl 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
+    $ curl -u 'admin:PASSWORD' 'http://localhost:4080/api/transactions/?tag=client:acme&tag=client:globex&tag=env:prod'
 
 A pair no transaction carries lists nothing. A pair without ``:`` or with an empty key, more than 100 pairs, or more than 20 distinct keys is answered
 ``400``. A key or value holding a NUL byte matches nothing.
@@ -229,7 +232,7 @@ the host lowercased, the path as configured. The filter combines with the other 
 
 .. code-block:: shell
 
-    $ curl 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
+    $ curl -u 'admin:PASSWORD' 'http://localhost:4080/api/transactions/?remote=https://api.example/v1&method=POST'
 
 
 Dev Server
