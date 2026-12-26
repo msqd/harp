@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 
 import TpdexBadge from "Components/Badges/TpdexBadge.tsx"
+import { Duration } from "Pages/Transactions/Components/Duration.tsx"
 import { useSummaryDataQuery } from "Domain/Overview/useSummaryDataQuery.tsx"
 import { renderWithClient } from "tests/utils.tsx"
 
@@ -77,5 +78,15 @@ describe("with a score of zero", () => {
   it("grades the last 24 hours", async () => {
     await renderSummary(0)
     expect(screen.getByTitle("score: 0").textContent).toContain("G")
+  })
+})
+
+describe("a transaction", () => {
+  it("has a badge for a score of zero, none without a score", () => {
+    const { rerender } = render(<Duration duration={1} tpdex={0} cached={false} noCache={false} />)
+    expect(screen.getByTitle("score: 0").textContent).toContain("G")
+
+    rerender(<Duration duration={1} tpdex={null} cached={false} noCache={false} />)
+    expect(screen.queryByTitle(/score:/)).toBeNull()
   })
 })

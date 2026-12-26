@@ -11,6 +11,7 @@ from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.overview import OverviewController, _calculate_mean_tpdex, _format_aggregate
 from harp_apps.storage.services.sql import SqlStorage
+from harp_apps.storage.settings import StorageSettings
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 
 NOW = datetime(2026, 12, 6, 12, 30, tzinfo=UTC)
@@ -170,3 +171,18 @@ def test_every_period_of_a_rate_divides_by_the_time_covered(count, rate, period)
     aggregate = _format_aggregate([], count, "count", covered=timedelta(hours=23, minutes=30))
 
     assert (str(aggregate["rate"]), aggregate["period"]) == (rate, period)
+
+
+class TestSampledStorage(OverviewFiguresTestMixin):
+    @pytest.fixture
+    def controller(self, sql_storage):
+        return OverviewController(storage=sql_storage, settings=StorageSettings(sampling={"rate": 0.1}))
+
+    @parametrize_with_database_urls("sqlite", "postgresql")
+    async def test_the_mean_weighs_the_stored_transactions(self, client: ASGICommunicator, sql_storage: SqlStorage):
+        await self.create_scored(sql_storage, 100, 100, 100)
+        await self.create_scored(sql_storage, 60, ago=timedelta(hours=2))
+
+        body = await self.get(client, "/api/overview")
+
+        assert (body["meanTpdex"], body["count"], body["sampling"]) == (90, 4, {"rate": 0.1})
