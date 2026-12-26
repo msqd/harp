@@ -55,16 +55,12 @@ def _weights(accept_encoding: str) -> dict[str, float]:
     return weights
 
 
-def _resolve_in(root: Path, relative) -> Path | None:
-    """Where ``relative`` leads from ``root``, symbolic links followed, or ``None`` if that is outside of ``root``."""
-    path = Path(os.path.realpath(root / relative))
-    return path if path.is_relative_to(root) else None
-
-
 def _file_in(root: Path, relative) -> Path | None:
-    path = _resolve_in(root, relative)
+    """The file ``relative`` leads to from ``root``, symbolic links followed, or ``None`` if there is none or it is
+    outside of ``root``."""
+    path = Path(os.path.realpath(root / relative))
     # os.path.isfile, unlike Path.is_file, is false for a name the filesystem cannot hold
-    return path if path and os.path.isfile(path) else None
+    return path if path.is_relative_to(root) and os.path.isfile(path) else None
 
 
 def _negotiate(root: Path, file: Path, accept_encoding: str) -> Iterator[tuple[Path, str | None]]:
