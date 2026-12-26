@@ -1,0 +1,1 @@
+Sentry: the example says how to enable the application, a DSN that is malformed or lacks the ``sentry`` extra stops the start with a clear error, and the SDK is no longer loaded without a DSN. (#1547)

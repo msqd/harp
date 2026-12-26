@@ -25,6 +25,15 @@ Storage
   to PostgreSQL directly. Where it is ignored (PgBouncer's ``ignore_startup_parameters`` included), set it on HARP's
   role: ``ALTER ROLE <role> SET timezone = 'UTC'``.
 
+Sentry
+::::::
+
+- **Tracing is off by default**: every request was traced. To keep it so, set ``sentry.traces_sample_rate: 1``. See
+  :doc:`Sentry </apps/contrib/sentry/index>`.
+- **An unusable** ``sentry.dsn`` **is refused**: a DSN that is malformed, or set without the ``sentry`` extra, stops
+  any command that enables the Sentry application (``applications:`` or ``--enable``), ``harp-proxy db:migrate``
+  included, which exits with code 1 where it exited with 0.
+
 .. _upgrading-0-15-1:
 
 Upgrading to 0.15.1
