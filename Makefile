@@ -153,7 +153,7 @@ build-frontend-next: install-frontend-next
 # QA, tests and other CI/CD related stuff
 ########################################################################################################################
 
-.PHONY: preqa qa qa-full types format format-backend format-frontend optimize-images
+.PHONY: preqa qa qa-full types fixtures format format-backend format-frontend optimize-images
 .PHONY: test test-backend test-frontend test-frontend-update test-frontend-ui-update test-e2e-cache test-e2e-cache-baseline test-security-probes
 .PHONY: lint-frontend coverage cloc
 
@@ -171,6 +171,10 @@ qa-nofront:  ## Runs all QA checks without frontend tests.
 types: install-frontend-current  ## Generates frontend types from the python code.
 	$(call execute,$(UV_RUN) bin/generate_types)
 	$(call execute,$(UV_RUN) bin/generate_ts_types)
+	$(call execute,$(MAKE) fixtures)
+
+fixtures:  ## Records the API answers the rebuilt dashboard is tested on; removes the other files of its fixtures/.
+	$(call execute,UPDATE_DASHBOARD_FIXTURES=1 $(PYTEST) harp_apps/dashboard/tests/test_recorded_fixtures.py -q)
 
 format:  ## Formats the full codebase (backend and frontend).
 	$(call execute,$(MAKE) format-backend)
