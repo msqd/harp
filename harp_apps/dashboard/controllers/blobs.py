@@ -33,4 +33,6 @@ class BlobsController(RoutingController):
         except (ValueError, NotImplementedError, RecursionError):
             data = blob.data
 
-        return HttpResponse(data, content_type=content_type, headers=INERT_BLOB_HEADERS)
+        # not "immutable": the body is prettified when served, so an upgrade can change it
+        headers = {**INERT_BLOB_HEADERS, "Cache-Control": "private, max-age=3600"}
+        return HttpResponse(data, content_type=content_type, headers=headers)

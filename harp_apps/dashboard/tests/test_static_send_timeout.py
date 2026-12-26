@@ -10,7 +10,6 @@ from unittest.mock import Mock
 
 import h2.events
 import pytest
-from asgi_middleware_static_file import ASGIMiddlewareStaticFile
 from httpx import AsyncClient
 
 from harp.asgi.kernel import ASGIKernel
@@ -21,6 +20,7 @@ from harp.controllers import DefaultControllerResolver
 from harp.utils.network import Bind, get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
 from harp_apps.dashboard.controllers import DashboardController
+from harp_apps.dashboard.controllers.static import StaticFiles
 from harp_apps.dashboard.settings import DashboardSettings
 from harp_apps.storage.types import IStorage
 
@@ -38,7 +38,7 @@ async def dashboard(tmp_path):
         http_client=Mock(spec=AsyncClient),
     )
     controller._ui_devserver_proxy_controller = None
-    controller._ui_static_middleware = ASGIMiddlewareStaticFile(None, "", [str(tmp_path)])
+    controller._ui_static_files = StaticFiles({"/": tmp_path})
 
     kernel = ASGIKernel(
         resolver=DefaultControllerResolver(default_controller=controller),

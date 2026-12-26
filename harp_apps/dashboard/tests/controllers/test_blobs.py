@@ -32,10 +32,13 @@ class TestBlobsController(
         response = await controller.get("blob-1")
         assert response.status == 200
         assert response.content_type == "application/octet-stream"
+        # not "immutable": a blob is prettified when served, so an upgrade can change what its id answers
+        assert response.headers["cache-control"] == "private, max-age=3600"
 
         response = await controller.get("blob-2")
         assert response.status == 404
         assert response.content_type == "text/plain"
+        assert "cache-control" not in response.headers
 
     @pytest.mark.parametrize(
         "content_type, data",
