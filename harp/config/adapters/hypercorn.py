@@ -599,14 +599,13 @@ def close_idle_connections():
 
 
 def _ignoring_h2c_upgrade(check_protocol):
-    """hypercorn's ``H11Protocol._check_protocol``, ignoring ``Upgrade: h2c`` so requests are served over HTTP/1.1:
-    RFC 9113 (section 3.1) dropped the upgrade (RFC 9110 section 7.8 lets a server ignore it), and hypercorn 0.17
-    crashes on it with h2 4.4+. Prior knowledge (``PRI * HTTP/2.0``) is left to hypercorn."""
-    from hypercorn.protocol.h11 import H2ProtocolAssumedError
+    """hypercorn's ``H11Protocol._check_protocol``, for HTTP/2 prior knowledge only (its preface reads as a ``PRI``
+    request): a client asking for ``Upgrade: h2c`` is answered over HTTP/1.1, as RFC 9110 (section 7.8) allows. RFC 9113
+    (section 3.1) deprecates this upgrade, and hypercorn 0.17 fails on it since h2 4.3."""
 
-    async def check(self, event):
-        if event.method == b"PRI" and event.target == b"*" and event.http_version == b"2.0":
-            raise H2ProtocolAssumedError(b"PRI * HTTP/2.0\r\n\r\n" + self.connection.trailing_data[0])
+    async def check(self, request):
+        if request.method == b"PRI" and b"upgrade" not in dict(request.headers):
+            await check_protocol(self, request)
 
     check.patched = True
     return check
@@ -624,7 +623,7 @@ def contain_connection_failures():
 
 
 def ignore_h2c_upgrade():
-    """A client asking for the removed ``Upgrade: h2c`` is answered over HTTP/1.1 instead of receiving ``101`` and
+    """A client asking for the deprecated ``Upgrade: h2c`` is answered over HTTP/1.1 instead of receiving ``101`` and
     losing its connection. Written for hypercorn 0.17, the version pinned."""
     from hypercorn.protocol.h11 import H11Protocol
 

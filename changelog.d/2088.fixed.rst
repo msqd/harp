@@ -1,1 +1,1 @@
-Ignore cleartext HTTP/2 upgrade requests (``Upgrade: h2c``) and answer them over HTTP/1.1 instead of sending ``101`` and cutting the connection on Hypercorn 0.17 with ``h2`` 4.4+. HTTP/2 prior knowledge and WebSocket upgrades are unchanged.
+Answer requests asking for a cleartext HTTP/2 upgrade (``Upgrade: h2c``) over HTTP/1.1 instead of cutting their connection. Java's ``HttpClient`` sends it by default on ``http://`` URLs, as does ``curl --http2``; their requests without a body failed since 0.9.0. HTTP/2 with prior knowledge and WebSockets are unchanged.
