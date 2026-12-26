@@ -16,6 +16,13 @@ range.
 * **Transactions Overview**: Detailed transaction count and errors over the selected time range. If you have more than
   one endpoint, one graph per endpoint will be available too.
 
+The top metrics show 24 hourly buckets, the current, unfinished one included: their rates are divided by the time from
+the start of the first bucket to now, between 23 and 24 hours. Days are UTC days, labelled with their UTC date; hours
+are shown in the browser's time zone.
+
+A period without any scored transaction has no score: no grade is shown (``null`` in the API, see
+:doc:`performances`).
+
 
 .. _dashboard-overview-sampling:
 

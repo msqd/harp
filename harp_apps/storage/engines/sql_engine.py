@@ -14,7 +14,7 @@ def create_async_engine(url: Union[str, URL], **kw: Any) -> AsyncEngine:
     url = make_url(url)
     kw.setdefault("connect_args", {})
 
-    if url.get_dialect() == "postgresql":
+    if url.get_backend_name() == "postgresql":
         kw["connect_args"].setdefault("server_settings", {})
         # This is necessary so that postgres always send back utc datetimes, we'll handle timezone specific logic
         # ourselves to avoid differences between environments. Override at your own risk.

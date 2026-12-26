@@ -1,0 +1,1 @@
+PostgreSQL sessions run in UTC, as intended: with a server, database or role in another time zone, the dashboard overview no longer misses traffic and scores.

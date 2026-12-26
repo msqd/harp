@@ -26,9 +26,12 @@ echarts.use([
   VisualMapComponent,
 ])
 
-const tooltipFormatter = (params: { name: string; value: number }[]) => {
+const tooltipFormatter = (params: { name: string; value?: number | null }[]) => {
   const tpdexSerie = params[0]
   let tooltipContent = `<strong>${tpdexSerie.name}</strong><br/>`
+  if (tpdexSerie.value === undefined || tpdexSerie.value === null) {
+    return `${tooltipContent}<small>No score</small>`
+  }
   const rating = getTpdexRating(tpdexSerie.value)
   tooltipContent += `<small>Average TPDEX: ${tpdexSerie.value} (${rating.label})</small>`
   return tooltipContent
@@ -39,7 +42,16 @@ const tickFormatter = (tick: string) => {
   return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
 }
 
-const SummaryPerformancesChart = ({ data }: { data: { value: number; datetime: string }[] }) => {
+// The line shows no symbol, and it takes two neighbours to draw one: a scored hour between two without a score would
+// not be seen at all.
+const toPoints = (data: { value: number | null }[]) =>
+  data.map(({ value }, i) =>
+    value !== null && (data[i - 1]?.value ?? null) === null && (data[i + 1]?.value ?? null) === null
+      ? { value, symbol: "circle", symbolSize: 6 }
+      : { value },
+  )
+
+const SummaryPerformancesChart = ({ data }: { data: { value: number | null; datetime: string }[] }) => {
   const echartOptions = {
     ...defaultEchartOptions,
     grid: {
@@ -62,10 +74,12 @@ const SummaryPerformancesChart = ({ data }: { data: { value: number; datetime: s
     },
     series: [
       {
-        data: data.map((x) => x.value),
+        data: toPoints(data),
         type: "line",
         smooth: true,
         symbol: "none",
+        // else echarts skips the symbols of the hours whose label does not fit
+        showAllSymbol: true,
         lineStyle: {
           width: 4,
         },

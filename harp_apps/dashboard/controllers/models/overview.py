@@ -13,8 +13,8 @@ class OverviewBucket(_Response):
     errors: int | None
     cached: int
     meanDuration: Number | None
-    #: A string on PostgreSQL, which averages integers as decimals.
-    meanTpdex: Number | Decimal | None
+    #: ``null`` without a scored transaction.
+    meanTpdex: Number | None
     #: The storage dropped items during this period: what it holds is only a part of the traffic.
     partial: bool
     #: How many items were dropped, per kind. Only there on partial buckets.
@@ -35,8 +35,8 @@ class Overview(_Response):
     errors: OverviewErrors
     count: int
     meanDuration: Number
-    #: A string on PostgreSQL, unless no bucket has a score: then the number 100.
-    meanTpdex: Number | Decimal
+    #: ``null`` without a scored transaction.
+    meanTpdex: Number | None
     timeRange: Literal["1h", "24h", "7d", "1m", "1y"]
     sampling: OverviewSampling
 
@@ -46,9 +46,15 @@ class SummaryPoint(_Response):
     value: int
 
 
+class SummaryScore(_Response):
+    datetime: DateTime
+    #: ``null`` without a scored transaction.
+    value: int | None
+
+
 class SummaryTpdex(_Response):
-    mean: int
-    data: list[SummaryPoint]
+    mean: int | None
+    data: list[SummaryScore]
 
 
 class SummaryRate(_Response):
