@@ -9,7 +9,7 @@ from .base import Base, Repository, with_session
 class Metric(Base):
     __tablename__ = "metrics"
 
-    id = mapped_column(Integer(), primary_key=True, unique=True, autoincrement=True)
+    id = mapped_column(Integer(), primary_key=True, autoincrement=True)
     name = mapped_column(String(255), unique=True, nullable=False)
 
 

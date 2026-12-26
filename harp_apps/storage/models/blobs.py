@@ -23,7 +23,7 @@ class Blob(Base):
     # keyed by a sha1 hexdigest (40 characters) and HTTP cache entries by hishel, which uses sha256
     # (64). PostgreSQL enforces the declared width, so sizing this to one of the two makes
     # the other fail its insert.
-    id = mapped_column(String(64), primary_key=True, unique=True)
+    id = mapped_column(String(64), primary_key=True)
     data = mapped_column(LargeBinary())
     content_type = mapped_column(String(64))
     created_at = mapped_column(TIMESTAMP(timezone=True), server_default=func.now())
