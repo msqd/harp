@@ -1,3 +1,7 @@
+# The Sentry application is not enabled by default. --enable adds it to the applications HARP runs:
+#
+#   harp-proxy server --example sentry --enable harp_apps.contrib.sentry
+#
 sentry:
   # Replace with your own project's DSN (Sentry > Settings > Client Keys).
   dsn: https://examplePublicKey@o0.ingest.sentry.io/0
