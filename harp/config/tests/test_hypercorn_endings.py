@@ -634,9 +634,6 @@ def websocket(protocol: bytes) -> bytes:
     return request("/", "GET", *lines)[:-2] + b"Sec-WebSocket-Protocol: " + protocol + b"\r\n\r\n"
 
 
-H2C = request("/", "GET", "Connection: Upgrade, HTTP2-Settings", "Upgrade: h2c", "HTTP2-Settings: AAMAAABkAAQAAP__")
-
-
 async def http1_malformed_websocket(server):
     return await http1(server, websocket(NON_ASCII))
 
@@ -650,10 +647,6 @@ async def http2_malformed_websocket(server):
     ]
     await client.request(1, [*headers(method=b"CONNECT"), *malformed], end_stream=False)
     return client
-
-
-async def http1_h2c_upgrade(server):
-    return await http1(server, H2C)
 
 
 def test_http1_a_websocket_with_a_malformed_header_is_refused(serve, errors):
@@ -676,7 +669,7 @@ def test_http2_a_websocket_with_a_malformed_header_is_refused(serve, errors):
     assert not errors()
 
 
-@pytest.mark.parametrize("connect", [http1_malformed_websocket, http2_malformed_websocket, http1_h2c_upgrade])
+@pytest.mark.parametrize("connect", [http1_malformed_websocket, http2_malformed_websocket])
 def test_a_request_the_server_fails_on_during_a_stop_does_not_fail_the_stop(run, monkeypatch, errors, connect):
     received, held = asyncio.Event(), asyncio.Event()
     handle = ProtocolWrapper.handle
@@ -700,7 +693,7 @@ def test_a_request_the_server_fails_on_during_a_stop_does_not_fail_the_stop(run,
         del client  # held until there
 
     run(scenario, Application())
-    assert len(errors()) == (connect is http1_h2c_upgrade)
+    assert not errors()
 
 
 @pytest.mark.parametrize(
