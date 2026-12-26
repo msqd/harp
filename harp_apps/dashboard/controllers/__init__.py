@@ -96,15 +96,15 @@ class DashboardController(RoutingController):
         settings: DashboardSettings,
         http_client: AsyncClient,
         router: Router = None,
-        blobs: BlobsController = None,
-        overview: OverviewController = None,
-        system: SystemController = None,
-        transactions: TransactionsController = None,
+        *,
+        blobs: BlobsController,
+        overview: OverviewController,
+        system: SystemController,
+        transactions: TransactionsController,
     ):
         super().__init__(router=router, handle_errors=False)
         for controller in (blobs, overview, system, transactions):
-            if controller:
-                self._add_routes_of(controller)
+            self._add_routes_of(controller)
 
         # context for usage in handlers
         self.http_client = http_client

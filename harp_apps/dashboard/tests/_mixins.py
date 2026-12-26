@@ -3,7 +3,7 @@ from copy import deepcopy
 import pytest
 
 from harp.config import ConfigurationBuilder
-from harp.controllers import ProxyControllerResolver
+from harp.controllers import ProxyControllerResolver, RoutingController
 
 from ..controllers.system import SystemController
 
@@ -42,6 +42,11 @@ class SystemControllerTestFixtureMixin:
             )
         finally:
             await system.dispose()
+
+
+def no_sub_controllers() -> dict:
+    """The sub-controllers a DashboardController requires, serving no route."""
+    return {name: RoutingController() for name in ("blobs", "overview", "system", "transactions")}
 
 
 def parametrize_with_settings(*args):
