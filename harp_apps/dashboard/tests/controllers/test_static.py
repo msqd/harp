@@ -45,13 +45,18 @@ class Response:
         self.body = b"".join(message.get("body", b"") for message in bodies)
 
 
+async def connected():
+    """The ASGI receive of a client that stays."""
+    await asyncio.Event().wait()
+
+
 async def request(static, path, *, method="GET", headers=None):
     messages = []
 
     async def asgi_send(message):
         messages.append(message)
 
-    await static(HttpRequest(method=method, path=path, headers=headers or {}), asgi_send)
+    await static(HttpRequest(method=method, path=path, headers=headers or {}), asgi_send, connected)
     return Response(messages)
 
 
@@ -104,8 +109,9 @@ async def test_the_etag_is_strong_and_follows_the_content_not_the_timestamp(stat
     index = build / "index.html"
     first = await request(static, "/")
     stat = index.stat()
-    index.write_bytes(INDEX.replace(b"HARP", b"HAR2"))
-    os.utime(index, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    while index.stat().st_ctime_ns == stat.st_ctime_ns:  # the clock of the filesystem ticks every few milliseconds
+        index.write_bytes(INDEX.replace(b"HARP", b"HAR2"))
+        os.utime(index, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
     second = await request(static, "/")
 
@@ -441,7 +447,7 @@ async def messages_of(static, path, *, method="GET", headers=None, after_each=la
         messages.append(message)
         after_each(message)
 
-    await static(HttpRequest(method=method, path=path, headers=headers or {}), asgi_send)
+    await static(HttpRequest(method=method, path=path, headers=headers or {}), asgi_send, connected)
     return [message for message in messages if message["type"] == "http.response.body"]
 
 
@@ -453,15 +459,57 @@ async def test_a_file_is_sent_in_blocks(static, large):
     assert [message.get("more_body", False) for message in bodies] == [True] * (len(bodies) - 1) + [False]
 
 
-async def test_a_file_replaced_during_a_transfer_is_sent_as_it_was(static, large):
-    def replace(message):
+def _replace(file):
+    (file.parent / "new").write_bytes(LARGE[::-1])
+    (file.parent / "new").replace(file)
+
+
+def _rewrite_in_place(file):
+    stat = file.stat()
+    file.write_bytes(LARGE[::-1])
+    os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
+def _grow(file):
+    with file.open("ab") as handle:
+        handle.write(b"more")
+
+
+def _replace_by_a_link(file):
+    file.rename(file.parent / "moved")
+    file.symlink_to(file.parent / "moved")
+
+
+@pytest.mark.parametrize("change", [_replace, _rewrite_in_place, _grow, _replace_by_a_link, Path.unlink])
+async def test_a_file_changed_during_a_transfer_leaves_the_response_unfinished(static, large, opened, change):
+    bodies = []
+
+    def change_once(message):
         if message["type"] == "http.response.body":
-            (large.parent / "new").write_bytes(b"new")
-            (large.parent / "new").replace(large)
+            bodies.append(message["body"])
+            if len(bodies) == 2:
+                change(large)
 
-    bodies = await messages_of(static, "/large.bin", after_each=replace)
+    messages = await messages_of(static, "/large.bin", after_each=change_once)
 
-    assert b"".join(message["body"] for message in bodies) == LARGE
+    # no last message, and nothing of another version
+    assert [message["more_body"] for message in messages] == [True, True]
+    assert b"".join(bodies) == LARGE[: 2 * BLOCK]
+    assert all(file.closed for file in opened)
+
+
+async def test_a_file_changed_while_its_last_block_is_read_leaves_the_response_unfinished(
+    static, build, opened, monkeypatch
+):
+    original = SpyFile.read
+
+    def change_then_read(file, *args):
+        (build / "favicon.ico").write_bytes(b"ICON")
+        return original(file, *args)
+
+    monkeypatch.setattr(SpyFile, "read", change_then_read)
+
+    assert await messages_of(static, "/favicon.ico") == []
 
 
 @pytest.mark.parametrize("size", [0, BLOCK, BLOCK + 1])
@@ -475,17 +523,6 @@ async def test_a_file_truncated_during_a_transfer_leaves_the_response_unfinished
     # no last message: the server closes the connection rather than let the body pass for a whole one
     assert all(message["more_body"] for message in bodies)
     assert sum(len(message["body"]) for message in bodies) < len(LARGE)
-
-
-async def test_a_file_grown_during_a_transfer_is_cut_at_the_announced_length(static, large):
-    def grow(message):
-        if message["type"] == "http.response.body":
-            with large.open("ab") as file:
-                file.write(b"more")
-
-    bodies = await messages_of(static, "/large.bin", after_each=grow)
-
-    assert b"".join(message["body"] for message in bodies) == LARGE
 
 
 async def test_an_empty_file_is_sent_whole(static, build):
@@ -529,7 +566,7 @@ async def test_a_file_whose_read_fails_is_not_found(static, opened, monkeypatch)
     monkeypatch.setattr(SpyFile, "readinto", fail)
 
     assert_not_found(await request(static, "/favicon.ico"))
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
 @pytest.mark.parametrize(
@@ -558,13 +595,13 @@ async def test_head_and_304_start_no_transfer(static, large, opened, method, hea
 
     assert [message["body"] for message in bodies] == [b""]
     assert not bodies[0].get("more_body", False)
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
 async def test_the_file_is_closed_once_sent(static, large, opened):
     await request(static, "/large.bin")
 
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
 async def test_the_file_is_closed_when_the_client_is_gone(static, large, opened):
@@ -575,7 +612,7 @@ async def test_the_file_is_closed_when_the_client_is_gone(static, large, opened)
     with pytest.raises(ConnectionResetError):
         await messages_of(static, "/large.bin", after_each=gone)
 
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
 @pytest.mark.parametrize("stuck_at", ["http.response.start", "http.response.body"])
@@ -587,9 +624,9 @@ async def test_the_file_is_closed_when_the_client_is_cut_by_the_send_timeout(sta
     send = timed_send(never_taken, send_timeout=0.05, min_send_rate=0)
 
     with pytest.raises(SendTimedOut):
-        await static(HttpRequest(path="/large.bin"), send)
+        await static(HttpRequest(path="/large.bin"), send, connected)
 
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
 async def test_the_file_is_closed_when_cancelled_during_its_transfer(static, large, opened):
@@ -600,38 +637,130 @@ async def test_the_file_is_closed_when_cancelled_during_its_transfer(static, lar
             sending.set()
             await asyncio.Event().wait()
 
-    task = asyncio.create_task(static(HttpRequest(path="/large.bin"), never_taken))
+    task = asyncio.create_task(static(HttpRequest(path="/large.bin"), never_taken, connected))
     await asyncio.wait_for(sending.wait(), 5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)
 
 
-async def test_the_file_is_closed_when_cancelled_while_it_is_hashed(static, large, opened, monkeypatch):
-    hashing, cancelled = threading.Event(), threading.Event()
+class Client:
+    """The ASGI receive of a client which leaves when told to."""
+
+    def __init__(self):
+        self.gone = asyncio.Event()
+
+    async def __call__(self):
+        await self.gone.wait()
+        return {"type": "http.disconnect"}
+
+
+@pytest.fixture
+def held(monkeypatch):
+    """Holds the reads of the handler, the first one having started, until released."""
+    started, released = threading.Event(), threading.Event()
     original = SpyFile.readinto
 
-    def held(file, buffer):
-        hashing.set()
-        cancelled.wait(5)
+    def readinto(file, buffer):
+        started.set()
+        released.wait(10)
         return original(file, buffer)
 
-    monkeypatch.setattr(SpyFile, "readinto", held)
+    monkeypatch.setattr(SpyFile, "readinto", readinto)
+    yield started, released
+    released.set()
 
-    task = asyncio.create_task(static(HttpRequest(path="/large.bin"), AsyncMock()))
-    await asyncio.to_thread(hashing.wait, 5)
-    task.cancel()
-    cancelled.set()
-    with pytest.raises(asyncio.CancelledError):
-        await task
 
-    async def closed():
-        while not opened[0].closed:
-            await asyncio.sleep(0.01)
+@pytest.mark.parametrize("ended_by", ["reset", "cancellation"])
+async def test_requests_ended_early_leave_nothing_behind_but_the_read_in_progress(
+    static, large, opened, held, ended_by
+):
+    started, released = held
+    client, messages = Client(), []
 
-    await asyncio.wait_for(closed(), 5)
+    async def asgi_send(message):
+        messages.append(message)
+
+    requests = [asyncio.create_task(static(HttpRequest(path="/large.bin"), asgi_send, client)) for _ in range(200)]
+    assert await asyncio.to_thread(started.wait, 5)
+    if ended_by == "reset":
+        client.gone.set()
+    else:
+        for task in requests:
+            task.cancel()
+    # they end without waiting for the read in progress
+    done, pending = await asyncio.wait(requests, timeout=5)
+    released.set()
+    assert not pending
+    assert (await request(static, "/")).body == INDEX  # served after whatever they left
+
+    assert messages == []
+    assert [file.path.name for file in opened] == ["large.bin", "index.html", "index.html"]
+    assert all(file.closed for file in opened)
+
+
+async def test_a_client_gone_during_a_transfer_ends_it(static, large, opened):
+    client, bodies = Client(), []
+
+    async def asgi_send(message):
+        if message["type"] == "http.response.body":
+            bodies.append(message)
+            client.gone.set()
+            await asyncio.sleep(0.01)  # the server still takes what is sent to a client that is gone
+
+    await static(HttpRequest(path="/large.bin"), asgi_send, client)
+
+    assert [message["more_body"] for message in bodies] == [True]
+    assert len(opened) == 2  # hashed, then one block
+
+
+async def test_the_default_thread_pool_is_left_to_the_others(static, large, opened, held):
+    started, _ = held
+    requests = [asyncio.create_task(static(HttpRequest(path="/large.bin"), AsyncMock(), connected)) for _ in range(100)]
+    try:
+        assert await asyncio.wait_for(asyncio.to_thread(started.wait, 5), 5)
+        await asyncio.wait_for(asyncio.to_thread(lambda: None), 5)
+    finally:
+        for task in requests:
+            task.cancel()
+
+
+@pytest.fixture
+def hashed(monkeypatch):
+    """The name of each file the handler hashes."""
+    names = []
+    original = static_module.hashlib.file_digest
+
+    def spy(file, algorithm):
+        names.append(file.path.name)
+        return original(file, algorithm)
+
+    monkeypatch.setattr(static_module.hashlib, "file_digest", spy)
+    return names
+
+
+async def test_a_version_of_a_file_is_hashed_once(static, large, opened, hashed):
+    responses = await asyncio.gather(*(request(static, "/large.bin") for _ in range(20)))
+
+    assert {response.body for response in responses} == {LARGE}
+    assert hashed == ["large.bin"]
+
+    _replace(large)
+    changed = await request(static, "/large.bin")
+    assert changed.headers["etag"] != responses[0].headers["etag"]
+    assert hashed == ["large.bin"] * 2
+
+
+async def test_a_bounded_number_of_hashes_is_kept(static, opened, hashed, monkeypatch):
+    monkeypatch.setattr(static_module, "MAX_ETAGS", 2)
+
+    for path in ("/favicon.ico", "/", HASHED, HASHED, "/", "/favicon.ico"):
+        await request(static, path)
+
+    # the oldest one was forgotten
+    assert hashed == ["favicon.ico", "index.html", "index-Cp_P-mlM.js", "favicon.ico"]
 
 
 async def test_a_link_put_in_place_between_the_check_and_the_read_is_not_followed(static, secret, monkeypatch):
@@ -659,4 +788,4 @@ async def test_a_read_failing_during_a_transfer_leaves_the_response_unfinished(s
     bodies = await messages_of(static, "/large.bin", after_each=fail_after_the_first_block)
 
     assert [message["more_body"] for message in bodies] == [True]
-    assert [file.closed for file in opened] == [True]
+    assert opened and all(file.closed for file in opened)

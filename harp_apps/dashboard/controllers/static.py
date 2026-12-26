@@ -3,12 +3,14 @@ import hashlib
 import mimetypes
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from email.utils import formatdate
 from pathlib import Path
-from typing import BinaryIO, Iterable, Iterator, NamedTuple
+from typing import BinaryIO, Iterator, NamedTuple
 from urllib.parse import unquote
 
-from asgiref.typing import ASGISendCallable
+from asgiref.typing import ASGIReceiveCallable, ASGISendCallable
 
 from harp import get_logger
 from harp.asgi.bridge.responses import MAX_SEND_SLICE
@@ -29,7 +31,14 @@ SIBLING_SUFFIXES = {"br": ".br", "gzip": ".gz"}
 #: longer one is not looked up at all.
 MAX_PATH_LENGTH = 1024
 
+#: How many hashes of files are remembered, the oldest one forgotten first: several times the files of a build.
+MAX_ETAGS = 1024
+
 QVALUE = re.compile(r"0(\.[0-9]{0,3})?|1(\.0{0,3})?")
+
+# Files are only opened in this thread, each time for one hash or one block: however many requests wait for it, one file
+# is open, one hash is computed, and the default executor is left to the proxy.
+_READER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="harp-dashboard-static")
 
 
 def _weights(accept_encoding: str) -> dict[str, float]:
@@ -77,30 +86,30 @@ def _no_follow(path: str, flags: int) -> int:
     return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0))
 
 
-class _Opened(NamedTuple):
-    """A file open for reading, and what was read of it to describe it."""
+class _File(NamedTuple):
+    """A version of a file: another file put in its place, or the same one once written to, is not equal to it."""
 
-    handle: BinaryIO
-    coding: str | None
-    etag: str
-    length: int
-    modified: float
+    path: Path
+    device: int
+    inode: int
+    size: int
+    modified_ns: int
+    changed_ns: int  # unlike the modification time, no program sets it back
+
+    @classmethod
+    def of(cls, path: Path, handle: BinaryIO) -> "_File":
+        stat = os.fstat(handle.fileno())
+        return cls(path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
 
 
-def _open_first(candidates: Iterable[tuple[Path, str | None]]) -> _Opened | None:
-    """The first candidate that can be read, if any. It is hashed in blocks, never held whole, and described from the
-    handle that will send it: a file replaced meanwhile changes nothing."""
-    for path, coding in candidates:
-        try:
-            handle = open(path, "rb", opener=_no_follow)
-        except OSError:
-            continue
-        try:
-            # from the content, not the modification time: two releases can ship equal timestamps and sizes
-            etag = f'"{hashlib.file_digest(handle, "sha256").hexdigest()[:32]}"'
-            return _Opened(handle, coding, etag, handle.tell(), os.fstat(handle.fileno()).st_mtime)
-        except OSError:
-            handle.close()
+def _read_block(file: _File, offset: int) -> bytes | None:
+    """One block of a file, or ``None`` if it cannot be read or is not the same version any more."""
+    with suppress(OSError), open(file.path, "rb", opener=_no_follow) as handle:
+        handle.seek(offset)
+        block = handle.read(MAX_SEND_SLICE)
+        # once read: a change made meanwhile is seen too
+        if _File.of(file.path, handle) == file:
+            return block
     return None
 
 
@@ -113,28 +122,27 @@ def _plain(status: int, message: str, headers: dict | None = None) -> tuple[int,
     )
 
 
-async def _send_file(handle: BinaryIO, length: int, asgi_send: ASGISendCallable):
-    """Sends ``length`` bytes of an open file, one block at a time, each read once the previous one is taken."""
-    while True:
+class _ClientGone(Exception):
+    """The client left before the end of its response."""
+
+
+async def _disconnected(asgi_receive: ASGIReceiveCallable):
+    while (await asgi_receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _read(client_gone: asyncio.Future, function, *args):
+    """Calls ``function`` in the reading thread. Raises :class:`_ClientGone` as soon as the client leaves: the server
+    does not cancel its request. A call still waiting for the thread is then dropped."""
+    if not client_gone.done():
+        call = asyncio.get_running_loop().run_in_executor(_READER, function, *args)
         try:
-            block = await asyncio.to_thread(handle.read, min(length, MAX_SEND_SLICE))
-        except OSError:
-            block = b""
-        if length and not block:
-            # truncated since it was hashed, or unreadable: left without its last message, so that the server closes
-            # the connection
-            logger.warning("Static file not read to its end during its transfer.", path=handle.name)
-            return
-        length -= len(block)
-        more_body = length > 0
-        await asgi_send({"type": "http.response.body", "body": block, "more_body": more_body})
-        if not more_body:
-            return
-
-
-def _close(body: bytes | BinaryIO):
-    if not isinstance(body, bytes):
-        body.close()
+            await asyncio.wait({call, client_gone}, return_when=asyncio.FIRST_COMPLETED)
+            if call.done():
+                return call.result()
+        finally:
+            call.cancel()
+    raise _ClientGone()
 
 
 class StaticFiles:
@@ -149,68 +157,88 @@ class StaticFiles:
             key=lambda item: len(item[0]),
             reverse=True,
         )
+        self._etags: dict[_File, str] = {}
 
-    async def __call__(self, request: HttpRequest, asgi_send: ASGISendCallable):
+    async def __call__(self, request: HttpRequest, asgi_send: ASGISendCallable, asgi_receive: ASGIReceiveCallable):
+        client_gone = asyncio.ensure_future(_disconnected(asgi_receive))
+        try:
+            await self._serve(request, asgi_send, client_gone)
+        except _ClientGone:
+            pass
+        finally:
+            client_gone.cancel()
+
+    async def _serve(self, request: HttpRequest, asgi_send: ASGISendCallable, client_gone: asyncio.Future):
         if_none_match = ",".join(request.headers.getall("if-none-match", []))
         accept_encoding = ",".join(request.headers.getall("accept-encoding", []))
-        responding = asyncio.ensure_future(
-            asyncio.to_thread(self._respond, request.method, request.path, if_none_match, accept_encoding)
+        status, headers, body = await _read(
+            client_gone, self._respond, request.method, request.path, if_none_match, accept_encoding
         )
-        try:
-            status, headers, body = await asyncio.shield(responding)
-        except asyncio.CancelledError:
-            # the thread goes on, and may still open a file
-            responding.add_done_callback(lambda done: done.exception() or _close(done.result()[2]))
-            raise
-        try:
-            await asgi_send(
-                {
-                    "type": "http.response.start",
-                    "status": status,
-                    "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
-                }
-            )
-            if isinstance(body, bytes):
-                await asgi_send({"type": "http.response.body", "body": b"" if request.method == "HEAD" else body})
-            else:
-                await _send_file(body, int(headers["Content-Length"]), asgi_send)
-        finally:
-            _close(body)
+        await asgi_send(
+            {
+                "type": "http.response.start",
+                "status": status,
+                "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+            }
+        )
+        if isinstance(body, bytes):
+            await asgi_send({"type": "http.response.body", "body": b"" if request.method == "HEAD" else body})
+            return
+        for offset in range(0, max(body.size, 1), MAX_SEND_SLICE):
+            block = await _read(client_gone, _read_block, body, offset)
+            if block is None:
+                # left without its last message, so that the server closes the connection
+                logger.warning("Static file changed or unreadable during its transfer.", path=str(body.path))
+                return
+            more_body = offset + MAX_SEND_SLICE < body.size
+            await asgi_send({"type": "http.response.body", "body": block, "more_body": more_body})
 
     def _respond(
         self, method: str, path: str, if_none_match: str, accept_encoding: str
-    ) -> tuple[int, dict, bytes | BinaryIO]:
-        """The response to send. Its body is the open file when it is one to transfer."""
+    ) -> tuple[int, dict, bytes | _File]:
+        """The response to send. Its body is the file when it is one to transfer."""
         if method not in ("GET", "HEAD"):
             return _plain(405, "Method not allowed.", {"Allow": "GET, HEAD"})
         if not (found := self._find(path)):
             return _plain(404, "Not found.")
-        root, file = found
+        root, path = found
 
-        if not (opened := _open_first(_negotiate(root, file, accept_encoding))):
+        # the first candidate that can be read
+        for candidate, coding in _negotiate(root, path, accept_encoding):
+            with suppress(OSError):
+                file, etag = self._describe(candidate)
+                break
+        else:
             return _plain(404, "Not found.")
-        handle, coding, etag, length, modified = opened
 
-        hashed = HASHED_ASSET.fullmatch(file.relative_to(root).as_posix())
+        hashed = HASHED_ASSET.fullmatch(path.relative_to(root).as_posix())
         headers = {
             "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache",
             "ETag": etag,
-            "Last-Modified": formatdate(modified, usegmt=True),
+            "Last-Modified": formatdate(file.modified_ns / 1e9, usegmt=True),
             "Vary": "Accept-Encoding",
         }
         if if_none_match.strip() == "*" or etag in OPAQUE_TAG.findall(if_none_match):
-            handle.close()
             return 304, headers, b""
 
-        headers["Content-Type"] = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        headers["Content-Length"] = str(length)
+        headers["Content-Type"] = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        headers["Content-Length"] = str(file.size)
         if coding:
             headers["Content-Encoding"] = coding
-        if method == "HEAD":
-            handle.close()
-            return 200, headers, b""
-        handle.seek(0)
-        return 200, headers, handle
+        return 200, headers, b"" if method == "HEAD" else file
+
+    def _describe(self, path: Path) -> tuple[_File, str]:
+        """The current version of a file and its entity tag, hashed in blocks once per version."""
+        with open(path, "rb", opener=_no_follow) as handle:
+            # taken before the hash: if the file changes meanwhile, it is not of this version any more, and not sent
+            file = _File.of(path, handle)
+            if file not in self._etags:
+                # from the content, not the modification time: two releases can ship equal timestamps and sizes
+                etag = f'"{hashlib.file_digest(handle, "sha256").hexdigest()[:32]}"'
+                if len(self._etags) >= MAX_ETAGS:
+                    del self._etags[next(iter(self._etags))]
+                self._etags[file] = etag
+        return file, self._etags[file]
 
     def _find(self, path: str) -> tuple[Path, Path] | None:
         """The build a request path belongs to and the file it gets there, if any."""

@@ -212,7 +212,7 @@ class DashboardController(RoutingController):
         # Is this a prebuilt static asset? They are written straight to asgi_send, so this ties the controller to the
         # underlying webserver protocol.
         if self._ui_static_files and not request.path.startswith("/api/") and hasattr(request._impl, "asgi_receive"):
-            await self._ui_static_files(request, asgi_send)
+            await self._ui_static_files(request, asgi_send, request._impl.asgi_receive)
             return AlreadyHandledHttpResponse()
 
         try:

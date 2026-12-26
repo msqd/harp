@@ -1,3 +1,4 @@
+import asyncio
 from typing import cast
 from unittest.mock import AsyncMock, Mock
 
@@ -30,6 +31,11 @@ def _create_controller(settings: DashboardSettings = None):
     )
     controller._ui_devserver_proxy_controller = None
     return controller
+
+
+async def _connected():
+    """The ASGI receive of a client that stays."""
+    await asyncio.Event().wait()
 
 
 def _assert_security_headers(headers):
@@ -105,7 +111,7 @@ async def test_static_assets_carry_security_headers(tmp_path, method, path, head
         sent.append(message)
 
     scope = {"type": "http", "method": method, "path": path, "headers": headers}
-    await controller(HttpRequest(HttpRequestAsgiBridge(scope, AsyncMock())), asgi_send)
+    await controller(HttpRequest(HttpRequestAsgiBridge(scope, _connected)), asgi_send)
 
     start = next(message for message in sent if message["type"] == "http.response.start")
     assert start["status"] == status
@@ -144,7 +150,7 @@ async def test_an_unreadable_static_file_is_not_found_with_the_security_headers(
         sent.append(message)
 
     scope = {"type": "http", "method": "GET", "path": "/", "headers": []}
-    await controller(HttpRequest(HttpRequestAsgiBridge(scope, AsyncMock())), asgi_send)
+    await controller(HttpRequest(HttpRequestAsgiBridge(scope, _connected)), asgi_send)
 
     assert sent[0]["status"] == 404
     _assert_security_headers(CIMultiDict((k.decode(), v.decode()) for k, v in sent[0]["headers"]))

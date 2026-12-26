@@ -147,3 +147,40 @@ async def test_a_file_shortened_during_its_transfer_never_ends_the_http2_stream(
         writer.close()
 
     assert ended_as is not h2.events.StreamEnded
+
+
+@pytest.fixture
+def open_files(monkeypatch):
+    """How many static files are open, recorded at each opening."""
+    files, counts = [], []
+
+    def spy(path, mode, opener=None):
+        files.append(io.BufferedReader(io.FileIO(path, opener=opener)))
+        counts.append(sum(not file.closed for file in files))
+        return files[-1]
+
+    monkeypatch.setattr(static, "open", spy, raising=False)
+    return counts
+
+
+async def test_http2_requests_reset_at_once_do_not_pile_up_open_files(dashboard, open_files):
+    reader, writer, connection = await _h2_client(dashboard, window=65535)
+    for stream_id in range(1, 601, 2):
+        _get(connection, b"/app.js", stream_id=stream_id)
+        connection.reset_stream(stream_id)
+    _get(connection, b"/", stream_id=601)
+    writer.write(connection.data_to_send())
+
+    async def answered():
+        while data := await reader.read(65535):
+            for event in connection.receive_data(data):
+                if isinstance(event, h2.events.StreamEnded) and event.stream_id == 601:
+                    return
+            writer.write(connection.data_to_send())
+
+    try:
+        await asyncio.wait_for(answered(), 10)
+    finally:
+        writer.close()
+
+    assert max(open_files) == 1
