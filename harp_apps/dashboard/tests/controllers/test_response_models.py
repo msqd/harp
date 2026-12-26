@@ -101,3 +101,8 @@ def test_a_number_keeps_its_type_and_a_decimal_stays_a_string():
     assert [repr(item["meanTpdex"]) for item in body["transactions"]] == ["87.0", "87", "'87.00'"]
     assert repr((body["meanDuration"], body["errors"]["rate"], body["sampling"]["rate"])) == "(0, 0, 1)"
     assert "dropped" not in body["transactions"][0]
+
+
+def test_the_error_envelope_is_validated_against_its_model():
+    with pytest.raises(ValidationError):
+        api_error(404, message=None)

@@ -118,7 +118,10 @@ class RecordedResponsesMixin(StorageTestFixtureMixin, ControllerThroughASGIFixtu
     async def answer(self, client, method, path, body=b""):
         headers = [(b"content-type", b"application/json")] if method != "GET" else None
         response = await client.http_request(method, path, headers=headers, body=body)
-        content_type = dict(response["headers"]).get(b"content-type")
+        sent = {name.lower(): value for name, value in response["headers"]}
+        # rendered by the dashboard itself, not by the views of the server: blobs carry their own headers on top
+        assert sent[b"x-frame-options"] == b"DENY", (method, path)
+        content_type = sent[b"content-type"]
         return f"{response['status']} {content_type.decode()} {response['body'].decode()}"
 
 
