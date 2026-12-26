@@ -120,12 +120,15 @@ describe.each(pages)("$name", ({ element, path, loaded }) => {
 describe("what stays on screen when a refresh fails", () => {
   it.each([
     ["the version and user", <RightNav />, "/api/system", /v\.test version/],
-    ["the filters", <TransactionListPage TransactionDataTable={TransactionDataTable} />, "filters", /endpoint1/],
-    ["the pagination", <TransactionListPage TransactionDataTable={TransactionDataTable} />, "list", /Showing 2 of/],
+    [
+      "the pagination",
+      <TransactionListPage TransactionDataTable={TransactionDataTable} />,
+      "/api/transactions",
+      /Showing 2 of/,
+    ],
     ["a message body", <MessageBody id="body1" />, "/api/blobs/body1", /body1/],
     ["message headers", <MessageHeaders id="headers2" />, "/api/blobs/headers2", /content-type/],
-  ])("keeps %s", async (_case, element, target, loaded) => {
-    const path = { filters: "/api/transactions/filters", list: "/api/transactions" }[target] ?? target
+  ])("keeps %s", async (_case, element, path, loaded) => {
     const result = renderPage(element)
     await result.findAllByText(loaded)
 
@@ -140,6 +143,35 @@ describe("what stays on screen when a refresh fails", () => {
 
     expect(answered).toBe(1)
     expect(result.getAllByText(loaded)).not.toHaveLength(0)
+  })
+
+  it("keeps the filters", async () => {
+    const facet = { values: [{ name: "one" }, { name: "two" }], current: [] }
+    let answered = 0
+    const result = renderPage(
+      <TransactionListPage TransactionDataTable={TransactionDataTable} />,
+      // every facet the sidebar can show, the period included
+      http.get("/api/transactions/filters", () =>
+        HttpResponse.json({ endpoint: facet, method: facet, status: facet, flag: facet, period: facet }),
+      ),
+    )
+    await result.findByRole("group", { name: /^Endpoint/ })
+
+    server.use(
+      http.get("/api/transactions/filters", () => {
+        answered++
+        return errorAnswers[500]()
+      }),
+    )
+    await result.refresh()
+
+    expect(answered).toBe(1)
+    expect(result.getByRole("group", { name: /^Endpoint/ })).toBeVisible()
+    expect(result.getByRole("group", { name: /^Request Method/ })).toBeVisible()
+    expect(result.getByRole("group", { name: /^Response Status/ })).toBeVisible()
+    expect(result.getByRole("group", { name: /^Flags/ })).toBeVisible()
+    expect(result.getByRole("group", { name: /^Performances Index/ })).toBeVisible()
+    expect(result.getByRole("group", { name: /^Period/ })).toBeVisible()
   })
 
   it.each([

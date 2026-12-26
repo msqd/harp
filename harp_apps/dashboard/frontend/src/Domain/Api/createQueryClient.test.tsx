@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import { http } from "msw"
+import { http, HttpResponse } from "msw"
 import { ReactNode } from "react"
 import { QueryClientProvider } from "react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -11,7 +11,7 @@ import { server } from "tests/mocks/node"
 
 import { createQueryClient } from "./createQueryClient"
 
-async function requestsFor(path: string, answer: () => Response, useHook: () => unknown) {
+async function requestsFor(path: string, answer: () => Response, useHook: () => { isError: boolean }) {
   vi.useFakeTimers()
   let requests = 0
   server.use(
@@ -27,9 +27,10 @@ async function requestsFor(path: string, answer: () => Response, useHook: () => 
     ),
   })
   await act(() => vi.advanceTimersByTimeAsync(60000))
+  const { isError } = hook.result.current
   hook.unmount()
   client.clear()
-  return requests
+  return { requests, isError }
 }
 
 describe.each([
@@ -39,10 +40,14 @@ describe.each([
   afterEach(() => vi.useRealTimers())
 
   it.each([401, 404] as const)("asks once on a %s", async (status) => {
-    expect(await requestsFor(path, errorAnswers[status], useHook)).toBe(1)
+    expect(await requestsFor(path, errorAnswers[status], useHook)).toMatchObject({ requests: 1 })
   })
 
   it.each([500, "502 in HTML"] as const)("tries three more times on a %s", async (status) => {
-    expect(await requestsFor(path, errorAnswers[status], useHook)).toBe(4)
+    expect(await requestsFor(path, errorAnswers[status], useHook)).toMatchObject({ requests: 4 })
+  })
+
+  it("tries three more times on a network error, then reports it", async () => {
+    expect(await requestsFor(path, () => HttpResponse.error(), useHook)).toEqual({ requests: 4, isError: true })
   })
 })
