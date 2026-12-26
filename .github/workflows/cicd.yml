@@ -550,7 +550,6 @@ jobs:
       - name: Run visual tests
         run: bin/runc_visualtests pnpm test:ui:dev --update-snapshots=none
 
-  # The built wheel installs and runs on a clean Python.
   # The dashboard being rebuilt on lydia (harp_apps/dashboard/next). Its visual snapshots are the job below.
   test-dashboard-next:
     name: Test Dashboard Next
@@ -616,6 +615,7 @@ jobs:
           path: harp_apps/dashboard/next/test-results/
           retention-days: 7
 
+  # The built wheel installs and runs on a clean Python.
   test-python-package:
     name: Test Python Package (Py${{ matrix.python-version }})
     needs: builds

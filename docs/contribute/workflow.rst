@@ -143,7 +143,8 @@ Rules:
 * **Styling is Tailwind 4 classes only**, composed with ``twMerge``. No CSS-in-JS, no CSS module, no stylesheet of our
   own beyond ``src/index.css``, which loads Tailwind and the lydia theme. Components come from ``@msqd/lydia``.
 * **Biome** lints and formats; there is no ESLint nor Prettier here.
-* API types are the ones ``make types`` generates, read from ``../frontend/types/``: never redeclare them.
+* API types are the ones ``make types`` generates, read from ``../frontend/types/``: never redeclare them. They are
+  global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
 * A unit test declares every route it calls (``server.use``, msw): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
 

@@ -3,3 +3,4 @@
 /test-results/
 /playwright-report/
 /.pnpm-store/
+*.local
