@@ -134,6 +134,42 @@ export default {
           "description": null
         },
         "remote": null
+      },
+      {
+        "settings": {
+          "name": "customer-notification-prefs-eu-1",
+          "port": 4002,
+          "description": null
+        },
+        "remote": {
+          "settings": {
+            "min_pool_size": 1,
+            "break_on": [
+              "network_error"
+            ],
+            "check_after": 10.0
+          },
+          "current_pool_name": "default",
+          "probe": null,
+          "current_pool": [
+            "http://notification-preferences.invalid/"
+          ],
+          "endpoints": [
+            {
+              "settings": {
+                "url": "http://notification-preferences.invalid/",
+                "pools": [
+                  "default"
+                ],
+                "liveness": {
+                  "type": "inherit"
+                }
+              },
+              "status": 1,
+              "failure_reasons": null
+            }
+          ]
+        }
       }
     ]
   }

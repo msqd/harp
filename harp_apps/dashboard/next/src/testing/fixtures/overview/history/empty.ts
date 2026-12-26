@@ -243,7 +243,7 @@ export default {
     "meanTpdex": null,
     "timeRange": "24h",
     "sampling": {
-      "rate": 1
+      "rate": 0.25
     }
   }
 } satisfies Recorded<Apps.Dashboard.Overview>;

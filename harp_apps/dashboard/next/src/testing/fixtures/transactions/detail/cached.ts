@@ -17,21 +17,22 @@ export default {
     "tpdex": 100,
     "messages": [
       {
-        "id": 3,
+        "id": 6,
         "transaction_id": "txCached0000000000000000000",
         "kind": "request",
         "summary": "GET /?q=th%C3%A9 HTTP/1.1",
         "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+        "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
         "created_at": "2026-10-01T12:20:00Z"
       },
       {
-        "id": 4,
+        "id": 7,
         "transaction_id": "txCached0000000000000000000",
         "kind": "response",
         "summary": "HTTP/1.1 200 OK",
-        "headers": "b30e9995e761eb68d94427f91e75f804d47a6a52",
+        "headers": "cf816ec5f32bc30d5b3c0c90d40b23b93ee804d5",
         "body": "e0a0e35108876058e7f8a8b90ef47f4ba7edb2c3",
-        "created_at": "2026-10-01T12:20:00.125000Z"
+        "created_at": "2026-10-01T12:20:00.002000Z"
       }
     ],
     "tags": {
@@ -39,7 +40,7 @@ export default {
     },
     "extras": {
       "method": "GET",
-      "remote": null,
+      "remote": "https://search.invalid/",
       "status_class": "2xx",
       "cached": true,
       "no_cache": false,

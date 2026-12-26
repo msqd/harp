@@ -156,13 +156,18 @@ the generated types. They are recorded through the whole application, from the d
 ``harp_apps/dashboard/tests/_recorded_dataset.py``. Never edit them: a test fails when they differ from what the API
 answers. ``make fixtures`` (part of ``make types``) writes them again.
 
+The dataset is a dashboard signed in as ``jane``, with a list of two pages. Its special cases are named after what they
+show (``transactions/detail/cached``, ``network-error``, ``long``...), the ordinary traffic is on the second page.
+
 By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
-on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body. To have a route
-answer another case, whatever the request:
+on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the
+failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``, and
+the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``, ``production``), whose ``success`` has a
+newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
 
 .. code-block:: typescript
 
-    server.use(answer("transactions/list", "empty")); // or "internal-error", "not-found"...
+    server.use(answer("transactions/list", "empty")); // or "internal-error", "page-2"...
 
 A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
 

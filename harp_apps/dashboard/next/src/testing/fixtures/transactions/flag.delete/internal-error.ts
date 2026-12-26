@@ -2,7 +2,7 @@
 export default {
   "request": {
     "method": "DELETE",
-    "url": "/api/transactions/txBinary0000000000000000000/flags/favorite"
+    "url": "/api/transactions/txSuccess000000000000000000/flags/favorite"
   },
   "status": 500,
   "contentType": "application/json",

@@ -230,24 +230,24 @@ export default {
       },
       {
         "datetime": "2026-10-01T12:00:00+00:00",
-        "count": 4,
+        "count": 5,
         "errors": 0,
         "cached": 1,
-        "meanDuration": 125.66666666666667,
-        "meanTpdex": 97.33333333333333,
+        "meanDuration": 125.5,
+        "meanTpdex": 97.5,
         "partial": false
       }
     ],
     "errors": {
       "count": 2,
-      "rate": 0.25
+      "rate": 0.2222222222222222
     },
-    "count": 8,
-    "meanDuration": 376.3333333333333,
-    "meanTpdex": 62.0,
+    "count": 9,
+    "meanDuration": 348.3888888888889,
+    "meanTpdex": 67.14285714285714,
     "timeRange": "24h",
     "sampling": {
-      "rate": 1
+      "rate": 0.25
     }
   }
 } satisfies Recorded<Apps.Dashboard.Overview>;

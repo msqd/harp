@@ -73,11 +73,11 @@ export default {
       },
       {
         "datetime": "2026-10-01T00:00:00+00:00",
-        "count": 8,
+        "count": 9,
         "errors": 2,
         "cached": 1,
-        "meanDuration": 480.8333333333333,
-        "meanTpdex": 62.0,
+        "meanDuration": 430.0,
+        "meanTpdex": 67.14285714285714,
         "partial": true,
         "dropped": {
           "messages": 6,
@@ -87,14 +87,14 @@ export default {
     ],
     "errors": {
       "count": 2,
-      "rate": 0.2
+      "rate": 0.18181818181818182
     },
-    "count": 10,
-    "meanDuration": 403.56666666666666,
-    "meanTpdex": 67.14285714285714,
+    "count": 11,
+    "meanDuration": 369.0,
+    "meanTpdex": 71.0,
     "timeRange": "7d",
     "sampling": {
-      "rate": 1
+      "rate": 0.25
     }
   }
 } satisfies Recorded<Apps.Dashboard.Overview>;

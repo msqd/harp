@@ -17,20 +17,28 @@ export default {
     "tpdex": 98,
     "messages": [
       {
-        "id": 1,
+        "id": 3,
         "transaction_id": "txSuccess000000000000000000",
         "kind": "request",
         "summary": "POST /orders HTTP/1.1",
-        "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+        "headers": "8fa80e191946755f53dd09d33875edbbc921447d",
         "body": "2af1143a51d37c349948fe9465418016a37f02aa",
         "created_at": "2026-10-01T12:25:00Z"
       },
       {
-        "id": 2,
+        "id": 4,
+        "transaction_id": "txSuccess000000000000000000",
+        "kind": "forwarded-request",
+        "summary": "POST /orders HTTP/1.1",
+        "headers": "56a1f6fc5feee159bf0878d82e0b48dc94156e1c",
+        "created_at": "2026-10-01T12:25:00.001000Z"
+      },
+      {
+        "id": 5,
         "transaction_id": "txSuccess000000000000000000",
         "kind": "response",
         "summary": "HTTP/1.1 201 Created",
-        "headers": "945b278abb6a9317d582e4516836c38847afbb2a",
+        "headers": "87b853a4258addb79ca050550cb1c060d26fcde6",
         "body": "6bcf562b888ffb6de1cb5b8072ca04437a465be2",
         "created_at": "2026-10-01T12:25:00.125000Z"
       }

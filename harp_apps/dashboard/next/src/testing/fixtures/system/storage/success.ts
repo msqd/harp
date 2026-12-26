@@ -8,7 +8,10 @@ export default {
   "contentType": "application/json",
   "body": {
     "settings": {
-      "url": "sqlite+aiosqlite:///harp.db"
+      "url": "sqlite+aiosqlite:///harp.db",
+      "sampling": {
+        "rate": 0.25
+      }
     },
     "counts": {
       "transactions": 10,

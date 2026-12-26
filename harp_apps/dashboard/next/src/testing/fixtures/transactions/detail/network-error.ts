@@ -17,18 +17,29 @@ export default {
     "tpdex": 0,
     "messages": [
       {
-        "id": 11,
+        "id": 19,
         "transaction_id": "txNetworkError0000000000000",
         "kind": "request",
         "summary": "GET /?q=down HTTP/1.1",
         "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+        "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
         "created_at": "2026-10-01T08:30:00Z"
       },
       {
-        "id": 12,
+        "id": 20,
+        "transaction_id": "txNetworkError0000000000000",
+        "kind": "forwarded-request",
+        "summary": "GET /?q=down HTTP/1.1",
+        "headers": "de5462276aa0adc79cab13a10e3737e000e2c1a5",
+        "created_at": "2026-10-01T08:30:00.001000Z"
+      },
+      {
+        "id": 21,
         "transaction_id": "txNetworkError0000000000000",
         "kind": "error",
-        "summary": "Remote server is unreachable",
+        "summary": "Unavailable",
+        "headers": "e16aaad8ef3406ba55f2c90748d15fcbb6cdd66a",
+        "body": "bc8a1cfbe62cd0a76685d757ff2c56ecb3a4fd7e",
         "created_at": "2026-10-01T08:30:00.008000Z"
       }
     ],

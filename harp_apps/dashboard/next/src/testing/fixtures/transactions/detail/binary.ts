@@ -17,21 +17,30 @@ export default {
     "tpdex": 94,
     "messages": [
       {
-        "id": 5,
+        "id": 8,
         "transaction_id": "txBinary0000000000000000000",
         "kind": "request",
         "summary": "GET /logo.png HTTP/1.1",
-        "headers": "63d1f8ec45c99902b7c3db7fb3cf05b51c47af26",
+        "headers": "76ba933b2d3a664470052eaba53b244df7396716",
+        "body": "af5570f5a1810b7af78caf4bc70a660f0df51e42",
         "created_at": "2026-10-01T12:15:00Z"
       },
       {
-        "id": 6,
+        "id": 9,
+        "transaction_id": "txBinary0000000000000000000",
+        "kind": "forwarded-request",
+        "summary": "GET /logo.png HTTP/1.1",
+        "headers": "e72329284fbc52a946c4b18a62873f543c07fb61",
+        "created_at": "2026-10-01T12:15:00.001000Z"
+      },
+      {
+        "id": 10,
         "transaction_id": "txBinary0000000000000000000",
         "kind": "response",
         "summary": "HTTP/1.1 200 OK",
-        "headers": "fab0d4368a1db5e4ce89e3442b3990cadc58f95c",
+        "headers": "f86ae29ccab4195e96a6c4450af61d5017b917a6",
         "body": "c6fecedf92d7a0fe685b2e36b3c786136f79c63b",
-        "created_at": "2026-10-01T12:15:00.125000Z"
+        "created_at": "2026-10-01T12:15:00.250000Z"
       }
     ],
     "tags": {},

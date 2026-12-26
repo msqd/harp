@@ -13,6 +13,11 @@ from harp_apps.storage.models import Metric, MetricValue
 
 NOW = datetime(2026, 10, 1, 12, 30, tzinfo=UTC)
 
+# as long as the storage takes an endpoint name
+LONG_ENDPOINT = "customer-notification-prefs-eu-1"
+LONG_PATH = "/v1/organizations/org_7f3a9c2e/customers/cus_51d8b0a4/notification-preferences" + "/channels/email" * 8
+LONG_TAG = "2026.10.01-canary.eu-west-1.blue+build.4f0c1d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+
 # One value in ``break_on`` and one failure reason per remote: the API lists both in an order that changes from a
 # process to the next.
 ENDPOINTS = [
@@ -45,7 +50,16 @@ ENDPOINTS = [
     },
     # no remote and no port: a custom controller
     {"name": "internal", "controller": "harp.controllers.RoutingController"},
+    {
+        "name": LONG_ENDPOINT,
+        "port": 4002,
+        "remote": {"break_on": ["network_error"], "endpoints": [{"url": "http://notification-preferences.invalid/"}]},
+    },
 ]
+
+
+#: Who is signed in on the dashboard, and whose flags the transactions show. A throwaway, for the recording only.
+USER, PASSWORD = "jane", "synthetic"  # pragma: allowlist secret
 
 
 def _id(name: str) -> str:
@@ -73,6 +87,11 @@ ABANDONED = _id("Abandoned")
 MISSING_BLOB = _id("MissingBlob")
 #: days old, without endpoint, message nor tpdex
 NO_ENDPOINT = _id("NoEndpoint")
+#: a long path, endpoint name and tag, to see what a page does of them
+LONG = _id("Long")
+
+#: Ordinary transactions, older than the ones above, so that the list has a second page.
+OLDER = [_id(f"Older{number:02}") for number in range(35)]
 
 #: File name of the recorded detail of each transaction.
 TRANSACTIONS = {
@@ -86,19 +105,44 @@ TRANSACTIONS = {
     "abandoned": ABANDONED,
     "missing-blob": MISSING_BLOB,
     "no-endpoint": NO_ENDPOINT,
+    "long": LONG,
 }
 
 #: A blob id a message refers to and that the storage does not hold.
 MISSING_BLOB_ID = "0" * 40
 
 
-def _blob(data: str | bytes, content_type: str) -> Blob:
+def _blob(data: str | bytes, content_type: str | None) -> Blob:
     return Blob.from_data(data, content_type=content_type)
 
 
 def _headers(*lines: str) -> Blob:
     return _blob("\n".join(lines), "http/headers")
 
+
+def _request_headers(*lines: str) -> Blob:
+    return _headers("host: proxy.invalid", "accept: application/json", "user-agent: fixtures", *lines)
+
+
+def _forwarded_headers(host: str, *lines: str) -> Blob:
+    """What HARP sends to the remote: its own host and user agent, and who it forwards for."""
+    return _headers(
+        "connection: keep-alive",
+        f"host: {host}",
+        "user-agent: harp/1.2.3",
+        "accept: application/json",
+        *lines,
+        "accept-encoding: gzip, deflate",
+        "x-forwarded-for: 192.0.2.1",
+        "forwarded: for=192.0.2.1",
+    )
+
+
+def _response_headers(content_type: str, *lines: str, cache: str = "MISS") -> Blob:
+    return _headers(f"content-type: {content_type}", *lines, f"x-cache: {cache}")
+
+
+_JSON_BODY = ("content-type: application/json", "content-length: 37")
 
 #: A 1x1 transparent PNG.
 PNG = bytes.fromhex(
@@ -114,36 +158,64 @@ BLOBS = {
     "html": _blob("<!doctype html>\n<title>Results</title>\n<h1>Results</h1>\n", "text/html"),
     "binary": _blob(PNG, "image/png"),
     "json-error": _blob('{"error": "no such order"}', "application/json"),
-    "request-headers": _headers("host: proxy.invalid", "accept: application/json", "user-agent: fixtures"),
-    "response-headers": _headers("content-type: application/json", "server: fixtures"),
-    "html-response-headers": _headers("content-type: text/html", "cache-control: max-age=60"),
-    "binary-response-headers": _headers("content-type: image/png", "cache-control: no-store"),
+    # the body of a request without one
+    "empty-body": _blob(b"", None),
+    "request-headers": _request_headers(),
+    "json-request-headers": _request_headers(*_JSON_BODY),
+    "no-cache-request-headers": _request_headers("cache-control: no-cache"),
+    "forwarded-headers": _forwarded_headers("orders-a.invalid"),
+    "json-forwarded-headers": _forwarded_headers("orders-a.invalid", *_JSON_BODY),
+    "search-forwarded-headers": _forwarded_headers("search.invalid"),
+    "no-cache-forwarded-headers": _forwarded_headers("search.invalid", "cache-control: no-cache"),
+    "long-forwarded-headers": _forwarded_headers("notification-preferences.invalid"),
+    "response-headers": _response_headers("application/json"),
+    "cached-response-headers": _response_headers("text/html", "cache-control: max-age=600", "age: 30", cache="HIT"),
+    "binary-response-headers": _response_headers("image/png", "cache-control: no-store"),
+    # an error answered by HARP itself has no headers, and its description for a body
+    "error-headers": _headers(),
+    "network-error": _blob(
+        "ConnectError: Cannot connect to host search.invalid:443 ssl:default [Connect call failed]", None
+    ),
 }
 
 
 def _exchange(
-    transaction_id, at, request, status, *, request_body=None, response_body=None, response_headers="response-headers"
+    transaction_id,
+    at,
+    request,
+    status=None,
+    *,
+    error=None,
+    elapsed=125,
+    headers="request-headers",
+    request_body="empty-body",
+    forwarded="forwarded-headers",
+    response_body="success",
+    response_headers="response-headers",
 ):
-    """The request and response messages of a transaction."""
-    common = {"transaction_id": transaction_id}
-    return [
-        Message(
-            **common,
-            kind="request",
-            summary=f"{request} HTTP/1.1",
-            headers=BLOBS["request-headers"].id,
-            body=request_body,
-            created_at=at,
-        ),
-        Message(
-            **common,
-            kind="response",
-            summary=f"HTTP/1.1 {status}",
-            headers=BLOBS[response_headers].id,
-            body=response_body,
-            created_at=at + timedelta(milliseconds=125),
-        ),
-    ]
+    """The messages of a transaction as the proxy records them. Without ``forwarded``, it was answered by the cache;
+    without ``status`` nor ``error``, it is not finished."""
+
+    def message(kind, summary, headers, body, after):
+        return Message(
+            transaction_id=transaction_id,
+            kind=kind,
+            summary=summary,
+            headers=BLOBS[headers].id,
+            body=body,
+            created_at=at + timedelta(milliseconds=after),
+        )
+
+    line = f"{request} HTTP/1.1"
+    messages = [message("request", line, headers, BLOBS[request_body].id, 0)]
+    if forwarded:
+        messages.append(message("forwarded-request", line, forwarded, None, 1))
+    if status:
+        body = MISSING_BLOB_ID if response_body == "missing" else BLOBS[response_body].id
+        messages.append(message("response", f"HTTP/1.1 {status}", response_headers, body, elapsed))
+    if error:
+        messages.append(message("error", error, "error-headers", BLOBS["network-error"].id, elapsed))
+    return messages
 
 
 async def seed_transactions(storage):
@@ -169,7 +241,15 @@ async def seed_transactions(storage):
 
     minute, hour = timedelta(minutes=1), timedelta(hours=1)
 
-    await transaction(IN_PROGRESS, ago=minute, endpoint="orders", method="GET", finished=False)
+    await transaction(
+        IN_PROGRESS,
+        ago=minute,
+        endpoint="orders",
+        method="GET",
+        finished=False,
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(IN_PROGRESS, NOW - minute, "GET /orders/export"),
+    )
     await transaction(
         SUCCESS,
         ago=5 * minute,
@@ -185,12 +265,13 @@ async def seed_transactions(storage):
             NOW - 5 * minute,
             "POST /orders",
             "201 Created",
-            request_body=BLOBS["json-request"].id,
-            response_body=BLOBS["success"].id,
+            headers="json-request-headers",
+            request_body="json-request",
+            forwarded="json-forwarded-headers",
         ),
     )
     await tag(SUCCESS, {"env": "staging", "team": "billing"})
-    await storage.set_user_flag(transaction_id=SUCCESS, username="anonymous", flag=1)
+    await storage.set_user_flag(transaction_id=SUCCESS, username=USER, flag=1)
     await transaction(
         CACHED,
         ago=10 * minute,
@@ -200,14 +281,16 @@ async def seed_transactions(storage):
         elapsed=2.0,
         ttfb=1.5,
         tpdex=100,
-        extras={"cached": True},
+        extras={"cached": True, "remote": "https://search.invalid/"},
         messages=_exchange(
             CACHED,
             NOW - 10 * minute,
             "GET /?q=th%C3%A9",
             "200 OK",
-            response_body=BLOBS["html"].id,
-            response_headers="html-response-headers",
+            elapsed=2,
+            forwarded=None,
+            response_body="html",
+            response_headers="cached-response-headers",
         ),
     )
     await tag(CACHED, {"env": "production"})
@@ -226,7 +309,10 @@ async def seed_transactions(storage):
             NOW - 15 * minute,
             "GET /logo.png",
             "200 OK",
-            response_body=BLOBS["binary"].id,
+            elapsed=250,
+            headers="no-cache-request-headers",
+            forwarded="no-cache-forwarded-headers",
+            response_body="binary",
             response_headers="binary-response-headers",
         ),
     )
@@ -241,11 +327,17 @@ async def seed_transactions(storage):
         tpdex=60,
         extras={"remote": "http://orders-a.invalid/"},
         messages=_exchange(
-            CLIENT_ERROR, NOW - hour, "GET /orders/404", "404 Not Found", response_body=BLOBS["json-error"].id
+            CLIENT_ERROR, NOW - hour, "GET /orders/404", "404 Not Found", elapsed=500, response_body="json-error"
         ),
     )
     await transaction(
-        ABANDONED, ago=2 * hour, endpoint="orders", method="DELETE", finished=False, extras={"remote": None}
+        ABANDONED,
+        ago=2 * hour,
+        endpoint="orders",
+        method="DELETE",
+        finished=False,
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(ABANDONED, NOW - 2 * hour, "DELETE /orders/3"),
     )
     await transaction(
         SERVER_ERROR,
@@ -257,8 +349,15 @@ async def seed_transactions(storage):
         ttfb=1500.0,
         tpdex=20,
         markers={"truncated-response-body"},
-        extras={"remote": "http://orders-b.invalid/"},
-        messages=_exchange(SERVER_ERROR, NOW - 3 * hour, "PUT /orders/1", "503 Service Unavailable"),
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(
+            SERVER_ERROR,
+            NOW - 3 * hour,
+            "PUT /orders/1",
+            "503 Service Unavailable",
+            elapsed=2000,
+            response_body="json-error",
+        ),
     )
     at = NOW - 4 * hour
     await transaction(
@@ -271,24 +370,14 @@ async def seed_transactions(storage):
         ttfb=8.0,
         tpdex=0,
         extras={"remote": "https://search.invalid/"},
-        messages=[
-            Message(
-                transaction_id=NETWORK_ERROR,
-                kind="request",
-                summary="GET /?q=down HTTP/1.1",
-                headers=BLOBS["request-headers"].id,
-                body=None,
-                created_at=at,
-            ),
-            Message(
-                transaction_id=NETWORK_ERROR,
-                kind="error",
-                summary="Remote server is unreachable",
-                headers=None,
-                body=None,
-                created_at=at + timedelta(milliseconds=8),
-            ),
-        ],
+        messages=_exchange(
+            NETWORK_ERROR,
+            at,
+            "GET /?q=down",
+            error="Unavailable",
+            elapsed=8,
+            forwarded="search-forwarded-headers",
+        ),
     )
     await transaction(
         MISSING_BLOB,
@@ -298,11 +387,41 @@ async def seed_transactions(storage):
         status_class="2xx",
         elapsed=125.0,
         tpdex=98,
-        messages=_exchange(MISSING_BLOB, NOW - 26 * hour, "GET /orders/2", "200 OK", response_body=MISSING_BLOB_ID),
+        extras={"remote": "http://orders-a.invalid/"},
+        messages=_exchange(MISSING_BLOB, NOW - 26 * hour, "GET /orders/2", "200 OK", response_body="missing"),
     )
     await transaction(
         NO_ENDPOINT, ago=timedelta(days=3), endpoint=None, method="PATCH", status_class="2xx", elapsed=64.0
     )
+    await transaction(
+        LONG,
+        ago=20 * minute,
+        endpoint=LONG_ENDPOINT,
+        method="GET",
+        status_class="2xx",
+        elapsed=125.0,
+        ttfb=90.0,
+        tpdex=98,
+        extras={"remote": "http://notification-preferences.invalid/"},
+        messages=_exchange(LONG, NOW - 20 * minute, f"GET {LONG_PATH}", "200 OK", forwarded="long-forwarded-headers"),
+    )
+    await tag(LONG, {"release-candidate": LONG_TAG})
+
+    # ordinary traffic of more than a week ago: out of the overview, on the list after everything above
+    for number, id in enumerate(OLDER):
+        ago = timedelta(days=8, minutes=number)
+        await transaction(
+            id,
+            ago=ago,
+            endpoint="orders",
+            method="GET",
+            status_class="2xx",
+            elapsed=125.0,
+            ttfb=90.0,
+            tpdex=98,
+            extras={"remote": "http://orders-a.invalid/"},
+            messages=_exchange(id, NOW - ago, f"GET /orders/{number + 10}", "200 OK"),
+        )
 
 
 async def seed_storage_figures(storage):
@@ -331,6 +450,7 @@ def set_remote_states(proxy: Proxy):
     orders["http://orders-b.invalid/"].failure("CONNECT_ERROR")
     orders.refresh()
     search.set_up("https://search.invalid/")
+    proxy.endpoints[-1].remote.set_up("http://notification-preferences.invalid/")
 
 
 async def seed(system):

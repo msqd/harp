@@ -8,7 +8,7 @@ export default {
   "contentType": "application/json",
   "body": {
     "tpdex": {
-      "mean": 62,
+      "mean": 67,
       "data": [
         {
           "datetime": "2026-09-30T13:00:00+00:00",
@@ -109,7 +109,7 @@ export default {
       ]
     },
     "transactions": {
-      "rate": "8.1",
+      "rate": "9.1",
       "period": "day",
       "data": [
         {
@@ -206,7 +206,7 @@ export default {
         },
         {
           "datetime": "2026-10-01T12:00:00+00:00",
-          "value": 4
+          "value": 5
         }
       ]
     },

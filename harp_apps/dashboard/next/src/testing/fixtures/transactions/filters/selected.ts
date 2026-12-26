@@ -10,8 +10,12 @@ export default {
     "endpoint": {
       "values": [
         {
+          "name": "customer-notification-prefs-eu-1",
+          "count": 1
+        },
+        {
           "name": "orders",
-          "count": 5
+          "count": 40
         },
         {
           "name": "search",
@@ -26,7 +30,7 @@ export default {
       "values": [
         {
           "name": "GET",
-          "count": 5
+          "count": 41
         },
         {
           "name": "POST",
@@ -51,7 +55,7 @@ export default {
       "values": [
         {
           "name": "2xx",
-          "count": 5
+          "count": 41
         },
         {
           "name": "3xx",
@@ -82,7 +86,7 @@ export default {
         },
         {
           "name": "NULL",
-          "count": 8
+          "count": 44
         }
       ],
       "current": null,
@@ -107,6 +111,12 @@ export default {
           },
           {
             "name": "staging",
+            "count": 1
+          }
+        ],
+        "release-candidate": [
+          {
+            "name": "2026.10.01-canary.eu-west-1.blue+build.4f0c1d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
             "count": 1
           }
         ],

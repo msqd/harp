@@ -2,9 +2,9 @@
 export default {
   "request": {
     "method": "GET",
-    "url": "/api/blobs/b30e9995e761eb68d94427f91e75f804d47a6a52"
+    "url": "/api/blobs/af5570f5a1810b7af78caf4bc70a660f0df51e42"
   },
   "status": 200,
-  "contentType": "http/headers",
-  "text": "content-type: text/html\ncache-control: max-age=60"
+  "contentType": "application/octet-stream",
+  "text": ""
 } satisfies RecordedBlob;

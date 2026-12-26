@@ -15,8 +15,10 @@ type Fixture = Recorded<unknown> | RecordedBlob;
 
 const files = import.meta.glob<Fixture>("./fixtures/*/*/*.ts", { eager: true, import: "default" });
 
-/** Cases the seeded dataset does not answer by itself: a test asks for them. */
-const ON_DEMAND = ["empty", "internal-error"];
+/**
+ * Cases the seeded dataset does not answer by itself, or whose request `success` answers: a test asks for them.
+ */
+export const ON_DEMAND = ["empty", "internal-error", "anonymous", "never-checked", "production", "up-to-date"];
 
 /** The requests refused since `setup.ts` last looked. */
 export const refused: string[] = [];
@@ -68,20 +70,40 @@ function respond(fixture: Fixture) {
   );
 }
 
-function refuse(request: Request, why = "") {
+function refuse(request: Request, why: string) {
   refused.push(`${request.method} ${request.url}${why}`);
   return HttpResponse.error();
+}
+
+/** The paths with no parameter first: `/api/transactions/:id` would take `/api/transactions/filters` too. */
+const byPrecedence = (Object.keys(routes) as RouteName[]).sort(
+  (a, b) => Number(routes[a].path.includes(":")) - Number(routes[b].path.includes(":")),
+);
+
+/** The route a request is of, among those its path fits. */
+function routeOf({ method, url }: Request) {
+  const { pathname } = new URL(url);
+  return byPrecedence.find(
+    (route) =>
+      routes[route].method === method.toLowerCase() &&
+      new RegExp(`^${routes[route].path.replace(/:\w+/g, "[^/]+")}/?$`).test(pathname),
+  );
 }
 
 function handler(route: RouteName, pick: (request: Request) => Promise<Fixture | undefined>) {
   const { method, path } = routes[route];
   return http[method](path, async ({ request }) => {
+    // the path of another route fits this one too: left to its handler
+    if (routeOf(request) !== route) {
+      return undefined;
+    }
     // as the API, which refuses a state-changing request that does not say it is JSON
-    if (method !== "get" && request.headers.get("Content-Type") !== "application/json") {
+    const mediaType = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+    if (method !== "get" && mediaType !== "application/json") {
       return refuse(request, " without the JSON content type the API requires");
     }
     const fixture = await pick(request);
-    return fixture ? respond(fixture) : refuse(request);
+    return fixture ? respond(fixture) : refuse(request, advice(route));
   });
 }
 
@@ -96,7 +118,24 @@ function recordedHandler(route: RouteName) {
   });
 }
 
-/** One route answering one of its cases, whatever the request: `server.use(answer("transactions/list", "empty"))`. */
+/** What to do about a request no case was recorded with. */
+function advice(route: RouteName) {
+  const requests = [...casesOf(route)]
+    .filter(([name]) => !ON_DEMAND.includes(name))
+    .map(([, { request }]) =>
+      [request.method, request.url, ...(request.body ? [JSON.stringify(request.body)] : [])].join(" "),
+    );
+  return (
+    `\n  ${route} was recorded for ${requests.sort().join(", ")}. Send one of these, ` +
+    `have the route answer a case with server.use(answer("${route}", "<case>")), ` +
+    "or add a case to test_recorded_fixtures.py and run `make fixtures`."
+  );
+}
+
+/**
+ * One route answering one of its cases, whatever the parameters and the body of its requests:
+ * `server.use(answer("transactions/list", "empty"))`.
+ */
 export function answer(route: RouteName, name: string) {
   const cases = casesOf(route);
   const fixture = cases.get(name);
@@ -106,7 +145,4 @@ export function answer(route: RouteName, name: string) {
   return handler(route, async () => fixture);
 }
 
-/** The paths with no parameter first: `/api/transactions/:id` would take `/api/transactions/filters` too. */
-export const handlers = (Object.keys(routes) as RouteName[])
-  .sort((a, b) => Number(routes[a].path.includes(":")) - Number(routes[b].path.includes(":")))
-  .map(recordedHandler);
+export const handlers = byPrecedence.map(recordedHandler);

@@ -8,7 +8,10 @@ export default {
   "contentType": "application/json",
   "body": {
     "settings": {
-      "url": "sqlite+aiosqlite:///empty.db"
+      "url": "sqlite+aiosqlite:///empty.db",
+      "sampling": {
+        "rate": 0.25
+      }
     },
     "counts": {},
     "sampled_at": {},

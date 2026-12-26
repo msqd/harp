@@ -12,7 +12,8 @@ export default {
       "harp_apps.proxy",
       "harp_apps.storage",
       "harp_apps.janitor",
-      "harp_apps.dashboard"
+      "harp_apps.dashboard",
+      "harp_apps.update_check"
     ],
     "dashboard": {
       "enabled": true,
@@ -20,7 +21,13 @@ export default {
       "port": 4080,
       "metrics_port": null,
       "auth": {
-        "type": "none"
+        "type": "basic",
+        "algorithm": "plaintext",
+        "users": {
+          "jane": {
+            "password": "***"
+          }
+        }
       },
       "devserver": {
         "enabled": false,
@@ -156,6 +163,40 @@ export default {
           "controller": {
             "type": "harp.controllers.RoutingController"
           }
+        },
+        {
+          "name": "customer-notification-prefs-eu-1",
+          "port": 4002,
+          "description": null,
+          "max_request_body_size": null,
+          "remote": {
+            "min_pool_size": 1,
+            "break_on": [
+              "network_error"
+            ],
+            "check_after": 10.0,
+            "endpoints": [
+              {
+                "url": "http://notification-preferences.invalid/",
+                "pools": [
+                  "default"
+                ],
+                "liveness": {
+                  "type": "inherit"
+                }
+              }
+            ],
+            "probe": null,
+            "liveness": {
+              "type": "inherit"
+            }
+          },
+          "controller": {
+            "type": "harp_apps.proxy.controllers.HttpProxyController",
+            "dispatcher": {
+              "type": "IAsyncEventDispatcher"
+            }
+          }
         }
       ],
       "max_recorded_body_size": 1048576,
@@ -183,9 +224,14 @@ export default {
       },
       "redis": null,
       "sampling": {
-        "rate": 1.0,
+        "rate": 0.25,
         "endpoints": {}
       }
+    },
+    "update_check": {
+      "enabled": true,
+      "interval": "24h",
+      "url": "https://pypi.org/pypi/harp-proxy/json"
     }
   }
 } satisfies Recorded<Apps.Dashboard.SystemSettings>;
