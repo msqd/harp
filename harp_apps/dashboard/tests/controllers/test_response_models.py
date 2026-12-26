@@ -6,7 +6,7 @@ models serialize to is recorded in ``test_recorded_responses.py``.
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from multidict import MultiDict
@@ -66,6 +66,16 @@ class TestOverviewAndTransactionsHandlers(StorageTestFixtureMixin):
         assert isinstance(
             await transactions.set_user_flag(request("PUT"), transaction.id, "favorite"), TransactionFlagUpdate
         )
+
+
+@pytest.mark.parametrize("count, period", [(23, "day"), (24, "hour"), (1440, "min"), (86400, "sec")])
+async def test_the_summary_states_its_rate_per_period(count, period):
+    bucket = {"datetime": datetime.now(UTC), "count": count, "errors": 0, "meanTpdex": None}
+    storage = Mock(transactions_grouped_by_time_bucket=AsyncMock(return_value=[bucket]))
+
+    summary = await OverviewController(storage=storage).get_summary_data(request())
+
+    assert summary.transactions.period == period
 
 
 def test_the_error_envelope_is_the_model():
