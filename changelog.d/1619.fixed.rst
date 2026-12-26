@@ -1,0 +1,1 @@
+The dashboard overview states the right figures: the mean TPDEX is weighted by the scored transactions and counts hours scoring 0, the 24 h rates cover the hours they divide by, and day labels show their UTC date in every time zone.

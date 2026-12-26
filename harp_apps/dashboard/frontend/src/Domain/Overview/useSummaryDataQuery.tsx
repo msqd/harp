@@ -3,7 +3,7 @@ import { useQuery } from "react-query"
 import { useApi } from "Domain/Api"
 
 export interface SummaryData {
-  tpdex: { mean: number; data: { datetime: string; value: number }[] }
+  tpdex: { mean: number | null; data: { datetime: string; value: number | null }[] }
   transactions: { rate: number; period: string; data: { datetime: string; value: number }[] }
   errors: { rate: number; period: string; data: { datetime: string; value: number }[] }
 }

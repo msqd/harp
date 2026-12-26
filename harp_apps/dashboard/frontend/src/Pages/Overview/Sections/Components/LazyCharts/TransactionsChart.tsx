@@ -58,6 +58,7 @@ const TransactionsChart = ({ data, timeRange }: TransactionsChartProps) => {
   const echartOptions = useMemo(() => {
     const tickFormatter = (tick: string) => {
       const date = new Date(tick)
+      // day buckets are UTC days: their date is read in UTC, while hours are shown in the local time
       switch (timeRange) {
         case "1h":
           // If time range is 1 hour, return time in 'mm:ss' format
@@ -67,16 +68,21 @@ const TransactionsChart = ({ data, timeRange }: TransactionsChartProps) => {
           return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
         case "7d":
           // If time range is 7 days, return short weekday, month, and day
-          return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+          return date.toLocaleDateString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            timeZone: "UTC",
+          })
         case "1m":
           // If time range is 1 month, return short month and day
-          return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+          return date.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
         case "1y":
           // If time range is 1 year, return month and full year
-          return date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+          return date.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" })
         default:
           // By default return full date
-          return date.toLocaleDateString()
+          return date.toLocaleDateString(undefined, { timeZone: "UTC" })
       }
     }
     return {

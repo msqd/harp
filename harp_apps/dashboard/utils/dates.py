@@ -73,6 +73,7 @@ def generate_continuous_time_range(
                 "cached": 0,
                 "meanDuration": None,
                 "meanTpdex": None,
+                "tpdexCount": 0,
             },
         )
         for t in datetime_range

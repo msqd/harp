@@ -26,7 +26,7 @@ declare namespace Apps.Dashboard {
     errors: OverviewErrors;
     count: number;
     meanDuration: number;
-    meanTpdex: number | string;
+    meanTpdex: number | null;
     timeRange: "1h" | "24h" | "7d" | "1m" | "1y";
     sampling: OverviewSampling;
   }
@@ -39,7 +39,7 @@ declare namespace Apps.Dashboard {
     errors: number | null;
     cached: number;
     meanDuration: number | null;
-    meanTpdex: number | string | null;
+    meanTpdex: number | null;
     partial: boolean;
     dropped?: {
       [k: string]: number;
@@ -58,17 +58,21 @@ declare namespace Apps.Dashboard {
     errors: SummaryRate;
   }
   export interface SummaryTpdex {
-    mean: number;
-    data: SummaryPoint[];
+    mean: number | null;
+    data: SummaryScore[];
   }
-  export interface SummaryPoint {
+  export interface SummaryScore {
     datetime: string;
-    value: number;
+    value: number | null;
   }
   export interface SummaryRate {
     rate: string;
     period: "sec" | "min" | "hour" | "day";
     data: SummaryPoint[];
+  }
+  export interface SummaryPoint {
+    datetime: string;
+    value: number;
   }
   /**
    * A setting that is fine on a laptop and unsafe in production.

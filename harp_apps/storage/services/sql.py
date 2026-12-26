@@ -595,6 +595,7 @@ class SqlStorage(IStorage):
             ),
             func.avg(SqlTransaction.elapsed),
             func.avg(SqlTransaction.tpdex),
+            func.count(SqlTransaction.tpdex),
         )
 
         if endpoint:
@@ -613,7 +614,9 @@ class SqlStorage(IStorage):
                     errors=int(row[2]),
                     cached=int(row[3]),
                     meanDuration=row[4] if row[4] else 0,
-                    meanTpdex=row[5],
+                    # PostgreSQL averages integers as a decimal, which the API would send as a string
+                    meanTpdex=None if row[5] is None else float(row[5]),
+                    tpdexCount=row[6],
                 )
                 for row in result.fetchall()
             ]

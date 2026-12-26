@@ -10,8 +10,8 @@ export default function TpdexBadge({
   className = undefined,
   children,
   ...styledProps
-}: { score?: number; className?: string; children?: ReactNode } & StyledJumboBadgeProps) {
-  if (score === undefined) {
+}: { score?: number | null; className?: string; children?: ReactNode } & StyledJumboBadgeProps) {
+  if (score === undefined || score === null) {
     return null
   }
 

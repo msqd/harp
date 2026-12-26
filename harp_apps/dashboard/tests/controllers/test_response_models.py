@@ -78,6 +78,17 @@ async def test_the_summary_states_its_rate_per_period(count, period):
     assert summary.transactions.period == period
 
 
+@pytest.mark.parametrize("series", ["transactions", "errors"])
+def test_only_the_scores_of_the_summary_may_be_null(series):
+    point = {"datetime": datetime(2026, 1, 1, tzinfo=UTC), "value": None}
+    rate = {"rate": Decimal("0"), "period": "day", "data": []}
+    body = {"tpdex": {"mean": None, "data": [point]}, "transactions": rate, "errors": rate}
+
+    OverviewSummary.model_validate(body)
+    with pytest.raises(ValidationError, match="Input should be a valid integer"):
+        OverviewSummary.model_validate({**body, series: {**rate, "data": [point]}})
+
+
 def test_the_error_envelope_is_the_model():
     response = api_error(404, "Nope.")
 
@@ -93,7 +104,7 @@ def test_a_key_the_model_does_not_declare_is_refused_rather_than_dropped(model):
         model.model_validate({"undeclared": 1})
 
 
-def test_a_number_keeps_its_type_and_a_decimal_stays_a_string():
+def test_a_number_keeps_its_type_and_no_score_is_null():
     bucket = {"datetime": datetime(2026, 1, 1, tzinfo=UTC), "count": 1, "errors": 0, "cached": 0, "partial": False}
     base = {
         "errors": {"count": 0, "rate": 0},
@@ -104,11 +115,11 @@ def test_a_number_keeps_its_type_and_a_decimal_stays_a_string():
         "sampling": {"rate": 1},
     }
 
-    buckets = [{**bucket, "meanDuration": 1.0, "meanTpdex": value} for value in (87.0, 87, Decimal("87.00"))]
+    buckets = [{**bucket, "meanDuration": 1.0, "meanTpdex": value} for value in (87.0, 87, None)]
 
     body = json.loads(serialize(Overview.model_validate({"transactions": buckets, **base})))
 
-    assert [repr(item["meanTpdex"]) for item in body["transactions"]] == ["87.0", "87", "'87.00'"]
+    assert [repr(item["meanTpdex"]) for item in body["transactions"]] == ["87.0", "87", "None"]
     assert repr((body["meanDuration"], body["errors"]["rate"], body["sampling"]["rate"])) == "(0, 0, 1)"
     assert "dropped" not in body["transactions"][0]
 
