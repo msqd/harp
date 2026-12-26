@@ -76,9 +76,10 @@ class ProxyLivenessNaive(_Response):
 
 class ProxyLivenessLeaky(_Response):
     type: Literal["leaky"]
-    rate: Number
-    capacity: Number
-    threshold: Number
+    #: ``null``, like every float setting, when it is infinite or not a number.
+    rate: Number | None
+    capacity: Number | None
+    threshold: Number | None
 
 
 class ProxyRemoteEndpointSettings(_Response):
@@ -98,8 +99,9 @@ class ProxyProbeSettings(_Response):
     method: str
     path: str
     headers: dict[str, str]
-    interval: Number
-    timeout: Number
+    #: ``null`` when infinite or not a number, as ``timeout``.
+    interval: Number | None
+    timeout: Number | None
     verify: bool
 
 
@@ -110,7 +112,8 @@ class ProxyProbe(_Response):
 class ProxyRemoteSettings(_Response):
     min_pool_size: int
     break_on: list[str]
-    check_after: Number
+    #: ``null`` when infinite or not a number.
+    check_after: Number | None
 
 
 class ProxyRemote(_Response):

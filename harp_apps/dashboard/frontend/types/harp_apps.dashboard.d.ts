@@ -96,7 +96,7 @@ declare namespace Apps.Dashboard {
   export interface ProxyRemoteSettings {
     min_pool_size: number;
     break_on: string[];
-    check_after: number;
+    check_after: number | null;
   }
   export interface ProxyProbe {
     settings: ProxyProbeSettings;
@@ -107,8 +107,8 @@ declare namespace Apps.Dashboard {
     headers: {
       [k: string]: string;
     };
-    interval: number;
-    timeout: number;
+    interval: number | null;
+    timeout: number | null;
     verify: boolean;
   }
   export interface ProxyRemoteEndpoint {
@@ -131,9 +131,9 @@ declare namespace Apps.Dashboard {
   }
   export interface ProxyLivenessLeaky {
     type: "leaky";
-    rate: number;
-    capacity: number;
-    threshold: number;
+    rate: number | null;
+    capacity: number | null;
+    threshold: number | null;
   }
   export interface System {
     version: string;

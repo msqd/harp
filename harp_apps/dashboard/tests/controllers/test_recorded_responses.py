@@ -305,3 +305,43 @@ class TestRecordedResponsesOfAnEmptyInstance(RecordedResponsesMixin):
         )
 
         assert {path: await self.answer(client, "GET", path) for path in paths} == snapshot
+
+
+INF = float("inf")
+NAN = float("nan")
+
+#: Every float setting the proxy route shows, at the values a configuration accepts and JSON cannot write.
+NOT_FINITE_ENDPOINTS = [
+    {
+        "name": name,
+        "remote": {
+            "break_on": ["network_error"],
+            "check_after": value,
+            "probe": {"interval": value, "timeout": value},
+            "endpoints": [
+                {
+                    "url": "http://one.example/",
+                    "liveness": {"type": "leaky", "rate": value, "capacity": value, "threshold": value},
+                }
+            ],
+        },
+    }
+    for name, value in (("inf", INF), ("negative-inf", -INF), ("nan", NAN))
+]
+
+
+class TestRecordedResponsesOfNotFiniteSettings(RecordedResponsesMixin):
+    @pytest.fixture
+    def controller(self, sql_storage, blob_storage, monkeypatch):
+        monkeypatch.setitem(globals(), "ENDPOINTS", NOT_FINITE_ENDPOINTS)
+        return make_controller(sql_storage, blob_storage, global_settings={})
+
+    @parametrize_with_database_urls("sqlite")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_the_proxy_route(self, controller, client, snapshot):
+        answers = {"GET": await self.answer(client, "GET", "/api/system/proxy")}
+        for action in ("down", "up"):
+            body = f'{{"endpoint": "inf", "action": "{action}", "index": 0}}'.encode()
+            answers[f"PUT {action}"] = await self.answer(client, "PUT", "/api/system/proxy", body)
+
+        assert answers == snapshot
