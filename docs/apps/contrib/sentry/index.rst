@@ -59,7 +59,8 @@ Sentry header to the requests it sends upstream. Set the share of requests to tr
 With any value, ``0`` included, a request whose ``sentry-trace`` header says it is sampled is traced, and HARP adds
 ``sentry-trace`` and ``baggage`` headers to the requests it sends upstream. ``baggage`` tells the upstream the public
 key of your DSN, the environment, the release, and your Sentry organization's id when the DSN's host starts with it
-(``o<id>.``), besides the trace's identifiers and sampling. To stop tracing, remove the setting or set it to ``null``.
+(``o<id>.``), besides the trace's identifiers and sampling. Notification webhooks can receive both headers too. To
+stop tracing, remove the setting or set it to ``null``.
 
 
 What Sentry receives
@@ -68,7 +69,8 @@ What Sentry receives
 **What Sentry receives is more sensitive than HARP's logs and storage: it can hold credentials that they hide. Give
 access to the Sentry project only to people who may see those in clear.** Anything HARP proxies, logs or stores can be
 in it. HARP's :ref:`redaction <storage-redaction>` does not apply to the requests described there: a value stored as
-``REDACTED`` can reach Sentry in clear.
+``REDACTED`` can reach Sentry in clear. So can the whole URL of a :doc:`notification </apps/notifications/index>`
+webhook, with tracing on or off: its key or token lets anyone post to the channel.
 
 The lists below are examples of this rule, not its limits.
 
@@ -95,10 +97,6 @@ With a :ref:`sample rate <sentry-tracing>` set, HARP sends a trace of each sampl
 dashboard's included. It can hold the same description of the request and of the server, without the packages, the URL
 and query string of the upstream request, the text of the SQL statements, and the database: its name (the file's path
 on SQLite), and on PostgreSQL its host, port and user.
-
-The requests HARP makes itself while it handles a sampled one are in its trace too. The webhooks of the
-:doc:`notifications </apps/notifications/index>` are among them: their whole URL is sent, with the key or token that
-lets anyone post to the channel. They also receive the ``sentry-trace`` and ``baggage`` headers.
 
 Request counts
 --------------
