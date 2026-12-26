@@ -14,7 +14,7 @@ export default defineConfig({
   use: { baseURL: url, locale: "en-US", timezoneId: "America/Havana" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "vite preview --outDir storybook-static --host 127.0.0.1 --port 49770 --strictPort",
+    command: "vite preview --base / --outDir storybook-static --host 127.0.0.1 --port 49770 --strictPort",
     url,
     reuseExistingServer: false,
   },

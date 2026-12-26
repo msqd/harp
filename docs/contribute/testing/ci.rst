@@ -140,7 +140,7 @@ Build and release jobs
   Builds the Python wheel
 
   * Runs ``make clean-dist wheel``
-  * Bundles frontend assets
+  * Bundles the assets of both dashboard frontends
   * Validates with twine
   * Uploads wheel artifact (7 day retention)
 
@@ -148,6 +148,8 @@ Build and release jobs
   Installs the built wheel on the Python matrix (see above) and runs it
 
   * Depends on the package build
+  * On Python 3.13, opens both dashboards it serves in a browser, login included (``pnpm test:served`` in
+    ``harp_apps/dashboard/next``)
 
 **helm-chart**
   Checks the Helm chart (``misc/helm/charts/harp-proxy``)

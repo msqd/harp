@@ -115,7 +115,7 @@ Frontend Test Options
 
 ``build-frontend``, ``lint-frontend``, ``test-frontend``, ``test-frontend-update`` and ``test-frontend-ui-update``
 cover both frontends, ``harp_apps/dashboard/frontend`` and its rebuild ``harp_apps/dashboard/next``
-(:doc:`workflow`, Node.js 24). ``make wheel`` and ``make types`` only use the former.
+(:doc:`workflow`, Node.js 24). So does ``make wheel``, which ships both builds; ``make types`` only uses the former.
 
 .. code-block:: shell
 
@@ -232,7 +232,8 @@ Building Frontend Assets
     # Build production frontend assets
     make build-frontend
 
-This compiles TypeScript and bundles the frontend into ``harp_apps/dashboard/web/``.
+This compiles TypeScript and bundles the frontend into ``harp_apps/dashboard/web/``, and its rebuild into
+``harp_apps/dashboard/web_next/``.
 
 Frontend Development Server
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -383,7 +384,7 @@ Building Python Wheels
     # Build distributable Python wheel
     make wheel
 
-This creates a sandboxed environment, builds the frontend, packages everything,
+This creates a sandboxed environment, builds both frontends (Node.js 24), packages everything,
 and validates the wheel with ``twine``.
 
 Miscellaneous
