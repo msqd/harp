@@ -8,4 +8,6 @@ class TransactionsGroupedByTimeBucket(TypedDict):
     errors: int
     cached: int
     meanDuration: float
-    meanTpdex: float
+    meanTpdex: float | None
+    tpdexCount: int
+    """How many of the ``count`` transactions have a TPDEX: the weight of ``meanTpdex``."""

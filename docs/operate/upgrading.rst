@@ -10,6 +10,21 @@ Dashboard
   bodies must read ``{"status", "code", "message"}``. A ``401`` is this JSON on every path of the dashboard port, pages
   included. See :ref:`API errors <dashboard-api-errors>`.
 
+- **"No score" is** ``null`` **in the overview answers**: clients of ``GET /api/overview`` and
+  ``/api/overview/summary`` must handle ``null`` in ``meanTpdex``, ``tpdex.mean`` and ``tpdex.data[].value``, sent when no
+  transaction of the range, or of the hour, has a TPDEX; 100 was sent before. ``meanTpdex``, of the range and of each
+  bucket, is a number on PostgreSQL too, where it was a string.
+
+Storage
+:::::::
+
+- **PostgreSQL sessions run in UTC**: HARP was meant to set this and did not, so with a server, database or role whose
+  ``timezone`` is not UTC, the overview graphs missed traffic and scores. Stored data does not change and reads the
+  same instants. HARP now sends ``timezone`` as a start-up parameter when it connects. PgBouncer accepts it. A pooler
+  or proxy that refuses it would make HARP fail to connect: configure it to accept or ignore ``timezone``, or connect
+  to PostgreSQL directly. Where it is ignored (PgBouncer's ``ignore_startup_parameters`` included), set it on HARP's
+  role: ``ALTER ROLE <role> SET timezone = 'UTC'``.
+
 Sentry
 ::::::
 

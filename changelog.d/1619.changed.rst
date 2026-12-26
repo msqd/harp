@@ -1,0 +1,1 @@
+``GET /api/overview`` and ``/api/overview/summary`` report "no score" as ``null``, no longer as 100 (``meanTpdex``, ``tpdex.mean``, ``tpdex.data[].value``), and ``meanTpdex`` is a JSON number on PostgreSQL too, no longer a string.

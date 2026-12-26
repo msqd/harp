@@ -1,6 +1,5 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from statistics import StatisticsError, mean
 
 from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpRequest
@@ -22,25 +21,26 @@ time_bucket_for_range = {
 }
 
 
-def _format_aggregate(items, count, key, *, default=None):
+def _format_aggregate(items, count, key, *, covered: timedelta, default=None):
     if count >= 86400:
         period = "sec"
-        divider = 86400
+        unit = timedelta(seconds=1)
 
     elif count >= 1440:
         period = "min"
-        divider = 1440
+        unit = timedelta(minutes=1)
 
     elif count >= 24:
         period = "hour"
-        divider = 24
+        unit = timedelta(hours=1)
 
     else:
         period = "day"
-        divider = 1
+        unit = timedelta(days=1)
 
     return {
-        "rate": Decimal(int(10 * (count / divider))) / 10,
+        # whole microseconds, so that an exact rate is not truncated by a rounded division
+        "rate": Decimal(10 * count * (unit // timedelta.resolution) // (covered // timedelta.resolution)) / 10,
         "period": period,
         "data": [
             {
@@ -64,7 +64,11 @@ class OverviewController(RoutingController):
         time_span = "24h"
         time_bucket = time_bucket_for_range[time_span]
         now = datetime.now(UTC)
-        start_datetime = get_start_datetime_from_range(time_span, now=now + timedelta(hours=1))
+        # from the first hour bucket shown, which the last, still running one completes to 24 buckets
+        start_datetime = get_start_datetime_from_range(time_span, now=now + timedelta(hours=1)).replace(
+            minute=0, second=0, microsecond=0
+        )
+        covered = now - start_datetime
 
         transactions_by_date_list = await self.storage.transactions_grouped_by_time_bucket(
             start_datetime=start_datetime, time_bucket=time_bucket
@@ -83,17 +87,21 @@ class OverviewController(RoutingController):
         return OverviewSummary.model_validate(
             {
                 "tpdex": {
-                    "mean": int(mean_tpdex),
+                    "mean": None if mean_tpdex is None else int(mean_tpdex),
                     "data": [
                         {
                             "datetime": t["datetime"],
-                            "value": (int(t["meanTpdex"]) if t["meanTpdex"] is not None else 100),
+                            "value": (int(t["meanTpdex"]) if t["meanTpdex"] is not None else None),
                         }
                         for t in transactions_by_date_list
                     ],
                 },
-                "transactions": _format_aggregate(transactions_by_date_list, transactions_count, "count", default=0),
-                "errors": _format_aggregate(transactions_by_date_list, errors_count, "errors", default=0),
+                "transactions": _format_aggregate(
+                    transactions_by_date_list, transactions_count, "count", covered=covered, default=0
+                ),
+                "errors": _format_aggregate(
+                    transactions_by_date_list, errors_count, "errors", covered=covered, default=0
+                ),
             }
         )
 
@@ -137,7 +145,7 @@ class OverviewController(RoutingController):
         mean_tpdex = _calculate_mean_tpdex(transactions_by_date_list)
 
         result = {
-            "transactions": transactions_by_date_list,
+            "transactions": [_without_tpdex_count(bucket) for bucket in transactions_by_date_list],
             "errors": {"count": errors_count, "rate": errors_rate},
             "count": transactions_count,
             "meanDuration": mean_duration,
@@ -147,6 +155,11 @@ class OverviewController(RoutingController):
         }
 
         return Overview.model_validate(result)
+
+
+def _without_tpdex_count(bucket):
+    """The count of scored transactions weights the mean: it is not part of the answer."""
+    return {key: value for key, value in bucket.items() if key != "tpdexCount"}
 
 
 def _flag_partial_buckets(buckets, dropped):
@@ -163,7 +176,9 @@ def _flag_partial_buckets(buckets, dropped):
 
 
 def _calculate_mean_tpdex(transactions_by_date_list):
-    try:
-        return mean(filter(None, [t["meanTpdex"] for t in transactions_by_date_list]))
-    except StatisticsError:
-        return 100
+    scored = [bucket for bucket in transactions_by_date_list if bucket["meanTpdex"] is not None]
+    total = sum(bucket["tpdexCount"] for bucket in scored)
+    if not total:
+        return None
+    # scores are integers: rounding each bucket back to its sum keeps an exact mean exact, and a grade where it belongs
+    return sum(round(bucket["meanTpdex"] * bucket["tpdexCount"]) for bucket in scored) / total
