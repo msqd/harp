@@ -9,6 +9,7 @@ docs render the ``.dot`` sources themselves). ``captures`` fills a throwaway SQL
 import argparse
 import asyncio
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -16,7 +17,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 from docs._captures.seed import DETAILS_TRANSACTION_ID, ENDPOINTS, NOW, seed
 
@@ -48,6 +49,18 @@ ENDPOINT = """\
 """
 
 
+#: What HARP reads as settings from the environment (``harp.config``, ``harp.__init__``, ``harp._logging``).
+HARP_SETTING = re.compile(r"(default__)?harp_|logging(_|$)|debug$", re.IGNORECASE)
+
+
+def environment(**variables) -> dict:
+    """
+    The environment of the processes this command starts: the caller's (tools, browser path, proxies), but for the HARP
+    settings, which would win over the configuration of the captures, down to the database the migrations run on.
+    """
+    return {**{k: v for k, v in os.environ.items() if not HARP_SETTING.match(k)}, **variables}
+
+
 def write_config(directory: Path, ports: dict) -> Path:
     endpoints = "".join(ENDPOINT.format(name=name, port=ports[name]) for name in ENDPOINTS)
     path = directory / "harp.yml"
@@ -68,9 +81,11 @@ def require_free(ports):
 
 def wait_until_up(url: str, server: subprocess.Popen, timeout: float = 60):
     deadline = time.monotonic() + timeout
+    # No proxy: the instance is on loopback, whatever the caller's environment says.
+    direct = build_opener(ProxyHandler({}))
     while time.monotonic() < deadline and server.poll() is None:
         try:
-            urlopen(url, timeout=2).close()
+            direct.open(url, timeout=2).close()
             return
         except OSError:
             time.sleep(0.2)
@@ -79,20 +94,22 @@ def wait_until_up(url: str, server: subprocess.Popen, timeout: float = 60):
 
 def render_diagrams(directory: Path = DIAGRAMS):
     for source in sorted(directory.glob("*.dot")):
-        subprocess.run(["dot", "-Tsvg", str(source), "-o", str(source.with_suffix(".svg"))], check=True)
+        subprocess.run(
+            ["dot", "-Tsvg", str(source), "-o", str(source.with_suffix(".svg"))], check=True, env=environment()
+        )
 
 
 def capture(output: Path = CAPTURES, ports: dict = PORTS):
     require_free(ports.values())
-    # PYTHONHASHSEED: the dashboard lists facet values in set order, which follows string hashes.
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONHASHSEED": "0"}
+    # HARP_NO_UPDATE_CHECK: the captured instance asks nothing of the package index, its header would follow releases.
+    env = environment(PYTHONPATH=str(ROOT), HARP_NO_UPDATE_CHECK="1")
 
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         config = write_config(directory, ports)
         # The database is relative to the working directory, so that no capture shows where the temporary one is.
         subprocess.run(
-            [sys.executable, "-m", "harp", "db:migrate", "up", "head", "-f", str(config)],
+            [sys.executable, "-m", "docs._captures.serve", "db:migrate", "up", "head", "-f", str(config)],
             check=True,
             env=env,
             cwd=directory,
@@ -111,7 +128,9 @@ def capture(output: Path = CAPTURES, ports: dict = PORTS):
             output.mkdir(parents=True, exist_ok=True)
             script = Path(__file__).with_name("capture.mjs")
             subprocess.run(
-                ["node", str(script), base_url, str(output), NOW.isoformat(), DETAILS_TRANSACTION_ID], check=True
+                ["node", str(script), base_url, str(output), NOW.isoformat(), DETAILS_TRANSACTION_ID],
+                check=True,
+                env=env,
             )
         finally:
             os.killpg(server.pid, signal.SIGTERM)

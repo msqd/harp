@@ -25,6 +25,10 @@ A throwaway SQLite database is migrated and filled with the invented data of ``d
 the real dashboard on it on loopback, and Playwright takes the screenshots into ``docs/user/images``. It listens on
 ports 49701 and 49711 to 49713, and stops with an error if one of them is taken.
 
+Your own HARP settings stay out of it: the ``HARP_*``, ``DEFAULT__HARP_*``, ``LOGGING*`` and ``DEBUG`` environment
+variables are not passed on, and ``/etc/harp.yaml`` and ``/etc/harp.yml`` are not read. The rest of the environment
+(``PATH``, ``PLAYWRIGHT_BROWSERS_PATH``, proxies) is kept. The captured instance does not check for updates.
+
 The clock (server and browser), the data, the viewport and the theme are fixed: running it again on the same machine
 gives the same files. What does change them, besides the dashboard itself:
 

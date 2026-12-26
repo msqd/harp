@@ -5,6 +5,7 @@ tools it calls are stood in for by small scripts put first on the ``PATH``.
 
 import asyncio
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -15,8 +16,12 @@ import yaml
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from docs._captures import __main__ as generator
 from docs._captures.__main__ import DIAGRAMS, ROOT, capture, main, render_diagrams, require_free, write_config
 from docs._captures.seed import DETAILS_TRANSACTION_ID, NOW, build_transactions, seed
+from docs._captures.serve import ignore_system_configuration
+from harp.config import ConfigurationBuilder
+from harp.config.builders import configuration
 from harp.utils.network import get_available_network_port
 from harp_apps.storage.models import Base
 
@@ -202,3 +207,145 @@ open({str(seen)!r}, "w").write(json.dumps(seen))
     assert not set(result["version"]) - set("0123456789.")
     assert result["revision"] == result["version"]
     require_free(ports.values())
+
+
+#: Everything HARP takes from the environment as a setting, whatever the case of the configuration prefixes.
+HARP_VARIABLES = (
+    "HARP_STORAGE__URL",
+    "harp_storage__url",
+    "Harp_Dashboard__Port",
+    "DEFAULT__HARP_STORAGE__URL",
+    "default__harp_storage__blobs__type",
+    "HARP_DEBUG",
+    "HARP_EDITION",
+    "DEBUG",
+    "LOGGING",
+    "LOGGING_FORMAT",
+    "LOGGING_SQL",
+)
+
+#: What the tools need to run, and must keep.
+TOOL_VARIABLES = ("PATH", "HOME", "PLAYWRIGHT_BROWSERS_PATH", "HTTP_PROXY", "https_proxy", "NO_PROXY", "SSL_CERT_FILE")
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """The processes the generator starts, as ``(command, environment)``, none of them actually run."""
+    processes = []
+
+    class Server:
+        pid = None
+
+        def __init__(self, command, *, env=None, **kwargs):
+            processes.append((command, env))
+
+        def wait(self, timeout=None):
+            pass
+
+    monkeypatch.setattr(
+        generator.subprocess, "run", lambda command, *, env=None, **kw: processes.append((command, env))
+    )
+    monkeypatch.setattr(generator.subprocess, "Popen", Server)
+    monkeypatch.setattr(generator, "wait_until_up", lambda url, server: None)
+    monkeypatch.setattr(generator.os, "killpg", lambda pid, signum: None)
+
+    async def no_seed(url):
+        pass
+
+    monkeypatch.setattr(generator, "seed", no_seed)
+    return processes
+
+
+def test_no_process_gets_a_harp_setting_from_the_environment(tmp_path, monkeypatch, started):
+    for name in HARP_VARIABLES:
+        monkeypatch.setenv(name, "hostile")
+    for name in TOOL_VARIABLES[2:]:
+        monkeypatch.setenv(name, "needed")
+    (tmp_path / "one.dot").write_text("digraph one {}")
+    ports = {name: get_available_network_port() for name in ("dashboard", "payments", "geocoding", "weather")}
+
+    render_diagrams(tmp_path)
+    capture(tmp_path / "output", ports)
+
+    assert [Path(command[0]).name for command, _ in started] == [
+        "dot",
+        Path(sys.executable).name,
+        Path(sys.executable).name,
+        "node",
+    ]
+    for command, env in started:
+        assert env is not None, command
+        harp_settings = {k: v for k, v in env.items() if k in HARP_VARIABLES}
+        assert not harp_settings, command
+        assert {name: env[name] for name in TOOL_VARIABLES} == {name: os.environ[name] for name in TOOL_VARIABLES}
+    # The update check of the captured instance is switched off by the generator itself.
+    assert started[2][1]["HARP_NO_UPDATE_CHECK"] == "1"
+
+
+def test_every_harp_process_ignores_the_system_configuration_files(tmp_path, started):
+    ports = {name: get_available_network_port() for name in ("dashboard", "payments", "geocoding", "weather")}
+
+    capture(tmp_path / "output", ports)
+
+    harp_processes = [command for command, _ in started if command[0] == sys.executable]
+    assert [command[1:4] for command in harp_processes] == [
+        ["-m", "docs._captures.serve", "db:migrate"],
+        ["-m", "docs._captures.serve", "server"],
+    ]
+
+
+def test_the_system_configuration_files_are_not_read(tmp_path, monkeypatch):
+    system = tmp_path / "harp.yml"
+    system.write_text("storage:\n  url: sqlite+aiosqlite:///hostile.db\n")
+    monkeypatch.setattr(configuration, "DEFAULT_SYSTEM_CONFIG_FILENAMES", (str(system),))
+    assert ConfigurationBuilder().build()["storage"].url.path.endswith("hostile.db")
+
+    ignore_system_configuration()
+
+    assert not ConfigurationBuilder().build()["storage"].url.path.endswith("hostile.db")
+
+
+@pytest.mark.subprocess
+def test_capture_leaves_alone_the_database_of_the_environment(tmp_path, monkeypatch):
+    database = tmp_path / "mine.db"
+    url = f"sqlite+aiosqlite:///{database}"
+    for name in ("HARP_STORAGE__URL", "harp_storage__url", "DEFAULT__HARP_STORAGE__URL"):
+        monkeypatch.setenv(name, url)
+    # Neither is read from the directory the command is run from, nor from the home.
+    (tmp_path / ".env").write_text(f"HARP_STORAGE__URL={url}\n")
+    (tmp_path / "harp.yml").write_text(f"storage:\n  url: {url}\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    # A proxy of the maintainer must not stand between the generator and its own instance.
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    ports = {name: get_available_network_port() for name in ("dashboard", "payments", "geocoding", "weather")}
+    fake_tool(monkeypatch, tmp_path / "bin", "node", "")
+
+    capture(tmp_path / "output", ports)
+
+    assert not database.exists()
+
+
+@pytest.mark.subprocess
+def test_harp_started_for_the_captures_does_not_migrate_the_database_of_the_machine(tmp_path):
+    database = tmp_path / "machine.db"
+    system = tmp_path / "system.yml"
+    system.write_text(f"storage:\n  url: sqlite+aiosqlite:///{database}\n")
+    own = tmp_path / "own.yml"
+    own.write_text("{}")
+    # Stands for /etc/harp.yml, which a test cannot write, then runs the module as the generator does.
+    stand_in = (
+        "import runpy, sys\n"
+        "from harp.config.builders import configuration\n"
+        f"configuration.DEFAULT_SYSTEM_CONFIG_FILENAMES = ({str(system)!r},)\n"
+        f"sys.argv = ['serve', 'db:migrate', 'up', 'head', '-f', {str(own)!r}]\n"
+        "runpy.run_module('docs._captures.serve', run_name='__main__')\n"
+    )
+
+    subprocess.run(
+        [sys.executable, "-c", stand_in], check=True, cwd=tmp_path, env=generator.environment(PYTHONPATH=str(ROOT))
+    )
+
+    assert not database.exists()
