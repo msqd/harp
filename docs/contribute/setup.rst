@@ -42,6 +42,16 @@ This installs, in order:
 - the frontend dependencies of the dashboard and of its rebuild (``pnpm install``);
 - the git pre-commit hooks.
 
+``make install`` and ``make install-dev`` need Node.js 24 and stop with an error on an older one. Backend work does not
+need it, Node.js 22 is enough for:
+
+.. code-block:: bash
+
+    make install-backend-dev
+    make test TEST_SKIP_FRONT=1
+    make types                      # installs the current dashboard's dependencies
+    make format TEST_SKIP_FRONT=1   # uses them: run "make types" once before
+
 .. note::
 
     Depending on your system, you may get a warning about playwright not finding the system dependencies it needs. This
