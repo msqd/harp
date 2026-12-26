@@ -18,7 +18,17 @@ const files = import.meta.glob<Fixture>("./fixtures/*/*/*.ts", { eager: true, im
 /**
  * Cases the seeded dataset does not answer by itself, or whose request `success` answers: a test asks for them.
  */
-export const ON_DEMAND = ["empty", "internal-error", "anonymous", "never-checked", "production", "up-to-date"];
+export const ON_DEMAND = [
+  "empty",
+  "internal-error",
+  "anonymous",
+  "never-checked",
+  "patch-only",
+  "production",
+  "release-only",
+  "up-to-date",
+  "update-disabled",
+];
 
 /** The requests refused since `setup.ts` last looked. */
 export const refused: string[] = [];
