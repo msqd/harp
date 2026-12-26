@@ -25,6 +25,11 @@ Storage
   to PostgreSQL directly. Where it is ignored (PgBouncer's ``ignore_startup_parameters`` included), set it on HARP's
   role: ``ALTER ROLE <role> SET timezone = 'UTC'``.
 
+- **A migration drops redundant unique constraints on PostgreSQL**: ``<table>_id_key`` on 8 tables, and
+  ``_tag_values_uc``. It briefly locks these tables. In a database restored from a dump, the foreign keys depend on these
+  constraints: the migration creates them again, and PostgreSQL then checks every row of ``messages`` and of the tables
+  linking transactions to tags and flags, which takes longer on a large database.
+
 Sentry
 ::::::
 
