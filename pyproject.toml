@@ -64,7 +64,7 @@ dependencies = [
     # 2.0.45 is the first with cp314 wheels (the C extensions), older ones fall back to pure Python on 3.14.
     "sqlalchemy[asyncio]>=2.0.45,<3",
     "structlog>=25,<27",
-    "svix-ksuid>=0.6,<0.7",
+    "svix-ksuid>=0.6,<0.8",
     # The default event loop. No wheels for Windows: HARP falls back to the asyncio loop there.
     # 0.22.1 is the first release with cp314 wheels, 0.23.0 the first with cp315 wheels.
     "uvloop>=0.23,<0.24; sys_platform != 'win32' and sys_platform != 'cygwin'",
