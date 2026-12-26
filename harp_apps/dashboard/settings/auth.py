@@ -47,8 +47,7 @@ def _check_algorithm(value):
 
 def _load(value):
     if isinstance(value, dict) and "fromFile" in value:
-        with open(value["fromFile"]) as f:
-            return yaml.safe_load(f)
+        return yaml.safe_load_file(value["fromFile"])
     return value
 
 

@@ -25,8 +25,12 @@ class ConfigurationRuntimeError(ConfigurationError, RuntimeError):
     pass
 
 
-class ConfigurationFileError(ConfigurationValueError):
-    """Raised when a configuration file cannot be read. The message names the file, on one line."""
+class ConfigurationFileError(ConfigurationError):
+    """Raised when a configuration file cannot be read. The message names the file, on one line.
+
+    Not a :class:`ValueError`: a file that cannot be read is an I/O problem, and pydantic would wrap a value error
+    raised by a validator into a multi-line validation error, losing the one-line report.
+    """
 
 
 class OutdatedSchemaError(ConfigurationRuntimeError):
