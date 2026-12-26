@@ -1,4 +1,5 @@
 import glob
+import importlib
 import os
 import subprocess
 from contextlib import contextmanager
@@ -12,6 +13,10 @@ from harp import ROOT_DIR, get_logger
 from harp.config import Stateful
 
 logger = get_logger(__name__)
+
+#: Directories of an application whose modules are not imported: tests, the frontend dependencies, the documentation
+#: examples (not importable) and the database migrations (``env.py`` only imports under alembic).
+SKIPPED_DIRECTORIES = frozenset({"tests", "node_modules", "docs", "migrations"})
 
 JSON2TS = os.path.join(ROOT_DIR, "harp_apps/dashboard/frontend/node_modules/.bin/json2ts")
 PRETTIER = os.path.join(ROOT_DIR, "harp_apps/dashboard/frontend/node_modules/.bin/prettier")
@@ -40,6 +45,11 @@ def _home_module(model):
     return (_parametrization_origin(model) or model).__module__
 
 
+def settings_models(models):
+    """The models that belong to the settings reference: all of them but the API responses."""
+    return [model for model in models if not getattr(model, "__response_model__", False)]
+
+
 def generate_schema(models, type="serialization"):
     models = sorted(models, key=lambda model: (_home_module(model), model.__qualname__))
     refs, schema = models_json_schema([(model, type) for model in models], title="__ROOT__")
@@ -53,7 +63,8 @@ def _run(argv, *, input=None):
 
 
 @contextmanager
-def generate_typescript_and_jsonschema(schema, *, namespace):
+def generate_typescript_and_jsonschema(schema, *, namespace, reference_schema=None):
+    """Writes ``schema`` as TypeScript, and ``reference_schema`` (default: the same) as a JSON schema."""
     with (
         NamedTemporaryFile("wb+", delete_on_close=False) as infile,
         NamedTemporaryFile(delete_on_close=False) as outfile,
@@ -69,14 +80,15 @@ def generate_typescript_and_jsonschema(schema, *, namespace):
         types = _run(["sed", "$ a \\\n }"], input=types)
         Path(outfile.name).write_text(_run([PRETTIER, "--parser", "typescript"], input=types))
 
-        with open(infile.name) as schema_in:
-            Path(schema_outfile.name).write_text(_run([PRETTIER, "--parser", "json"], input=schema_in.read()))
+        reference = serialize(schema if reference_schema is None else reference_schema).decode()
+        Path(schema_outfile.name).write_text(_run([PRETTIER, "--parser", "json"], input=reference))
         yield outfile.name, schema_outfile.name
 
 
 def collect_models(application_name):
     """
-    Collects the models of an application, in the same order whatever the installed pydantic.
+    Collects the models of an application, in the same order whatever the installed pydantic. Raises ``ImportError``,
+    naming the module, when one cannot be imported: its models would otherwise silently disappear.
 
     A parametrization is attributed to its origin's module (see ``_home_module``), so the set and the order do not
     depend on the pydantic version. Parametrizations of ``Stateful`` are plumbing of the base classes (never collected
@@ -88,19 +100,15 @@ def collect_models(application_name):
         mod_path = mod_path.split(os.sep)
         if mod_path[-1] == "__init__":
             mod_path = mod_path[:-1]
-        if (
-            "tests" in mod_path
-            or "node_modules" in mod_path
-            or (mod_path[-1].startswith("__") and mod_path[-1].endswith("__"))
+        if SKIPPED_DIRECTORIES.intersection(mod_path) or (
+            mod_path[-1].startswith("__") and mod_path[-1].endswith("__")
         ):
             continue
         mod_fullpath = ".".join(mod_path)
-        mod_path, mod_name = mod_fullpath.rsplit(".", 1)
         try:
-            module = getattr(__import__(mod_path, fromlist=[mod_name]), mod_name)
-        except Exception as e:
-            logger.debug("skip", module=mod_fullpath, reason=str(e))
-            continue
+            module = importlib.import_module(mod_fullpath)
+        except (Exception, SystemExit) as e:  # an exit would end the run without a file, maybe as a success
+            raise ImportError(f"Cannot import {mod_fullpath}: {type(e).__name__}: {e}", name=mod_fullpath) from e
         by_module.setdefault(mod_fullpath, {})
         for name in dir(module):
             # ignore private

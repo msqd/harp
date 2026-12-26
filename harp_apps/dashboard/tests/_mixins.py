@@ -1,9 +1,11 @@
+import json
 from copy import deepcopy
 
 import pytest
 
 from harp.config import ConfigurationBuilder
 from harp.controllers import ProxyControllerResolver, RoutingController
+from harp.views.json import serialize
 
 from ..controllers.system import SystemController
 
@@ -42,6 +44,11 @@ class SystemControllerTestFixtureMixin:
             )
         finally:
             await system.dispose()
+
+
+def as_json(answer):
+    """What a client reads of the model a handler returns."""
+    return json.loads(serialize(answer))
 
 
 def no_sub_controllers() -> dict:

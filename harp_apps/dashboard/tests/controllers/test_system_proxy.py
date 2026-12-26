@@ -5,7 +5,7 @@ from harp.http import HttpRequest
 from harp.views.json import serialize
 from harp.utils.testing.databases import parametrize_with_database_urls
 from harp_apps.dashboard.controllers.system import SystemController
-from harp_apps.dashboard.tests._mixins import SystemControllerTestFixtureMixin, parametrize_with_settings
+from harp_apps.dashboard.tests._mixins import SystemControllerTestFixtureMixin, as_json, parametrize_with_settings
 
 PROXY_SETTINGS = {
     "applications": ["proxy", "http_client"],
@@ -21,13 +21,13 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
     @parametrize_with_settings({})
     @parametrize_with_database_urls("sqlite")
     async def test_get_proxy_without_config(self, controller: SystemController):
-        response = await controller.get_proxy()
+        response = as_json(await controller.get_proxy())
         assert response == {"endpoints": []}
 
     @parametrize_with_settings(PROXY_SETTINGS)
     @parametrize_with_database_urls("sqlite")
     async def test_get_proxy(self, controller: SystemController):
-        response = await controller.get_proxy()
+        response = as_json(await controller.get_proxy())
         assert response == {
             "endpoints": [
                 {
@@ -93,14 +93,16 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
         )
         assert response.status == 404
 
-        response = await controller.put_proxy(
-            HttpRequest(
-                body=serialize(
-                    {
-                        "endpoint": "api",
-                        "action": "up",
-                        "index": 0,
-                    }
+        response = as_json(
+            await controller.put_proxy(
+                HttpRequest(
+                    body=serialize(
+                        {
+                            "endpoint": "api",
+                            "action": "up",
+                            "index": 0,
+                        }
+                    )
                 )
             )
         )
