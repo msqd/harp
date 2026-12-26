@@ -1,6 +1,6 @@
 services:
   - name: "dashboard.router"
-    description: "Router for the dashboard controllers, shared between different subcontrollers."
+    description: "Router of the dashboard controller, holding the routes of its sub-controllers."
     type: http_router.Router
     arguments:
       trim_last_slash: true
@@ -10,31 +10,31 @@ services:
     type: harp_apps.dashboard.controllers.DashboardController
     arguments:
       router: !ref dashboard.router
+      blobs: !ref dashboard.controller.blobs
+      overview: !ref dashboard.controller.overview
+      system: !ref dashboard.controller.system
+      transactions: !ref dashboard.controller.transactions
 
   - name: "dashboard.controller.blobs"
     description: "Sub-controller for the blobs-related routes of the dashboard."
     type: harp_apps.dashboard.controllers.blobs.BlobsController
     arguments:
-      router: !ref dashboard.router
       storage: !ref storage.blobs
 
   - name: "dashboard.controller.overview"
     description: "Sub-controller for the overview-related routes of the dashboard."
     type: harp_apps.dashboard.controllers.overview.OverviewController
     arguments:
-      router: !ref dashboard.router
       storage: !ref storage
 
   - name: "dashboard.controller.system"
     description: "Sub-controller for the system-related routes of the dashboard."
     type: harp_apps.dashboard.controllers.system.SystemController
     arguments:
-      router: !ref dashboard.router
       storage: !ref storage
 
   - name: "dashboard.controller.transactions"
     description: "Sub-controller for the transactions-related routes of the dashboard."
     type: harp_apps.dashboard.controllers.transactions.TransactionsController
     arguments:
-      router: !ref dashboard.router
       storage: !ref storage

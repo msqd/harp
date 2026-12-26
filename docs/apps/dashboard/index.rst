@@ -103,6 +103,50 @@ can scrape it without credentials. Any other path there answers 404. Keep it on 
 :doc:`/operate/prometheus`.
 
 
+.. _dashboard-api-errors:
+
+API errors
+----------
+
+Every error of the dashboard API, under ``/api/``, is answered as ``application/json`` with the same three fields:
+
+.. code-block:: json
+
+    {"status": 400, "code": "invalid_parameter", "message": "Invalid 'page': expected an integer"}
+
+``code`` is stable and meant for programs, ``message`` is meant for people and may change.
+
+.. list-table::
+    :header-rows: 1
+
+    * - ``status``
+      - ``code``
+      - Cause
+    * - ``400``
+      - ``invalid_parameter``
+      - A query or body value that cannot be used, such as an unknown or empty ``timeRange``.
+    * - ``401``
+      - ``unauthorized``
+      - Missing or wrong credentials. The answer carries ``WWW-Authenticate``, and is this JSON on pages too.
+    * - ``403``
+      - ``forbidden``
+      - A cross-site request that changes state.
+    * - ``404``
+      - ``not_found``
+      - Unknown path or identifier.
+    * - ``405``
+      - ``method_not_allowed``
+      - A method the route does not take, ``OPTIONS`` and ``HEAD`` included. ``Allow`` lists the ones it takes.
+    * - ``415``
+      - ``unsupported_media_type``
+      - A request that changes state without ``Content-Type: application/json``.
+    * - ``500``
+      - ``internal_error``
+      - A failure in HARP. The cause is in its logs, never in the answer.
+
+Authentication is checked first, then ``403`` and ``415``, then the path and method.
+
+
 Security headers
 ----------------
 

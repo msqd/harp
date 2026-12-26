@@ -14,7 +14,7 @@ from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 class BlobsControllerTestFixtureMixin:
     @pytest.fixture
     async def controller(self, blob_storage):
-        return BlobsController(storage=blob_storage, handle_errors=False)
+        return BlobsController(storage=blob_storage)
 
 
 class TestBlobsController(
@@ -24,7 +24,7 @@ class TestBlobsController(
     async def test_get_not_found(self, controller):
         response = await controller.get("not-a-blob")
         assert response.status == 404
-        assert response.content_type == "text/plain"
+        assert response.content_type == "application/json"
 
     async def test_get_existing(self, controller, blob_storage: IBlobStorage):
         await blob_storage.put(Blob(id="blob-1", data=b"hello"))
@@ -35,7 +35,7 @@ class TestBlobsController(
 
         response = await controller.get("blob-2")
         assert response.status == 404
-        assert response.content_type == "text/plain"
+        assert response.content_type == "application/json"
 
     @pytest.mark.parametrize(
         "content_type, data",
@@ -68,7 +68,7 @@ class TestBlobsControllerThroughASGI(
         response = await client.http_get("/api/blobs/not-a-blob")
 
         assert response["status"] == 404
-        assert response["headers"] == ((b"content-type", b"text/plain"),)
+        assert response["headers"] == ((b"content-type", b"application/json"),)
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_get_with_nul_byte_in_id_is_not_found(self, client: ASGICommunicator, blob_storage: IBlobStorage):

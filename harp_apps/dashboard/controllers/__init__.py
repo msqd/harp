@@ -4,15 +4,14 @@ from urllib.parse import urlsplit
 
 from asgi_middleware_static_file import ASGIMiddlewareStaticFile
 from asgiref.typing import ASGISendCallable
-from http_router import NotFoundError, Router
+from http_router import InvalidMethodError, NotFoundError, Router
 from httpx import AsyncClient
 
 from harp import get_logger
-from harp.asgi.events import ViewEvent
 from harp.controllers import RoutingController
 from harp.errors import ConfigurationError
-from harp.http import AlreadyHandledHttpResponse, HttpRequest, HttpResponse, JsonHttpResponse
-from harp.views.json import on_json_response
+from harp.http import AlreadyHandledHttpResponse, HttpRequest, HttpResponse
+from harp.views.json import json, serialize
 from harp_apps import dashboard
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.settings.remote import Remote
@@ -20,7 +19,12 @@ from harp_apps.storage.types import IStorage
 
 from ..security.auth import resolve_authentication
 from ..settings import DashboardSettings
+from .blobs import BlobsController
+from .errors import api_error
 from .metrics import METRICS_PATH, metrics_controller
+from .overview import OverviewController
+from .system import SystemController
+from .transactions import TransactionsController
 
 logger = get_logger(__name__)
 
@@ -92,8 +96,15 @@ class DashboardController(RoutingController):
         settings: DashboardSettings,
         http_client: AsyncClient,
         router: Router = None,
+        *,
+        blobs: BlobsController,
+        overview: OverviewController,
+        system: SystemController,
+        transactions: TransactionsController,
     ):
         super().__init__(router=router, handle_errors=False)
+        for controller in (blobs, overview, system, transactions):
+            self._add_routes_of(controller)
 
         # context for usage in handlers
         self.http_client = http_client
@@ -111,6 +122,10 @@ class DashboardController(RoutingController):
         # UI is always initialized when the dashboard app is enabled
         # (the `enabled` setting controls whether the entire app loads)
         self._initialize_ui()
+
+    def _add_routes_of(self, controller: RoutingController):
+        for route in controller.router.routes():
+            self.router.route(route.path, methods=route.methods)(route.target)
 
     def _initialize_ui(self):
         # controllers for delegating requests
@@ -153,14 +168,26 @@ class DashboardController(RoutingController):
             name="dashboard-devserver",
         )
 
+    def _allowed_methods(self, path: str) -> list[str]:
+        """The methods of the routes matching a path, whatever the method asked."""
+        path = path.rstrip("/")
+        return sorted(
+            {method for route in self.router.routes() if route.match(path, "GET").path for method in route.methods}
+        )
+
     async def __call__(self, request: HttpRequest, asgi_send: ASGISendCallable, *, transaction_id=None) -> HttpResponse:
         headers = self._security_headers()
-        response = await self._handle(request, _send_with_headers(asgi_send, headers))
-        if not isinstance(response, HttpResponse):
-            # sub-controllers return view values (json); render them here so they get the headers too
-            event = ViewEvent(request, response)
-            await on_json_response(event)
-            response = event.response or response
+        try:
+            response = await self._handle(request, _send_with_headers(asgi_send, headers))
+            if isinstance(response, json):
+                # sub-controllers return view values: render them here, so they get the headers and the error envelope
+                response = HttpResponse(serialize(response), content_type="application/json")
+        except Exception:
+            # static assets are never under /api/: their failures, send timeouts included, stay the kernel's business
+            if not request.path.startswith("/api/"):
+                raise
+            logger.exception("Unhandled error in the dashboard API.")
+            response = api_error(500, "Internal server error.")
         if isinstance(response, HttpResponse):
             for name, value in headers.items():
                 response.headers.setdefault(name, value)
@@ -172,18 +199,18 @@ class DashboardController(RoutingController):
             return BASE_SECURITY_HEADERS
         return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": DASHBOARD_CONTENT_SECURITY_POLICY}
 
-    def _refuse_forged_request(self, request: HttpRequest) -> JsonHttpResponse | None:
+    def _refuse_forged_request(self, request: HttpRequest) -> HttpResponse | None:
         """State-changing requests must come from the dashboard itself: JSON (which a cross-site form cannot send
         without a preflight) and never flagged cross-site by the browser."""
         if request.method in SAFE_METHODS:
             return None
         if request.headers.get("Sec-Fetch-Site", "same-origin") not in SAME_ORIGIN_FETCH_SITES:
-            return JsonHttpResponse({"error": "Cross-site request refused", "status": 403}, status=403)
+            return api_error(403, "Cross-site request refused")
         origin = request.headers.get("Origin")
         if origin is not None and urlsplit(origin).netloc != request.headers.get("Host"):
-            return JsonHttpResponse({"error": "Cross-site request refused", "status": 403}, status=403)
+            return api_error(403, "Cross-site request refused")
         if request.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
-            return JsonHttpResponse({"error": "Content-Type must be application/json", "status": 415}, status=415)
+            return api_error(415, "Content-Type must be application/json")
         return None
 
     async def _handle(self, request: HttpRequest, asgi_send: ASGISendCallable) -> HttpResponse:
@@ -196,12 +223,7 @@ class DashboardController(RoutingController):
                 request.extensions["user"] = await self._auth.acheck(current_auth[0], current_auth[1])
 
             if not request.extensions["user"]:
-                return HttpResponse(
-                    b"Unauthorized",
-                    status=401,
-                    headers={"WWW-Authenticate": 'Basic realm="Harp Dashboard"'},
-                    content_type="text/plain",
-                )
+                return api_error(401, "Unauthorized", headers={"WWW-Authenticate": 'Basic realm="Harp Dashboard"'})
 
         if refusal := self._refuse_forged_request(request):
             return refusal
@@ -230,8 +252,11 @@ class DashboardController(RoutingController):
 
         try:
             return await super().__call__(request)
+        except InvalidMethodError:
+            allow = ", ".join(self._allowed_methods(request.path))
+            return api_error(405, "Method not allowed.", headers={"Allow": allow})
         except NotFoundError:
-            if self._ui_devserver_proxy_controller:
+            if self._ui_devserver_proxy_controller and not request.path.startswith("/api/"):
                 return await self._ui_devserver_proxy_controller(request)
 
-        return HttpResponse("Not found.", status=404, content_type="text/plain")
+        return api_error(404, "Not found.")

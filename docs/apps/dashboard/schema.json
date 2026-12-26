@@ -120,7 +120,7 @@
       "properties": {
         "endpoint": { "type": "string" },
         "action": { "enum": ["up", "down", "checking"], "type": "string" },
-        "index": { "type": "integer" }
+        "index": { "minimum": 0, "type": "integer" }
       },
       "required": ["endpoint", "action", "index"],
       "title": "SystemPutProxyInput",
