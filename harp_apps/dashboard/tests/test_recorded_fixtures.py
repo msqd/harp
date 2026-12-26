@@ -389,12 +389,18 @@ async def _record(boot, monkeypatch) -> dict[str, str]:
     update_check, headers = system.provider.get(update_service.UpdateCheck), _signed_in()
 
     await _check_defaults(client, headers)
-    fixtures = await _record_cases(client, _system_info("never-checked"), headers=headers)
+    with monkeypatch.context() as patch:
+        patch.setenv(update_service.ENV_DISABLE, "1")
+        fixtures = await _record_cases(client, _system_info("update-disabled"), headers=headers)
+    fixtures |= await _record_cases(client, _system_info("never-checked"), headers=headers)
     await _check_for_updates(update_check, NEWER_RELEASES, monkeypatch)
     fixtures |= {"routes.ts": _routes_module(), **await _record_cases(client, SEEDED, headers=headers)}
     fixtures |= await _record_internal_errors(client, monkeypatch, headers=headers)
     await _check_for_updates(update_check, NO_NEWER_RELEASE, monkeypatch)
     fixtures |= await _record_cases(client, _system_info("up-to-date"), headers=headers)
+    for case, releases in (("patch-only", ("1.2.4",)), ("release-only", ("2.0.0",))):
+        await _check_for_updates(update_check, NO_NEWER_RELEASE + releases, monkeypatch)
+        fixtures |= await _record_cases(client, _system_info(case), headers=headers)
 
     _, client = await boot("empty.db", [])
     fixtures |= await _record_cases(client, EMPTY)
@@ -567,6 +573,16 @@ async def test_the_system_is_recorded_signed_in_in_each_update_state_and_in_prod
     assert unchecked["update"] == {**current["update"], "checked_at": None} and unchecked["update"]["enabled"]
     assert newer["development_only_settings"] and production["development_only_settings"] == []
     assert _body(recorded, "system/info/anonymous.ts")["user"] is None
+
+
+async def test_the_system_is_recorded_without_an_update_check_and_with_each_kind_of_newer_release(recorded):
+    cases = ("update-disabled", "patch-only", "release-only")
+    disabled, patch, release = (_body(recorded, f"system/info/{case}.ts")["update"] for case in cases)
+
+    assert not disabled["enabled"] and disabled["latest"] is None and disabled["latest_patch"] is None
+    # a patch of the running line is also the latest release there is
+    assert patch["latest"] == patch["latest_patch"] == "1.2.4"
+    assert release["latest"] == "2.0.0" and release["latest_patch"] is None
 
 
 async def test_a_transaction_has_long_values_and_the_storage_is_sampled(recorded):
