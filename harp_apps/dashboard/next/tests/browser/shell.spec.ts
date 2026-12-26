@@ -26,8 +26,17 @@ for (const width of [1280, 390]) {
     expect(await fits(page)).toBe(true);
 
     await page.getByRole("button", { name: "1 development-only setting" }).click();
-    await expect(page.getByRole("heading", { name: "Development-only settings in use" })).toBeVisible();
+    const title = page.getByRole("heading", { name: "Development-only settings in use" });
+    await expect(title).toBeVisible();
     expect(await fits(page)).toBe(true);
+    // A panel to read in: most of a phone's width, and no wider than a paragraph on a desk.
+    const panel = () => title.locator("..").boundingBox();
+    await expect.poll(async () => (await panel())?.width).toBeGreaterThanOrEqual(Math.min(width - 32, 512));
+    await expect.poll(async () => (await panel())?.width).toBeLessThanOrEqual(512);
+    const box = await panel();
+    const close = await page.getByRole("button", { name: "Close dialog" }).boundingBox();
+    expect(close?.y).toBeGreaterThan(box?.y ?? Number.POSITIVE_INFINITY);
+    expect(close?.x).toBeLessThan((box?.x ?? 0) + (box?.width ?? 0));
   });
 }
 

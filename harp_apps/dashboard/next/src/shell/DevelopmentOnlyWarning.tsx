@@ -31,7 +31,9 @@ export function DevelopmentOnlyWarning({ settings, documentationUrl }: Developme
         onClose={() => setOpen(false)}
         title="Development-only settings in use"
         description="Fine on a laptop, not for production. What to change:"
-        contentClassName="text-left"
+        // lydia 0.13.0 sizes a Dialog in shares of the viewport only (214px of a phone's 390 by default), and does not
+        // position its panel, which leaves the close button in the corner of the screen.
+        contentClassName="relative max-w-lg text-left"
         titleClassName="pr-8"
       >
         <ul className="mt-3 divide-y divide-gray-200">
