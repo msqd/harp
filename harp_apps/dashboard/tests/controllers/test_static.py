@@ -718,6 +718,26 @@ async def test_a_client_gone_during_a_transfer_ends_it(static, large, monkeypatc
     assert len(calls) == 2  # the response, then one block: nothing is queued once the client is gone
 
 
+async def test_no_watch_on_the_client_is_left_after_a_complete_transfer(static, large):
+    client, watches, bodies = Client(), [], []
+
+    async def asgi_receive():
+        watches.append("started")
+        try:
+            return await client()
+        finally:
+            watches.append("ended")
+
+    async def asgi_send(message):
+        bodies.append(message.get("body", b""))
+
+    await static(HttpRequest(path="/large.bin"), asgi_send, asgi_receive)
+    await asyncio.sleep(0.01)  # the watch ends once the event loop runs again
+
+    assert b"".join(bodies) == LARGE
+    assert watches == ["started", "ended"]
+
+
 async def test_the_default_thread_pool_is_left_to_the_others(static, large, opened, held):
     started, _ = held
     requests = [asyncio.create_task(static(HttpRequest(path="/large.bin"), AsyncMock(), connected)) for _ in range(100)]
