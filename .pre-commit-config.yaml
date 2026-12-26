@@ -24,4 +24,5 @@ repos:
       - id: detect-secrets
         args: ["--baseline", ".secrets.baseline"]
         # Fixtures and docs hold placeholder credentials on purpose; the rest is baselined in .secrets.baseline.
-        exclude: '(^|/)tests?/|^docs/|^misc/|/migrations/|mockServiceWorker\.js$|^\.pre-commit-config\.yaml$|\.lock$|pnpm-lock\.yaml$|\.snap$|\.ambr$|^\.secrets\.baseline$'
+        # The recorded API answers are synthetic too, and full of blob ids, which look like secrets.
+        exclude: '(^|/)tests?/|^docs/|^misc/|/migrations/|mockServiceWorker\.js$|^\.pre-commit-config\.yaml$|^harp_apps/dashboard/next/src/testing/fixtures/|\.lock$|pnpm-lock\.yaml$|\.snap$|\.ambr$|^\.secrets\.baseline$'

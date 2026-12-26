@@ -41,3 +41,12 @@ class TestTransactionTtfb:
         transaction = Transaction(id="tx-1", type="http", started_at=datetime(2024, 1, 1, tzinfo=UTC), ttfb=12.5)
 
         assert transaction.to_dict()["ttfb"] == 12.5
+
+
+class TestTransactionMarkers:
+    def test_markers_are_listed_in_order(self):
+        # enough of them for a set to be very unlikely to iterate in order
+        markers = {"skip-b", "shed-bodies", "truncated-response-body", "abandoned", "no-store-request", "client-gone"}
+        transaction = Transaction(id="tx-1", type="http", started_at=datetime(2024, 1, 1, tzinfo=UTC), markers=markers)
+
+        assert transaction.to_dict()["markers"] == sorted(markers)

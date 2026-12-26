@@ -1,5 +1,6 @@
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { refused } from "./handlers";
 import { server } from "./server";
 
 const unmocked: string[] = [];
@@ -16,8 +17,13 @@ afterEach(() => {
   server.resetHandlers();
   // msw only rejects the fetch, which code handling errors swallows: the test itself has to fail.
   const requests = unmocked.splice(0);
-  if (requests.length > 0) {
-    throw new Error(`Unmocked request: ${requests.join(", ")}`);
+  const unrecorded = refused.splice(0);
+  const problems = [
+    ...requests.map((request) => `Unmocked request: ${request}`),
+    ...unrecorded.map((request) => `Unrecorded request: ${request}`),
+  ];
+  if (problems.length > 0) {
+    throw new Error(problems.join("\n"));
   }
 });
 

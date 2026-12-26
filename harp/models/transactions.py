@@ -104,8 +104,9 @@ class Transaction(Entity):
         return data
 
     def to_dict(self) -> dict:
-        """JSON-compatible dict of this transaction. ``ttfb`` is always there: ``null`` where it was not recorded."""
-        return {"ttfb": None, **super().to_dict()}
+        """JSON-compatible dict of this transaction. ``ttfb`` is always there: ``null`` where it was not recorded.
+        ``markers`` are sorted: a set would list them in an order that changes from a process to the next."""
+        return {"ttfb": None, **super().to_dict(), "markers": sorted(self.markers)}
 
     def _asdict(self, /, *, secure=True):
         result = dataclasses.asdict(self)

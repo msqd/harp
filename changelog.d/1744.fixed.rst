@@ -1,0 +1,1 @@
+The transaction API lists the markers of a transaction in alphabetical order: it changed from a process to the next.

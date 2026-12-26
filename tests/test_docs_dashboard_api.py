@@ -14,10 +14,10 @@ from prometheus_client import CONTENT_TYPE_LATEST
 
 from harp.config import ConfigurationBuilder
 from harp.config.asdict import asdict
-from harp.controllers import ProxyControllerResolver
 from harp.http import HttpRequest
 from harp_apps.dashboard.controllers.metrics import METRICS_PATH
 from harp_apps.dashboard.settings import DashboardSettings
+from harp_apps.dashboard.tests._routes import normalized_path, router_routes
 
 PAGE = Path(__file__).parent.parent / "docs" / "apps" / "dashboard" / "api.rst"
 
@@ -25,16 +25,12 @@ METHOD = r"(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b"
 ENTRY_TITLE = re.compile(rf"(?P<methods>{METHOD}(?:\s*(?:,|\||/|and)\s*{METHOD})*)\s+(?P<path>/[^\s,]*)")
 
 
-def _normalized(path: str) -> str:
-    return path.rstrip("/") or "/"
-
-
 def _listed_routes() -> set[tuple[str, str]]:
     # Sphinx roles and directives are unknown to docutils: their messages are silenced, the sections are all it takes
     doctree = publish_doctree(PAGE.read_text(), settings_overrides={"report_level": 5, "halt_level": 5})
     titles = (title.astext() for title in doctree.findall(nodes.title))
     return {
-        (method, _normalized(entry["path"]))
+        (method, normalized_path(entry["path"]))
         for entry in filter(None, map(ENTRY_TITLE.match, titles))
         for method in re.findall(METHOD, entry["methods"])
     }
@@ -48,10 +44,7 @@ async def _served_routes() -> set[tuple[str, str]]:
         },
         use_default_applications=False,
     ).abuild_system(validate_dependencies=False)
-    settings = system.provider.get(DashboardSettings)
-    controller = system.provider.get(ProxyControllerResolver).resolve_by_port(settings.port)
-
-    routes = {(method, _normalized(route.path)) for route in controller.router.routes() for method in route.methods}
+    controller, routes = router_routes(system)
     # /metrics is answered before the router is asked: the controller itself is
     response = await controller(HttpRequest(path=METRICS_PATH), AsyncMock())
     if response.content_type == CONTENT_TYPE_LATEST:

@@ -116,6 +116,8 @@ Frontend Test Options
 ``build-frontend``, ``lint-frontend``, ``test-frontend``, ``test-frontend-update`` and ``test-frontend-ui-update``
 cover both frontends, ``harp_apps/dashboard/frontend`` and its rebuild ``harp_apps/dashboard/next``
 (:doc:`workflow`, Node.js 24). So does ``make wheel``, which ships both builds; ``make types`` only uses the former.
+``make types`` also runs ``make fixtures``, which records the API answers the rebuilt dashboard is tested on and
+needs no Node.js.
 
 .. code-block:: shell
 
