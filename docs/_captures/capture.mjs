@@ -14,7 +14,8 @@ const { chromium } = require("@playwright/test")
 const [baseURL, outDir, now, detailsId] = process.argv.slice(2)
 
 const shots = [
-  { name: "overview", path: "/" },
+  // Whole: the history chart and its date axis end below the fold.
+  { name: "overview", path: "/", whole: true },
   { name: "transactions", path: "/transactions" },
   { name: "transactions-details", path: `/transactions/${detailsId}` },
   { name: "system-settings", path: "/system", tab: "Settings" },
@@ -52,6 +53,15 @@ try {
     await page.waitForLoadState("networkidle")
     // The charts draw themselves from scripts, after the data is in.
     await page.waitForTimeout(2000)
+    if (shot.whole) {
+      // The layout scrolls its content inside the window, a full page screenshot would stop at the fold too.
+      const hidden = await page
+        .locator("div.overflow-y-auto")
+        .evaluate((content) => content.scrollHeight - content.clientHeight)
+      const { width, height } = page.viewportSize()
+      await page.setViewportSize({ width, height: height + hidden })
+      await page.waitForTimeout(2000)
+    }
     await page.screenshot({ path: path.join(outDir, `${shot.name}.png`) })
     await page.close()
   }
