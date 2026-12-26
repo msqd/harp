@@ -9,7 +9,8 @@ in a graphics tool.
     make docs-assets
 
 This builds the dashboard frontend, then runs ``python -m docs._captures``, which renders the diagrams and takes the
-captures. ``uv run python -m docs._captures diagrams`` or ``captures`` does only one of the two. Commit what changed.
+captures. ``uv run python -m docs._captures diagrams`` or ``captures`` does only one of the two: ``captures`` alone
+shows the frontend as last built (``make build-frontend``). Commit what changed.
 
 It needs two tools that nothing else does, neither at runtime nor in CI:
 
