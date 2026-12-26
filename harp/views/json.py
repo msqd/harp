@@ -7,7 +7,7 @@ import traceback
 import uuid
 from decimal import Decimal
 
-from pydantic import AnyUrl
+from pydantic import AnyUrl, BaseModel
 from whistle import IAsyncEventDispatcher
 
 import harp
@@ -42,6 +42,9 @@ def default(obj):
         return str(obj)
     if isinstance(obj, LISTIFIABLES):
         return list(sorted(obj))
+    if isinstance(obj, BaseModel):
+        # python mode: the values then follow the rules of this function, as they would in plain data
+        return obj.model_dump()
     if isinstance(obj, uuid.UUID):
         return str(obj)
     if isinstance(obj, enum.Enum):
@@ -124,7 +127,7 @@ def json_response(value) -> HttpResponse:
 
 
 async def on_json_response(event: ViewEvent):
-    if isinstance(event.value, json):
+    if isinstance(event.value, (json, BaseModel)):
         event.set_response(json_response(event.value))
 
 

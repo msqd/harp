@@ -45,6 +45,11 @@ def _home_module(model):
     return (_parametrization_origin(model) or model).__module__
 
 
+def settings_models(models):
+    """The models that belong to the settings reference: all of them but the API responses."""
+    return [model for model in models if not getattr(model, "__response_model__", False)]
+
+
 def generate_schema(models, type="serialization"):
     models = sorted(models, key=lambda model: (_home_module(model), model.__qualname__))
     refs, schema = models_json_schema([(model, type) for model in models], title="__ROOT__")
@@ -58,7 +63,8 @@ def _run(argv, *, input=None):
 
 
 @contextmanager
-def generate_typescript_and_jsonschema(schema, *, namespace):
+def generate_typescript_and_jsonschema(schema, *, namespace, reference_schema=None):
+    """Writes ``schema`` as TypeScript, and ``reference_schema`` (default: the same) as a JSON schema."""
     with (
         NamedTemporaryFile("wb+", delete_on_close=False) as infile,
         NamedTemporaryFile(delete_on_close=False) as outfile,
@@ -74,8 +80,8 @@ def generate_typescript_and_jsonschema(schema, *, namespace):
         types = _run(["sed", "$ a \\\n }"], input=types)
         Path(outfile.name).write_text(_run([PRETTIER, "--parser", "typescript"], input=types))
 
-        with open(infile.name) as schema_in:
-            Path(schema_outfile.name).write_text(_run([PRETTIER, "--parser", "json"], input=schema_in.read()))
+        reference = serialize(schema if reference_schema is None else reference_schema).decode()
+        Path(schema_outfile.name).write_text(_run([PRETTIER, "--parser", "json"], input=reference))
         yield outfile.name, schema_outfile.name
 
 

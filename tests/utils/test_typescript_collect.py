@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import harp_apps
-from tools.typescript import collect_models
+from tools.typescript import collect_models, generate_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BROKEN = "raise RuntimeError('cannot import me')\n"
@@ -89,3 +89,45 @@ def test_the_generation_script_exits_with_an_error_naming_the_module(tmp_path):
 
     assert result.returncode != 0
     assert "harp_apps.dashboard.broken_fixture" in result.stderr
+
+
+def test_generic_and_nested_models_are_defined_once(fixture_app):
+    models = """
+from typing import Generic, TypeVar
+
+from pydantic import BaseModel
+
+T = TypeVar("T")
+
+
+class Item(BaseModel):
+    a: int
+
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+
+
+class Listing(BaseModel):
+    first: Page[Item]
+    second: Page[Item]
+    item: Item
+"""
+    name = fixture_app({"models.py": models})
+
+    definitions = generate_schema(collect_models(name))["$defs"]
+
+    assert sorted(definitions) == ["Item", "Listing", "Page", "Page_Item_"]
+
+
+def test_two_applications_can_each_name_a_model_alike(fixture_app, tmp_path):
+    model = "from pydantic import BaseModel\n\n\nclass Alike(BaseModel):\n    {field}: int\n"
+    first = fixture_app({"models.py": model.format(field="a")})
+    second = f"{first}_second"
+    (tmp_path / "harp_apps" / second).mkdir()
+    (tmp_path / "harp_apps" / second / "__init__.py").write_text("")
+    (tmp_path / "harp_apps" / second / "models.py").write_text(model.format(field="b"))
+
+    definitions = [generate_schema(collect_models(name))["$defs"] for name in (first, second)]
+
+    assert [list(defs["Alike"]["properties"]) for defs in definitions] == [["a"], ["b"]]

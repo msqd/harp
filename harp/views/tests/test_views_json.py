@@ -1,6 +1,7 @@
+from datetime import datetime
 from decimal import Decimal
 
-from pydantic import HttpUrl
+from pydantic import BaseModel, Field, HttpUrl
 
 from harp.views.json import serialize
 
@@ -81,3 +82,33 @@ async def test_circular_structure_answers_a_json_500(monkeypatch):
 async def test_lone_surrogate_answers_a_json_500(monkeypatch):
     response = await _failure_response(monkeypatch, {"a": "\ud800"})
     assert response.status == 500
+
+
+class _Inner(BaseModel):
+    rate: Decimal
+    at: datetime
+
+
+class _Outer(BaseModel):
+    inner: _Inner
+    ratio: float
+    absent: str = Field(None, exclude_if=lambda value: value is None)
+
+
+def test_models_follow_the_serialization_rules_of_plain_data():
+    model = _Outer(inner=_Inner(rate=Decimal("1.50"), at=datetime(2026, 1, 1)), ratio=float("nan"))
+
+    assert serialize(model) == b'{"inner":{"rate":"1.50","at":"2026-01-01T00:00:00+00:00"},"ratio":null}'
+
+
+async def test_a_returned_model_is_a_json_response():
+    from harp.asgi.events import ViewEvent
+    from harp.http import HttpRequest
+    from harp.views.json import on_json_response
+
+    event = ViewEvent(HttpRequest.__new__(HttpRequest), _Outer(inner=_Inner(rate=1, at=datetime(2026, 1, 1)), ratio=1))
+    await on_json_response(event)
+
+    assert event.response.status == 200
+    assert event.response.headers["content-type"] == "application/json"
+    assert event.response.body.startswith(b'{"inner":')

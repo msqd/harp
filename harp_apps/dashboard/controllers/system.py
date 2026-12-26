@@ -8,9 +8,8 @@ from harp import __revision__, __version__, get_logger
 from harp.config.asdict import asdict
 from harp.config.development_only import development_only_settings
 from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, RouterPrefix, RoutingController
-from harp.http import HttpRequest, JsonHttpResponse
+from harp.http import HttpRequest
 from harp.typedefs.global_settings import GlobalSettings
-from harp.views.json import json
 from harp_apps.storage.constants import DROPPED_METRIC_PREFIX
 from harp_apps.storage.models import Metric, MetricValue
 from harp_apps.storage.services.sql import SqlStorage
@@ -19,7 +18,14 @@ from harp_apps.update_check.service import UpdateCheck
 
 from ..utils.dependencies import get_python_dependencies, parse_dependencies
 from .errors import api_error
-from .models.system import SystemPutProxyInput
+from .models.system import (
+    System,
+    SystemDependencies,
+    SystemProxy,
+    SystemPutProxyInput,
+    SystemSettings,
+    SystemStorage,
+)
 
 logger = get_logger(__name__)
 
@@ -47,20 +53,18 @@ class SystemController(RoutingController):
     async def get(self, request: HttpRequest):
         user = request.extensions.get("user")
 
-        return json(
-            {
-                "version": __version__,
-                "revision": __revision__,
-                "user": user,
-                "development_only_settings": development_only_settings(self.settings),
-                "update": self.update_check.as_dict() if self.update_check else UpdateCheck.disabled_dict(),
-            }
+        return System(
+            version=__version__,
+            revision=__revision__,
+            user=user,
+            development_only_settings=development_only_settings(self.settings),
+            update=self.update_check.as_dict() if self.update_check else UpdateCheck.disabled_dict(),
         )
 
     @GetHandler("/proxy")
     async def get_proxy(self):
         endpoints = list(self.resolver.endpoints.values())
-        return json({"endpoints": asdict(endpoints, verbose=True)})
+        return SystemProxy(endpoints=asdict(endpoints, verbose=True))
 
     @PutHandler("/proxy")
     async def put_proxy(self, request: HttpRequest):
@@ -100,13 +104,11 @@ class SystemController(RoutingController):
 
     @GetHandler("/settings")
     async def get_settings(self):
-        return JsonHttpResponse(
-            asdict(self.settings, verbose=True, secure=True),
-        )
+        return SystemSettings(asdict(self.settings, verbose=True, secure=True))
 
     @GetHandler("/dependencies")
     async def get_dependencies(self):
-        return json({"python": await self.__get_cached_python_dependencies()})
+        return SystemDependencies(python=await self.__get_cached_python_dependencies())
 
     @GetHandler("/storage")
     async def get_storage(self):
@@ -130,13 +132,11 @@ class SystemController(RoutingController):
         async with self.storage.session_factory() as session:
             result = (await session.execute(query)).scalars().all()
 
-        return json(
-            {
-                "settings": asdict(self.settings.get("storage", {}), secure=True, mode="python"),
-                "counts": {value.metric.name.split(".", 1)[-1]: value.value for value in result},
-                "sampled_at": {value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
-                "period": janitor.period if (janitor := self.settings.get("janitor")) else None,
-            }
+        return SystemStorage(
+            settings=asdict(self.settings.get("storage", {}), secure=True, mode="python"),
+            counts={value.metric.name.split(".", 1)[-1]: value.value for value in result},
+            sampled_at={value.metric.name.split(".", 1)[-1]: value.created_at for value in result},
+            period=janitor.period if (janitor := self.settings.get("janitor")) else None,
         )
 
     async def __get_cached_python_dependencies(self):

@@ -15,6 +15,7 @@ from harp.commandline.options.server import CommonServerOptions
 from harp.commandline.system import config_subcommand, services_subcommand
 from harp.config import ConfigurationBuilder
 from harp.config.asdict import asdict
+from harp.views.json import serialize
 from harp.utils.testing.cli import CliRunner
 from harp_apps.dashboard.controllers.system import SystemController
 from harp_apps.storage.settings import StorageSettings
@@ -115,7 +116,7 @@ def _asdict(config_file):
 
 def _api_system_settings(config_file):
     controller = SystemController(storage=None, settings=_settings(config_file), resolver=None)
-    return repr(__import__("asyncio").run(controller.get_settings()).asdict())
+    return serialize(__import__("asyncio").run(controller.get_settings())).decode()
 
 
 def _system_config(config_file):

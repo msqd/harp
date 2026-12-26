@@ -6,6 +6,7 @@ from asgi_middleware_static_file import ASGIMiddlewareStaticFile
 from asgiref.typing import ASGISendCallable
 from http_router import InvalidMethodError, NotFoundError, Router
 from httpx import AsyncClient
+from pydantic import BaseModel
 
 from harp import get_logger
 from harp.controllers import RoutingController
@@ -179,8 +180,8 @@ class DashboardController(RoutingController):
         headers = self._security_headers()
         try:
             response = await self._handle(request, _send_with_headers(asgi_send, headers))
-            if isinstance(response, json):
-                # sub-controllers return view values: render them here, so they get the headers and the error envelope
+            if isinstance(response, (json, BaseModel)):
+                # sub-controllers return models or view values: render them here, so they get the headers and the error envelope
                 response = HttpResponse(serialize(response), content_type="application/json")
         except Exception:
             # static assets are never under /api/: their failures, send timeouts included, stay the kernel's business

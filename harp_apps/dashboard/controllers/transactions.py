@@ -5,10 +5,9 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import NoResultFound
 
 from harp.controllers import GetHandler, RouteHandler, RouterPrefix, RoutingController
-from harp.http import HttpRequest, JsonHttpResponse
+from harp.http import HttpRequest
 from harp.models.transactions import Transaction
 from harp.settings import PAGE_SIZE
-from harp.views.json import json
 from harp_apps.storage.models.flags import FLAGS_BY_NAME
 from harp_apps.storage.types import InvalidCursor, IStorage
 
@@ -24,6 +23,8 @@ from ..filters import (
 )
 from ..filters.sidebar import choices_filter, min_max_filter, tag_filter
 from .errors import api_error
+from .models.transactions import TransactionFilters, TransactionFlagUpdate, TransactionList
+from .models.transactions import Transaction as TransactionResponse
 
 
 #: Beyond, the offset of the page does not fit the 64-bit integer the database takes.
@@ -78,7 +79,7 @@ class TransactionsController(RoutingController):
         )
         sidebar = {name: self._sidebar_filter(facet, filters[name], counts) for name, facet in self.facets.items()}
         sidebar["tags"] = tag_filter(filters[self.tag_facet.name], counts=counts["tags"])
-        return json(sidebar)
+        return TransactionFilters.model_validate(sidebar)
 
     def _parse_scope(self, request: HttpRequest):
         """The facets (tags included) and the period of the request, parsed once: ``(filters, from_, to)``."""
@@ -123,14 +124,12 @@ class TransactionsController(RoutingController):
         except InvalidCursor as exc:
             return api_error(400, str(exc))
 
-        return json(
-            {
-                "items": list(map(Transaction.to_dict, results.items)),
-                "pages": math.ceil(results.meta.get("total", 0) / PAGE_SIZE),
-                "total": results.meta.get("total", 0),
-                "inProgress": results.meta.get("in_progress", 0),
-                "perPage": PAGE_SIZE,
-            }
+        return TransactionList(
+            items=list(map(Transaction.to_dict, results.items)),
+            pages=math.ceil(results.meta.get("total", 0) / PAGE_SIZE),
+            total=results.meta.get("total", 0),
+            inProgress=results.meta.get("in_progress", 0),
+            perPage=PAGE_SIZE,
         )
 
     @GetHandler("/{id}")
@@ -143,7 +142,7 @@ class TransactionsController(RoutingController):
         if not transaction:
             return api_error(404, "Transaction not found")
 
-        return JsonHttpResponse(transaction.to_dict())
+        return TransactionResponse.model_validate(transaction.to_dict())
 
     @RouteHandler("/{id}/flags/{flag}", methods=["PUT", "DELETE"])
     async def set_user_flag(self, request: HttpRequest, id, flag):
@@ -162,4 +161,4 @@ class TransactionsController(RoutingController):
         except NoResultFound:
             return api_error(404, "Transaction not found")
 
-        return JsonHttpResponse({"success": True})
+        return TransactionFlagUpdate(success=True)

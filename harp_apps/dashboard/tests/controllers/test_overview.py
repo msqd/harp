@@ -12,6 +12,7 @@ from harp.utils.testing.communicators import ASGICommunicator
 from harp.utils.testing.databases import parametrize_with_database_urls
 from harp.utils.testing.mixins import ControllerThroughASGIFixtureMixin
 from harp_apps.dashboard.controllers.overview import OverviewController, time_bucket_for_range
+from harp_apps.dashboard.tests._mixins import as_json
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.settings import StorageSettings
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
@@ -32,18 +33,18 @@ class TestOverviewSamplingRate(StorageTestFixtureMixin):
     async def test_global_rate_is_stated_without_extrapolating_counts(self, controller, sql_storage):
         await self.create_transaction(sql_storage)
         request = Mock(spec=HttpRequest, query=MultiDict(timeRange="7d"))
-        response = await controller.get_overview_data(request)
+        response = as_json(await controller.get_overview_data(request))
         assert response["sampling"] == {"rate": 0.5}
         assert response["count"] == 1
 
     async def test_endpoint_rate_is_stated_when_endpoint_is_given(self, controller):
         request = Mock(spec=HttpRequest, query=MultiDict(endpoint="api"))
-        response = await controller.get_overview_data(request)
+        response = as_json(await controller.get_overview_data(request))
         assert response["sampling"] == {"rate": 0.1}
 
     async def test_unconfigured_endpoint_gets_the_global_rate(self, controller):
         request = Mock(spec=HttpRequest, query=MultiDict(endpoint="other"))
-        response = await controller.get_overview_data(request)
+        response = as_json(await controller.get_overview_data(request))
         assert response["sampling"] == {"rate": 0.5}
 
 
@@ -80,11 +81,11 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
     async def test_get_summary_data_no_transactions(self, controller: OverviewController, now):
         request = Mock(spec=HttpRequest, query=MultiDict())
         with freezegun.freeze_time(now):
-            response = await controller.get_summary_data(request)
+            response = as_json(await controller.get_summary_data(request))
         assert response == {
             "tpdex": {"data": Any24IntegerValues, "mean": 100},
-            "errors": {"data": Any24IntegerValues, "period": "day", "rate": 0},
-            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": 0},
+            "errors": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
+            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
         }
 
     @parametrize_with_now
@@ -97,11 +98,11 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
             await self.create_transaction(sql_storage)
         request = Mock(spec=HttpRequest, query=MultiDict())
         with freezegun.freeze_time(now):
-            response = await controller.get_summary_data(request)
+            response = as_json(await controller.get_summary_data(request))
         assert response == {
             "tpdex": {"data": Any24IntegerValues, "mean": 100},
-            "errors": {"data": Any24IntegerValues, "period": "day", "rate": 0},
-            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": 3},
+            "errors": {"data": Any24IntegerValues, "period": "day", "rate": "0"},
+            "transactions": {"data": Any24IntegerValues, "period": "day", "rate": "3"},
         }
 
     @parametrize_with_now
@@ -115,7 +116,7 @@ class TestOverviewController(OverviewControllerTestFixtureMixin, StorageTestFixt
             await self.create_transaction(sql_storage)
         request = Mock(spec=HttpRequest, query=MultiDict(endpoint="/", timeRange=time_range))
         with freezegun.freeze_time(now):
-            response = await controller.get_overview_data(request)
+            response = as_json(await controller.get_overview_data(request))
         assert response == {
             "count": 3,
             "errors": {"count": 0, "rate": 0.0},
@@ -134,7 +135,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
     async def overview(self, controller, time_range="24h"):
         request = Mock(spec=HttpRequest, query=MultiDict(timeRange=time_range))
         with freezegun.freeze_time(self.NOW):
-            return await controller.get_overview_data(request)
+            return as_json(await controller.get_overview_data(request))
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_buckets_holding_drops_are_partial_with_their_counts(self, controller, sql_storage: SqlStorage):
@@ -144,12 +145,9 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
         buckets = (await self.overview(controller))["transactions"]
 
         partial = {b["datetime"]: b for b in buckets if b["partial"]}
-        assert set(partial) == {
-            datetime(2026, 12, 6, 12, tzinfo=UTC),
-            datetime(2026, 12, 6, 7, tzinfo=UTC),
-        }
-        assert partial[datetime(2026, 12, 6, 12, tzinfo=UTC)]["dropped"] == {"bodies": 3, "transactions": 1}
-        assert partial[datetime(2026, 12, 6, 7, tzinfo=UTC)]["dropped"] == {"messages": 2}
+        assert set(partial) == {"2026-12-06T12:00:00+00:00", "2026-12-06T07:00:00+00:00"}
+        assert partial["2026-12-06T12:00:00+00:00"]["dropped"] == {"bodies": 3, "transactions": 1}
+        assert partial["2026-12-06T07:00:00+00:00"]["dropped"] == {"messages": 2}
 
     @parametrize_with_database_urls("sqlite", "postgresql")
     async def test_a_bucket_with_stored_transactions_and_drops_is_partial(self, controller, sql_storage: SqlStorage):
@@ -182,7 +180,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
         request = Mock(spec=HttpRequest, query=MultiDict(endpoint="a", timeRange="24h"))
 
         with freezegun.freeze_time(self.NOW):
-            response = await controller.get_overview_data(request)
+            response = as_json(await controller.get_overview_data(request))
 
         assert [b["dropped"] for b in response["transactions"] if b["partial"]] == [{"bodies": 3}]
 
@@ -202,7 +200,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
 
         buckets = (await self.overview(controller, "7d"))["transactions"]
 
-        assert [b["datetime"] for b in buckets if b["partial"]] == [datetime(2026, 12, 4, tzinfo=UTC)]
+        assert [b["datetime"] for b in buckets if b["partial"]] == ["2026-12-04T00:00:00+00:00"]
 
 
 class TestOverviewControllerThroughASGI(
