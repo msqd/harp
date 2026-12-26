@@ -27,6 +27,37 @@ Proxy
 
   See :ref:`query string <proxy-query-string>`.
 
+- **The** ``Expect`` **header is no longer forwarded upstream**, whatever its value, one set by a rule included: HARP
+  reads the whole request body before it sends the request. Check upstreams and rules that rely on it. See
+  :ref:`buffering and streaming <proxy-buffering-and-streaming>`.
+
+- **A large request body sent to a slow upstream can now be cut**: with the default (aiohttp) transport,
+  ``http_client.timeout`` (30 seconds by default) now bounds every wait for the upstream's response head, while the
+  upstream takes no more of the request body and once the request is written. Whatever the upstream sends, an interim
+  (``1xx``) response included, restarts it. Before, nothing bounded the wait while the body was being written, nor after
+  an interim response. Past it, HARP answers ``504``, which counts against the upstream's liveness like any network
+  error. On Linux, the wait also starts again each time the upstream's system acknowledges some of the body, so an
+  upstream that reads, in each timeout, less than its receive buffer holds can be cut, as can one whose system holds the
+  whole body and which takes longer than the timeout to read the rest and answer. Raise ``http_client.timeout`` for slow
+  upstreams. See :doc:`/apps/http_client/index`.
+
+- **A client still sending its request body after HARP has answered is disconnected** after the keep-alive timeout
+  (5 seconds), over HTTP/2 once its connection has no other request in progress. See
+  :ref:`client write timeout <proxy-client-write-timeout>`.
+
+- **Upstreams are only asked for gzip and deflate**: the ``Accept-Encoding`` sent upstream holds the codings the client
+  accepts among those, or ``identity`` when it accepts neither (``br`` alone, say), even if an ``on_request`` rule set
+  another. A response in a coding HARP cannot decode (``br``, ``zstd``, ``compress``) now reaches the client, and the
+  ``on_response`` rules, with its ``Content-Encoding``, and is recorded encoded. See
+  :ref:`content codings <proxy-content-codings>`.
+
+- **A response header sent on several lines reaches the client on every line**, where only its last value was kept, or
+  the values came joined into one line with the HTTP cache. Check ``on_response`` rules: ``response.headers[name]``,
+  ``.get(name)`` and a loop over ``.items()`` or ``.values()`` read such a header as its lines joined with ``", "``, and
+  assigning the name replaces every line by one. To work on the lines, and always for ``Set-Cookie``, use
+  ``response.headers.getall(name)`` or ``.multi_items()``. See
+  :ref:`repeated response headers <proxy-repeated-response-headers>` and :doc:`/apps/rules/on_response`.
+
 .. _upgrading-0-15:
 
 Upgrading to 0.15
