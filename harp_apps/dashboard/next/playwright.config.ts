@@ -10,5 +10,10 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: url, trace: "on-first-retry" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: { command: "vite --host 127.0.0.1 --port 49769 --strictPort", url, reuseExistingServer: false },
+  // Against the build, not the dev server, whose first page waits for dependencies to be optimised.
+  webServer: {
+    command: "vite build && vite preview --host 127.0.0.1 --port 49769 --strictPort",
+    url,
+    reuseExistingServer: false,
+  },
 });

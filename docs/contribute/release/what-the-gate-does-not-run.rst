@@ -247,7 +247,7 @@ In no gate at all
     * - ``pnpm lint``
       - package.json
       - CI, *Static Checks* job, step ``pnpm lint``
-    * - ``pnpm lint``, ``test:unit``, ``build``, ``test:browser`` of ``dashboard/next``
+    * - ``pnpm lint``, ``test:unit``, ``test:browser`` of ``dashboard/next``
       - package.json
       - CI, job *Test Dashboard Next*
     * - ``bin/runc_visualtests_next``

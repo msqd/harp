@@ -586,15 +586,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: cd harp_apps/dashboard/next && pnpm test:unit
 
-      - name: Build
-        if: ${{ !cancelled() }}
-        run: cd harp_apps/dashboard/next && pnpm build
-
       - name: Install Playwright chromium
         if: ${{ !cancelled() }}
         run: cd harp_apps/dashboard/next && pnpm exec playwright install --with-deps chromium
 
-      - name: Browser tests
+      - name: Build and browser tests
         if: ${{ !cancelled() }}
         run: cd harp_apps/dashboard/next && pnpm test:browser
 

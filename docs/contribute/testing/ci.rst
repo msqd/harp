@@ -68,7 +68,7 @@ All test jobs run directly on the runner using ``uv`` (no Docker containers):
   * Runs ``pnpm test:unit`` in ``harp_apps/dashboard/frontend``
 
 **test-dashboard-next**
-  Biome and type check, unit tests, build and browser tests (chromium) of ``harp_apps/dashboard/next``
+  Biome and type check, unit tests, and browser tests (chromium, against a build) of ``harp_apps/dashboard/next``
 
   * Required by *All Checks Passed*
 
