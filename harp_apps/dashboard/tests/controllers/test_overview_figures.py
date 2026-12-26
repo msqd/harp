@@ -13,6 +13,7 @@ from harp_apps.dashboard.controllers.overview import OverviewController, _calcul
 from harp_apps.storage.services.sql import SqlStorage
 from harp_apps.storage.settings import StorageSettings
 from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
+from harp_apps.storage.utils.testing.timezones import postgresql_time_zone
 
 NOW = datetime(2026, 12, 6, 12, 30, tzinfo=UTC)
 
@@ -186,3 +187,33 @@ class TestSampledStorage(OverviewFiguresTestMixin):
         body = await self.get(client, "/api/overview")
 
         assert (body["meanTpdex"], body["count"], body["sampling"]) == (90, 4, {"rate": 0.1})
+
+
+class TestDatabaseTimeZone(OverviewFiguresTestMixin):
+    async def get_all(self, client, now):
+        paths = [f"/api/overview?timeRange={time_range}" for time_range in ("1h", "24h", "7d", "1m", "1y")]
+        return {path: await self.get(client, path, now=now) for path in [*paths, "/api/overview/summary"]}
+
+    @parametrize_with_database_urls("postgresql")
+    @pytest.mark.parametrize("zone", ["Europe/Paris", "Asia/Kolkata"])
+    @pytest.mark.parametrize(
+        "now",
+        # the second one has the end of the daylight saving time of Europe/Paris inside its 7 days
+        [NOW, datetime(2026, 10, 28, 12, 30, tzinfo=UTC)],
+    )
+    async def test_the_figures_are_the_same_whatever_the_time_zone_of_the_database(
+        self, client: ASGICommunicator, sql_engine, sql_storage: SqlStorage, zone, now
+    ):
+        for ago, score in [(timedelta(minutes=5), 100), (timedelta(hours=14), 60), (timedelta(days=3, hours=12), 20)]:
+            await self.create_scored(sql_storage, score, now=now, ago=ago)
+        await sql_storage.record_dropped({now - timedelta(minutes=5): {"transaction": 1}})
+        in_utc = await self.get_all(client, now)
+
+        async with postgresql_time_zone(sql_engine, zone):
+            answers = await self.get_all(client, now)
+
+        assert answers == in_utc
+        week = answers["/api/overview?timeRange=7d"]
+        assert (week["count"], week["meanTpdex"]) == (3, 60)
+        assert sum(bucket["count"] or 0 for bucket in week["transactions"]) == 3
+        assert [bucket["dropped"] for bucket in week["transactions"] if bucket["partial"]] == [{"transaction": 1}]

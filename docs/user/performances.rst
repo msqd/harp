@@ -34,7 +34,9 @@ This score is then converted into a letter rating for display.
 Means over a period
 :::::::::::::::::::
 
-The overview's mean TPDEX weighs every transaction holding a score the same, whichever hour or day it falls in.
+The overview's mean TPDEX weighs every stored transaction holding a score the same, whichever hour or day it falls in.
+With :ref:`sampling <storage-sampling>`, only the stored transactions are weighed: when endpoints are sampled at
+different rates, it is not the mean of the traffic.
 Transactions without a score (a request still in progress, for example) are left out, and a period without any scored
 transaction has no score at all, which is not a score of 0.
 
