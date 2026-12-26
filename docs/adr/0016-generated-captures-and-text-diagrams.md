@@ -10,9 +10,11 @@ nor Chromium, so a maintainer decides when images change.
 
 ## Context
 
-Captures and diagrams were made by hand, outside the repository: nobody could refresh them without a
-graphics tool, so they drifted. The README cannot run Sphinx (GitHub and PyPI render plain
-reStructuredText), so what it shows must be a file the repository holds.
+Captures and architecture diagrams were made by hand, outside the repository: nobody could refresh them
+without a graphics tool, so they drifted. The event class diagrams were generated (`make diagrams`, with
+pyreverse), into committed SVG that followed the code only when someone ran it. The README cannot run
+Sphinx (GitHub and PyPI render plain reStructuredText), so what it shows must be a file the repository
+holds.
 
 ## Options
 
