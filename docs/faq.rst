@@ -60,23 +60,22 @@ The full error may look like the following:
     make: *** [reference] Error 1
 
 
-All UI snapchot tests fails, it complains that browser (chromium) executables are not available.
-------------------------------------------------------------------------------------------------
+Browser tests fail: the chromium executable does not exist
+----------------------------------------------------------
 
 If you get the following error...
 
-    Error: browserType.launch: Executable doesn't exist at /.../Chromium
+    Error: browserType.launch: Executable doesn't exist at /.../chrome-headless-shell
     Looks like Playwright Test or Playwright was just installed or updated.
     Please run the following command to download new browsers:
     ...
 
-... it means that you need to install the browsers that Playwright Test uses to run the tests.
+... chromium is not downloaded for the Playwright version of that dashboard. In the directory whose tests you run,
+``harp_apps/dashboard/frontend`` or ``harp_apps/dashboard/next``::
 
-Run::
+    pnpm exec playwright install --with-deps chromium
 
-    make install-dev
-
-It should download the expected browser versions in your local cache, allowing to run the interface tests.
+``make install-dev`` does not do it. See :doc:`/contribute/setup` for what needs root.
 
 My M1/M2/M3 arm64-based mac complains about the absence of `ld-linux-x86-64.so` when starting the locally built image
 ---------------------------------------------------------------------------------------------------------------------
