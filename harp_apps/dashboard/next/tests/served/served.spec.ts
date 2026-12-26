@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 /** Answers the login prompt of the browser, which then keeps the credentials as it does for a person. */
 async function login(page: Page, path: string) {
-  await page.goto(`http://tester:served@127.0.0.1:49770${path}`);
+  await page.goto(`http://tester:served@127.0.0.1:49771${path}`);
 }
 
 for (const path of ["/next", "/next/", "/next/index.html", "/next/transactions", "/next/assets/gone-12345678.js"]) {

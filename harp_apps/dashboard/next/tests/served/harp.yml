@@ -3,7 +3,7 @@ storage:
   url: "sqlite+aiosqlite:///:memory:"
 dashboard:
   host: 127.0.0.1
-  port: 49770
+  port: 49771
   auth:
     type: basic
     algorithm: plaintext

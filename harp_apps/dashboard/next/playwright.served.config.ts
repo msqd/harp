@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // The builds as HARP serves them, login included. `harp-proxy` is the one on the PATH, with both dashboards built: the
 // installed wheel in CI, `uv run pnpm test:served` after `make build-frontend` in a working copy.
-const url = "http://127.0.0.1:49770";
+const url = "http://127.0.0.1:49771";
 
 export default defineConfig({
   testDir: "tests/served",
