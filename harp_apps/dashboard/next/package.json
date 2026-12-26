@@ -16,6 +16,7 @@
     "test:unit": "TZ=America/Havana vitest run --update=none",
     "test:unit:update": "TZ=America/Havana vitest run --update",
     "test:browser": "playwright test",
+    "test:served": "playwright test -c playwright.served.config.ts",
     "storybook": "storybook dev -p 6007 --no-open --host 127.0.0.1",
     "storybook:build": "storybook build",
     "test:visual": "storybook build --quiet && playwright test -c playwright.visual.config.ts",

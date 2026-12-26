@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const url = "http://127.0.0.1:49769";
+const url = "http://127.0.0.1:49769/next/";
 
 export default defineConfig({
   testDir: "tests/browser",

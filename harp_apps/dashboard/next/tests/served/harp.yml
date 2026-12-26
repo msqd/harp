@@ -1,0 +1,12 @@
+# The server of playwright.served.config.ts: the password is for these tests only.
+storage:
+  url: "sqlite+aiosqlite:///:memory:"
+dashboard:
+  host: 127.0.0.1
+  port: 49771
+  auth:
+    type: basic
+    algorithm: plaintext
+    users:
+      tester:
+        password: served

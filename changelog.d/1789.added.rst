@@ -1,0 +1,1 @@
+A preview of the dashboard being rebuilt is served at ``/next/``, behind the same login as the current one, which stays at ``/``. It is an empty page for now.
