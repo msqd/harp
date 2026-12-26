@@ -107,7 +107,7 @@ def collect_models(application_name):
         mod_fullpath = ".".join(mod_path)
         try:
             module = importlib.import_module(mod_fullpath)
-        except Exception as e:
+        except (Exception, SystemExit) as e:  # an exit would end the run without a file, maybe as a success
             raise ImportError(f"Cannot import {mod_fullpath}: {type(e).__name__}: {e}", name=mod_fullpath) from e
         by_module.setdefault(mod_fullpath, {})
         for name in dir(module):

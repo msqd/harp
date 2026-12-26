@@ -11,6 +11,8 @@ from tools.typescript import collect_models, generate_schema
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BROKEN = "raise RuntimeError('cannot import me')\n"
+#: A module may leave the interpreter instead of failing, which would end the run as a success.
+EXITING = ("raise SystemExit\n", "raise SystemExit(0)\n", "raise SystemExit('cannot import me')\n")
 SKIPPED = (
     "tests/broken.py",
     "node_modules/broken.py",
@@ -52,6 +54,16 @@ def test_a_module_failing_to_import_is_named(fixture_app, filename):
     assert "cannot import me" in str(failure.value.__cause__)
 
 
+@pytest.mark.parametrize("content", EXITING)
+def test_a_module_exiting_on_import_is_named(fixture_app, content):
+    name = fixture_app({"broken.py": content})
+
+    with pytest.raises(ImportError, match=rf"harp_apps\.{name}\.broken: SystemExit") as failure:
+        collect_models(name)
+
+    assert isinstance(failure.value.__cause__, SystemExit)
+
+
 def test_modules_that_are_not_meant_to_be_imported_are_skipped(fixture_app):
     model = "from pydantic import BaseModel\n\n\nclass Kept(BaseModel):\n    a: int\n"
     name = fixture_app({"models.py": model, **{filename: BROKEN for filename in SKIPPED}})
@@ -67,13 +79,14 @@ def test_a_model_imported_from_another_module_is_emitted_once(fixture_app):
     assert [model.__name__ for model in collect_models(name)] == ["Shared"]
 
 
-def test_the_generation_script_exits_with_an_error_naming_the_module(tmp_path):
+@pytest.mark.parametrize("content", [BROKEN, "raise SystemExit(0)\n"])
+def test_the_generation_script_exits_with_an_error_naming_the_module(tmp_path, content):
     """The dashboard is the first application generated, so nothing is written before the failure."""
     root = tmp_path / "dashboard"
     root.mkdir()
-    (root / "broken_fixture.py").write_text(BROKEN)
+    (root / "broken_fixture.py").write_text(content)
     (tmp_path / "harp_apps" / "dashboard").mkdir(parents=True)
-    (tmp_path / "harp_apps" / "dashboard" / "broken_fixture.py").write_text(BROKEN)
+    (tmp_path / "harp_apps" / "dashboard" / "broken_fixture.py").write_text(content)
 
     program = "\n".join(
         (
