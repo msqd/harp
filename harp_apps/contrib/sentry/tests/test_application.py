@@ -1,4 +1,5 @@
 import asyncio
+import json
 import re
 import shlex
 import subprocess
@@ -8,6 +9,8 @@ from pathlib import Path
 import pytest
 import sentry_sdk
 from pydantic import ValidationError
+from sentry_sdk.integrations._wsgi_common import SENSITIVE_HEADERS
+from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST
 
 from harp.commandline.options.server import CommonServerOptions, server_command
 from harp.config import ConfigurationBuilder
@@ -69,13 +72,13 @@ def _options(*, settings=None, applications=(), upstream="http://127.0.0.1:1/"):
     )
 
 
-async def _proxy_one_request(options, *, headers=None):
+async def _proxy_one_request(options, *, method="GET", path="/", headers=None, body=b""):
     """Sends one request through the proxy to an upstream that refuses connections."""
     system = await _boot(options)
     try:
         client = ASGICommunicator(system.asgi_app)
         await client.asgi_lifespan_startup()
-        response = await client.http_get("/", port=4998, headers=headers)
+        response = await client.http_request(method, path, port=4998, headers=headers, body=body)
         sentry_sdk.flush()
     finally:
         await system.dispose()
@@ -135,6 +138,60 @@ async def test_with_tracing_off_nothing_about_sentry_is_sent_upstream(sink, upst
     assert "sentry" not in received[0]
     assert "baggage" not in received[0]
     assert "fakekey" not in received[0]
+
+
+@pytest.mark.parametrize("rate", ["0", "1"])
+async def test_with_a_rate_set_the_upstream_gets_the_trace_headers(sink, upstream, monkeypatch, rate):
+    monkeypatch.setenv("SENTRY_RELEASE", "release-1")
+    url, received = upstream
+
+    response = await _proxy_one_request(_options(settings={"sentry.traces_sample_rate": rate}, upstream=url))
+
+    assert response["status"] == 200
+    assert "\r\nsentry-trace: " in received[0]
+    baggage = re.search(r"^baggage: (.*)\r$", received[0], re.M).group(1).split(",")
+    assert {"sentry-public_key=fakekey", "sentry-environment=production", "sentry-release=release-1"} <= set(baggage)
+
+
+# The list in docs/apps/contrib/sentry/index.rst, "What an error event holds". Change both together.
+HEADERS_REMOVED_FROM_EVENTS = set(
+    """
+    authorization cookie set-cookie x-api-key x-forwarded-for x-real-ip
+    set_cookie x_api_key x_forwarded_for x_real_ip
+    _csrf _csrf_token _session _xsrf aiohttp_session api_key apikey auth connect.sid credentials csrf csrf_token
+    csrftoken ip_address mysql_pwd passwd password phpsessid private_key privatekey remote_addr secret session
+    sessionid symfony token user_session x_csrftoken xsrf-token
+    """.split()
+)
+
+
+def _header_names_the_sdk_knows():
+    """Both spellings of every name the SDK filters on, so that a name it adds is tried."""
+    names = [*SENSITIVE_HEADERS, *DEFAULT_DENYLIST, *DEFAULT_PII_DENYLIST]
+    return {spelling for name in names for spelling in (name.lower(), name.lower().replace("_", "-"))}
+
+
+async def test_what_an_error_event_holds(sink):
+    unfiltered = {"proxy-authorization", "x-auth-token", "x-unknown"}
+    names = sorted(_header_names_the_sdk_knows() | HEADERS_REMOVED_FROM_EVENTS | unfiltered)
+
+    await _proxy_one_request(
+        _options(upstream="http://user:upstream-password@127.0.0.1:1/"),
+        method="POST",
+        path="/orders?key=query-value",
+        headers=[(name.encode(), f"value of {name}".encode()) for name in names],
+        body=b"request-body",
+    )
+
+    [event] = sink.events
+    request = event["request"]
+    removed = {name for name, value in request["headers"].items() if value != f"value of {name}"} - {"host"}
+    assert removed == HEADERS_REMOVED_FROM_EVENTS
+    assert unfiltered <= set(request["headers"]) - removed
+    assert request["url"].endswith("/orders")
+    assert request["query_string"] == "key=query-value"
+    assert "request-body" not in json.dumps(event)
+    assert "upstream-password" not in json.dumps(event)
 
 
 BOOT_WITHOUT_DSN = """

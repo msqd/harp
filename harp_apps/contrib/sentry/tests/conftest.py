@@ -1,6 +1,7 @@
 import pytest
 import sentry_sdk
 from sentry_sdk.transport import Transport
+from sentry_sdk.utils import Dsn
 
 
 class SinkTransport(Transport):
@@ -28,6 +29,8 @@ def sink(monkeypatch):
 
     def init_with_sink(*args, **options):
         transport.inits.append(options)
+        # A transport given as an instance knows no DSN, and the SDK would leave its public key out of ``baggage``.
+        transport.parsed_dsn = Dsn(options["dsn"])
         return init(*args, **{**options, "transport": transport})
 
     monkeypatch.setattr(sentry_sdk, "init", init_with_sink)
