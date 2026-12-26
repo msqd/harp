@@ -6,13 +6,16 @@ An entry of the page is a section whose title starts with its methods and its pa
 
 import re
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 from docutils import nodes
 from docutils.core import publish_doctree
+from prometheus_client import CONTENT_TYPE_LATEST
 
 from harp.config import ConfigurationBuilder
 from harp.config.asdict import asdict
 from harp.controllers import ProxyControllerResolver
+from harp.http import HttpRequest
 from harp_apps.dashboard.controllers.metrics import METRICS_PATH
 from harp_apps.dashboard.settings import DashboardSettings
 
@@ -49,8 +52,11 @@ async def _served_routes() -> set[tuple[str, str]]:
     controller = system.provider.get(ProxyControllerResolver).resolve_by_port(settings.port)
 
     routes = {(method, _normalized(route.path)) for route in controller.router.routes() for method in route.methods}
-    # /metrics is answered before the router is asked
-    return routes | {("GET", METRICS_PATH)}
+    # /metrics is answered before the router is asked: the controller itself is
+    response = await controller(HttpRequest(path=METRICS_PATH), AsyncMock())
+    if response.content_type == CONTENT_TYPE_LATEST:
+        routes.add(("GET", METRICS_PATH))
+    return routes
 
 
 async def test_the_api_reference_lists_the_routes_the_dashboard_serves():
