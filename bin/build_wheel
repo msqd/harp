@@ -9,7 +9,8 @@ set -e
 set -x
 
 # Install dependencies and build frontend
-make install-backend-dev install-frontend build-frontend
+# The current dashboard only: harp_apps/dashboard/next is not shipped yet.
+make install-backend-dev install-frontend-current build-frontend-current
 
 # Remove unnecessary files from the wheel (frontend source, keep only built assets in web/)
 rm -rf harp_apps/dashboard/frontend

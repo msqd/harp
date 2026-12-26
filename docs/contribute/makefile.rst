@@ -77,7 +77,7 @@ Running Tests Locally
     # Run backend tests and update snapshots
     make test-backend-update
 
-    # Run frontend tests only (unit + browser + visual)
+    # Run frontend tests only (unit + browser + visual, both frontends)
     make test-frontend
 
     # Skip frontend tests
@@ -112,6 +112,10 @@ Available environment variables:
 
 Frontend Test Options
 ^^^^^^^^^^^^^^^^^^^^^
+
+``build-frontend``, ``lint-frontend``, ``test-frontend``, ``test-frontend-update`` and ``test-frontend-ui-update``
+cover both frontends, ``harp_apps/dashboard/frontend`` and its rebuild ``harp_apps/dashboard/next``
+(:doc:`workflow`, Node.js 24). ``make wheel`` and ``make types`` only use the former.
 
 .. code-block:: shell
 
