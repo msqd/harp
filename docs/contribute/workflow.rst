@@ -145,11 +145,35 @@ own port, without the API.
 
 Where code goes:
 
+* ``src/routes.tsx``: the route table, every page shown in the shell;
+* ``src/shell/``: what surrounds the pages (menu, user, version, help, warnings);
 * ``src/pages/``: one component per page, its stories (``*.stories.tsx``) and tests next to it;
 * ``src/domain/``: per API domain, its query key factory and query options;
 * ``src/api/``: ``fetchJson``, which every request goes through, and the ``QueryClient`` defaults;
 * ``tests/browser/``: Playwright tests of the running application; ``tests/served/``: of what HARP serves;
   ``tests/visual/``: screenshots of the stories.
+
+A new page is one entry of the route table and, for a view of the menu, its entry in ``src/shell/Shell.tsx``. In the
+route, ``handle`` gives the shell the ``title`` and, for a view the current dashboard has too, its path there,
+``currentDashboard`` (with the parameters of the route, such as ``/transactions/:id``), which the shell links to. A child
+route with no ``handle`` keeps its parent's. The link carries the query string only through ``currentDashboardQuery``,
+which keeps what that view reads under the same names. For the System page, the route:
+
+.. code-block:: typescript
+
+    { path: "system", element: <SystemPage />, handle: { title: "System", currentDashboard: "/system" } satisfies PageHandle }
+
+and its menu entry, which leads to the current dashboard until then:
+
+.. code-block:: typescript
+
+    // before
+    { name: "System", href: currentDashboardUrl("/system") },
+    // after
+    { name: "System", href: "/system", current: /^\/system(\/|$)/.test(pathname) },
+
+A link to a path (``/system``) is followed by the router, one to an absolute address
+(``currentDashboardUrl("/system")``) by the browser.
 
 Rules:
 
@@ -160,6 +184,8 @@ Rules:
   global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
 * Unit tests run against the recorded answers of the API (below): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
+* The state of a list is in its address: ``src/domain/listUrl.ts`` reads and writes that of the transactions, and
+  names the filters it does not apply.
 
 Recorded API answers
 ^^^^^^^^^^^^^^^^^^^^
@@ -177,14 +203,17 @@ and are on top of the list, before the ordinary traffic.
 By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
 on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the
 failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``, and
-the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``, ``production``), whose ``success`` has a
-newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
+the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``, ``update-disabled``, ``patch-only``,
+``release-only``, ``production``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
 
 .. code-block:: typescript
 
     server.use(answer("transactions/list", "empty")); // or "internal-error", "page-2"...
 
 A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
+
+Stories have no msw: a page which asks the API is given ``beforeEach: recordedFetch``
+(``src/testing/recordedFetch.ts``), which answers the recorded cases it lists.
 
 Visual references
 ^^^^^^^^^^^^^^^^^

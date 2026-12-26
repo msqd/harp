@@ -11,6 +11,8 @@ for (const { id } of stories) {
     await page.goto(`/iframe.html?id=${id}&viewMode=story`);
     await page.locator("#storybook-root > *").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
+    // A list still asking for its rows is not what its story shows.
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
 
     await expect(page).toHaveScreenshot(`${id}.png`, { fullPage: true });
   });
