@@ -25,6 +25,10 @@ Create the advisory's temporary private fork. One pull request per supported lin
 lines, each with its tests and its ``security`` changelog fragment. CI does not run there: run the full suite
 locally on each head.
 
+A fix that touches sockets or connections also runs its tests in containers with small and large kernel
+buffers (``docker run --sysctl net.ipv4.tcp_rmem=... --sysctl net.ipv4.tcp_wmem=...``): a test that passes
+with the buffers of one machine can fail on the CI runners, which only see it after the merge.
+
 A fix that builds on another advisory's fix is stacked on its branch, and merges after it (step 5). Say so in
 both forks.
 
@@ -37,13 +41,23 @@ pull requests: keep the acceptance record privately until publication.
 4. Recette
 ----------
 
+First check that every fork head contains the current tip of its line on ``origin``, not the fork's own copy
+of the branch, which does not follow it:
+
+.. code-block:: bash
+
+    git fetch origin
+    git merge-base --is-ancestor origin/X.Y <fork head> && echo "up to date"
+
+Otherwise merge the line into the fork branch, and accept again on the new SHA.
+
 Merge every fork head locally, detached, onto each line, in the release-day order, and run the release
 recette on that. Never push those merges.
 
 5. Release day: merge
 ---------------------
 
-After the recette sign-off:
+After the recette sign-off, repeat the check of step 4 if a line has moved since, then:
 
 1. Switch the admin bypass of the *Protected branches* ruleset to *Always*: the advisory page does not count
    as a pull request merge.
