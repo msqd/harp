@@ -117,7 +117,9 @@ Vite, TypeScript, TanStack Query, react-router). It builds to ``harp_apps/dashbo
 is served under ``/next/``, beside the current frontend above, which only gets security and blocking fixes meanwhile. It
 needs **Node.js 24** or later.
 
-The build also writes the ``.gz`` and ``.br`` files, and ``licenses.txt``, the licences of the packages it bundles.
+The build also writes the ``.gz`` and ``.br`` files, and ``licenses.txt``, the licences of the packages it bundles and
+of the fonts it ships, with the address of lydia's source. It fails for a package without a licence file, or a font
+without one (``OFL.txt``, ``LICENSE``) in its folder.
 
 .. code-block:: shell
 
@@ -136,7 +138,8 @@ The build also writes the ``.gz`` and ``.br`` files, and ``licenses.txt``, the l
     pnpm storybook      # stories, on port 6007
 
 On the dashboard port, ``/next/`` is always the last build (``make build-frontend-next``), the development server of the
-current frontend running or not: that server is only asked for the other paths. Without a build, ``/next/`` answers 404
+current frontend running or not: that server is only asked for the other paths. While it is on (``dashboard.devserver``),
+``/next/`` is served without a content security policy, as ``/`` is. Without a build, ``/next/`` answers 404
 and nothing else changes. To see a change at once, use ``pnpm dev``, which serves the application under ``/next/`` on its
 own port, without the API.
 

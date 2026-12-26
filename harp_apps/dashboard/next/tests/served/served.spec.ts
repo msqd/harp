@@ -61,10 +61,13 @@ test("a missing asset is not found, never the page", async ({ page }) => {
   expect(await response?.text()).toBe("Not found.");
 });
 
-test("the licences of the bundled packages come with the build", async ({ page }) => {
+test("the licences of the bundled packages and fonts come with the build", async ({ page }) => {
   await login(page, "/next/");
 
   const response = await page.goto("/next/licenses.txt");
 
-  expect(await response?.text()).toMatch(/^## react-dom - .*\(MIT\)$/m);
+  const text = await response?.text();
+  expect(text).toMatch(/^## react-dom - .*\(MIT\)$/m);
+  expect(text).toContain("Source: https://github.com/msqd/lydia\n");
+  expect(text).toMatch(/^## Fonts: Lato-.*\n\n.*Reserved Font Name "Lato"/m);
 });
