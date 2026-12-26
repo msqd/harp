@@ -97,8 +97,9 @@ def _filter_query(query, name, values):
 def _filter_query_for_user_flags(query, values, /, *, user_id):
     """
     Keep transactions the user flagged with any of ``values``; ``"NULL"`` also keeps those the user did not flag at all.
-    Flags are tested with ``EXISTS``, not joined, so a transaction is one row for the count and the page, and another
-    user's flags are never looked at.
+    Flags are tested with subqueries, not joined, so a transaction is one row for the count and the page, and another
+    user's flags are never looked at. The flags are looked up by ``IN``, which lets the database start from them (few
+    per user), and their absence by ``NOT EXISTS``.
     """
     if values:
         flagged = select(literal(1)).where(
@@ -106,7 +107,10 @@ def _filter_query_for_user_flags(query, values, /, *, user_id):
         )
         clauses = []
         if types := [FLAGS_BY_NAME[value] for value in values if value in FLAGS_BY_NAME]:
-            clauses.append(flagged.where(SqlUserFlag.type.in_(types)).exists())
+            matching = select(SqlUserFlag.transaction_id).where(
+                SqlUserFlag.user_id == user_id, SqlUserFlag.type.in_(types)
+            )
+            clauses.append(SqlTransaction.id.in_(matching))
         if "NULL" in values:
             # alone, a plain NOT EXISTS, which the database can run as an anti-join (not under an OR)
             clauses.append(~flagged.exists())
