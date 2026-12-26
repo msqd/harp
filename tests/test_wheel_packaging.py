@@ -191,3 +191,16 @@ def test_wheel_excludes_typescript_generation_helper():
     paths = _wheel_distribution_paths()
     assert [p for p in paths if "typescript" in p.split("/")] == []
     assert (REPO_ROOT / "tools" / "typescript.py").exists()
+
+
+@pytest.mark.parametrize("target", ["wheel", "sdist"])
+def test_distributions_hold_nothing_of_the_dashboard_being_rebuilt(target):
+    """``harp_apps/dashboard/next`` and its build are not shipped until the dashboard serves them (#1789)."""
+    pytest.importorskip("hatchling.builders.wheel")
+    from hatchling.builders.sdist import SdistBuilder
+    from hatchling.builders.wheel import WheelBuilder
+
+    builder = {"wheel": WheelBuilder, "sdist": SdistBuilder}[target](str(REPO_ROOT))
+    paths = [f.distribution_path for f in builder.recurse_included_files()]
+
+    assert [p for p in paths if re.match(r"harp_apps/dashboard/(next|web_next)/", p)] == []

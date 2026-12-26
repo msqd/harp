@@ -45,6 +45,7 @@
 /harp.db
 /harp_apps/dashboard/frontend/stats.html
 /harp_apps/dashboard/web/*
+/harp_apps/dashboard/web_next/
 /misc/cache-tests/cache-tests/node_modules/
 /misc/cache-tests/results/
 /misc/kitchen-sink/harp.db

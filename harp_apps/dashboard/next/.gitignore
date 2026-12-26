@@ -1,0 +1,6 @@
+/node_modules/
+/storybook-static/
+/test-results/
+/playwright-report/
+/.pnpm-store/
+*.local
