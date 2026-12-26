@@ -1,0 +1,1 @@
+The dashboard API refuses an empty ``timeRange`` with a 400, even when transactions are recorded (it answered 200), and a negative remote ``index`` on ``PUT /api/system/proxy`` with a 400 (it toggled the last remote).

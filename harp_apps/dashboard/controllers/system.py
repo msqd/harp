@@ -8,7 +8,7 @@ from harp import __revision__, __version__, get_logger
 from harp.config.asdict import asdict
 from harp.config.development_only import development_only_settings
 from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, RouterPrefix, RoutingController
-from harp.http import HttpRequest, HttpResponse, JsonHttpResponse
+from harp.http import HttpRequest, JsonHttpResponse
 from harp.typedefs.global_settings import GlobalSettings
 from harp.views.json import json
 from harp_apps.storage.constants import DROPPED_METRIC_PREFIX
@@ -18,6 +18,7 @@ from harp_apps.storage.types import IStorage
 from harp_apps.update_check.service import UpdateCheck
 
 from ..utils.dependencies import get_python_dependencies, parse_dependencies
+from .errors import api_error
 from .models.system import SystemPutProxyInput
 
 logger = get_logger(__name__)
@@ -32,8 +33,6 @@ class SystemController(RoutingController):
         settings: GlobalSettings,
         resolver: ProxyControllerResolver,
         update_check: UpdateCheck = None,
-        handle_errors=True,
-        router=None,
     ):
         self.settings = settings
         self.storage: SqlStorage = cast(SqlStorage, storage)
@@ -42,7 +41,7 @@ class SystemController(RoutingController):
 
         self._dependencies = None
 
-        super().__init__(handle_errors=handle_errors, router=router)
+        super().__init__(handle_errors=False)
 
     @GetHandler("/")
     async def get(self, request: HttpRequest):
@@ -70,7 +69,7 @@ class SystemController(RoutingController):
         try:
             input_data = SystemPutProxyInput.model_validate_json(await request.aread())
         except ValidationError as exc:
-            return HttpResponse(f"Invalid input: {exc}", status=400)
+            return api_error(400, f"Invalid input: {exc}")
 
         # find endpoint
         endpoint = None
@@ -79,13 +78,13 @@ class SystemController(RoutingController):
                 endpoint = _endpoint
                 break
         if not endpoint:
-            return HttpResponse(f"Endpoint not found: {input_data.endpoint}", status=404)
+            return api_error(404, f"Endpoint not found: {input_data.endpoint}")
 
         # The remote is identified by position: its url is masked on the way out, so it cannot be sent back.
         try:
             url = str(endpoint.remote.endpoints[input_data.index].settings.url)
         except IndexError:
-            return HttpResponse(f"Remote endpoint not found: {input_data.index}", status=404)
+            return api_error(404, f"Remote endpoint not found: {input_data.index}")
 
         match input_data.action:
             case "up":
@@ -95,7 +94,7 @@ class SystemController(RoutingController):
             case "checking":
                 endpoint.remote.set_checking(url)
             case _:
-                return HttpResponse(b"Invalid action", status=400)
+                return api_error(400, "Invalid action")
 
         return await self.get_proxy()
 

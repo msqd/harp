@@ -4,6 +4,8 @@ from harp.controllers import GetHandler, RouterPrefix, RoutingController
 from harp.http import HttpResponse
 from harp_apps.storage.types import IBlobStorage
 
+from .errors import api_error
+
 #: Blobs are captured traffic, hence untrusted. The dashboard reads them with fetch(), which needs the recorded
 #: content type, but a browser opening a blob URL directly must never render it as a document in the dashboard
 #: origin: download it instead, never sniff its type, and if rendered anyway, sandbox it with no script nor resource.
@@ -16,15 +18,15 @@ INERT_BLOB_HEADERS = {
 
 @RouterPrefix("/api/blobs")
 class BlobsController(RoutingController):
-    def __init__(self, *, storage: IBlobStorage, handle_errors=True, router=None):
+    def __init__(self, *, storage: IBlobStorage):
         self.storage = storage
-        super().__init__(handle_errors=handle_errors, router=router)
+        super().__init__(handle_errors=False)
 
     @GetHandler("/{id}")
     async def get(self, id):
         blob = await self.storage.get(id)
         if not blob:
-            return HttpResponse(b"Blob not found.", status=404, content_type="text/plain")
+            return api_error(404, "Blob not found.")
 
         content_type = blob.content_type or "application/octet-stream"
 

@@ -38,7 +38,6 @@ class SystemControllerTestFixtureMixin:
             yield SystemController(
                 storage=sql_storage,
                 settings=system.config,
-                handle_errors=False,
                 resolver=system.provider.get(ProxyControllerResolver),
             )
         finally:

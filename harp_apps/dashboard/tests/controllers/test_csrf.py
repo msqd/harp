@@ -61,7 +61,11 @@ async def test_request_without_json_content_type_is_refused(controller, routed, 
     response = await call(controller, method, path, headers)
 
     assert response.status == 415
-    assert json.loads(response.body) == {"error": "Content-Type must be application/json", "status": 415}
+    assert json.loads(response.body) == {
+        "status": 415,
+        "code": "unsupported_media_type",
+        "message": "Content-Type must be application/json",
+    }
     assert response.headers["content-type"] == "application/json"
     routed.assert_not_awaited()
 
@@ -87,7 +91,7 @@ async def test_cross_site_request_is_refused(controller, routed, method, path, e
     response = await call(controller, method, path, SAME_ORIGIN | extra)
 
     assert response.status == 403
-    assert json.loads(response.body) == {"error": "Cross-site request refused", "status": 403}
+    assert json.loads(response.body) == {"status": 403, "code": "forbidden", "message": "Cross-site request refused"}
     routed.assert_not_awaited()
 
 

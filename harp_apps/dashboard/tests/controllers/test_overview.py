@@ -20,14 +20,14 @@ from harp_apps.storage.utils.testing.mixins import StorageTestFixtureMixin
 class OverviewControllerTestFixtureMixin:
     @pytest.fixture
     def controller(self, sql_storage):
-        return OverviewController(storage=sql_storage, handle_errors=False)
+        return OverviewController(storage=sql_storage)
 
 
 class TestOverviewSamplingRate(StorageTestFixtureMixin):
     @pytest.fixture
     def controller(self, sql_storage):
         settings = StorageSettings(sampling={"rate": 0.5, "endpoints": {"api": 0.1}})
-        return OverviewController(storage=sql_storage, settings=settings, handle_errors=False)
+        return OverviewController(storage=sql_storage, settings=settings)
 
     async def test_global_rate_is_stated_without_extrapolating_counts(self, controller, sql_storage):
         await self.create_transaction(sql_storage)
@@ -191,7 +191,7 @@ class TestOverviewPartialBuckets(OverviewControllerTestFixtureMixin, StorageTest
         await sql_storage.record_dropped({self.NOW - timedelta(minutes=10): {"bodies": 3}})
         before = await self.overview(controller)
 
-        after = await self.overview(OverviewController(storage=sql_storage, handle_errors=False))
+        after = await self.overview(OverviewController(storage=sql_storage))
 
         assert after["transactions"] == before["transactions"]
         assert sum(b["partial"] for b in after["transactions"]) == 1

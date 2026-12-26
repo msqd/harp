@@ -30,7 +30,7 @@ def _build(tmp_path, applications, extra=""):
 
 
 def _get_settings(settings):
-    controller = SystemController(storage=None, settings=settings, resolver=None, handle_errors=False)
+    controller = SystemController(storage=None, settings=settings, resolver=None)
     return asyncio.run(controller.get_settings())
 
 

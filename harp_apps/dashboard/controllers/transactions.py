@@ -1,4 +1,5 @@
 import math
+import sys
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import NoResultFound
@@ -22,6 +23,11 @@ from ..filters import (
     TransactionTpdexFacet,
 )
 from ..filters.sidebar import choices_filter, min_max_filter, tag_filter
+from .errors import api_error
+
+
+#: Beyond, the offset of the page does not fit the 64-bit integer the database takes.
+MAX_PAGE = sys.maxsize // PAGE_SIZE
 
 
 def _datetime_from_query(request: HttpRequest, name: str):
@@ -38,7 +44,7 @@ def _datetime_from_query(request: HttpRequest, name: str):
 
 @RouterPrefix("/api/transactions")
 class TransactionsController(RoutingController):
-    def __init__(self, *, storage: IStorage, handle_errors=True, router=None):
+    def __init__(self, *, storage: IStorage):
         self.storage = storage
         self.facets = {
             facet.name: facet
@@ -54,7 +60,7 @@ class TransactionsController(RoutingController):
         self.tag_facet = TransactionTagFacet()
         self.remote_facet = TransactionRemoteFacet()
 
-        super().__init__(handle_errors=handle_errors, router=router)
+        super().__init__(handle_errors=False)
 
     @GetHandler("/filters")
     async def filters(self, request: HttpRequest):
@@ -62,7 +68,7 @@ class TransactionsController(RoutingController):
         try:
             filters, from_, to = self._parse_scope(request)
         except ValueError as exc:  # includes TooManyFacetValues
-            return JsonHttpResponse({"error": str(exc)}, status=400)
+            return api_error(400, str(exc))
 
         counts = await self.storage.get_facet_counts(
             username=request.extensions.get("user") or "anonymous",
@@ -90,7 +96,10 @@ class TransactionsController(RoutingController):
         try:
             page = max(int(request.query.get("page", 1)), 1)
         except ValueError:
-            return JsonHttpResponse({"error": "Invalid 'page': expected an integer"}, status=400)
+            return api_error(400, "Invalid 'page': expected an integer")
+
+        if page > MAX_PAGE:
+            return api_error(400, "Invalid 'page': out of range")
 
         cursor = str(request.query.get("cursor", ""))
 
@@ -98,7 +107,7 @@ class TransactionsController(RoutingController):
             filters, from_, to = self._parse_scope(request)
             filters[self.remote_facet.name] = self.remote_facet.parse(request.query)
         except ValueError as exc:
-            return JsonHttpResponse({"error": str(exc)}, status=400)
+            return api_error(400, str(exc))
 
         try:
             results = await self.storage.get_transaction_list(
@@ -112,7 +121,7 @@ class TransactionsController(RoutingController):
                 to=to,
             )
         except InvalidCursor as exc:
-            return JsonHttpResponse({"error": str(exc)}, status=400)
+            return api_error(400, str(exc))
 
         return json(
             {
@@ -132,7 +141,7 @@ class TransactionsController(RoutingController):
         )
 
         if not transaction:
-            return JsonHttpResponse({"error": "Transaction not found"}, status=404)
+            return api_error(404, "Transaction not found")
 
         return JsonHttpResponse(transaction.to_dict())
 
@@ -141,7 +150,7 @@ class TransactionsController(RoutingController):
         username = request.extensions.get("user", None) or "anonymous"
         flag_id = FLAGS_BY_NAME.get(flag)
         if flag_id is None:
-            return JsonHttpResponse({"error": "Unknown flag"}, status=400)
+            return api_error(400, "Unknown flag")
 
         try:
             await self.storage.set_user_flag(
@@ -151,6 +160,6 @@ class TransactionsController(RoutingController):
                 value=request.method != "DELETE",
             )
         except NoResultFound:
-            return JsonHttpResponse({"error": "Transaction not found"}, status=404)
+            return api_error(404, "Transaction not found")
 
         return JsonHttpResponse({"success": True})
