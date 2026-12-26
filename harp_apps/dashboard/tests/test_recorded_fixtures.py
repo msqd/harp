@@ -114,6 +114,11 @@ SEEDED = {
     ("GET", "/api/transactions"): [
         Case("success", "/api/transactions"),
         Case("page-2", "/api/transactions?page=2"),
+        # as the list asks for it, from the newest transaction of page 1 down
+        Case("page-2-cursor", f"/api/transactions?page=2&cursor={dataset.SUCCESS}"),
+        Case("search", "/api/transactions?search=nostore"),
+        Case("search-empty", "/api/transactions?search=zzz"),
+        Case("past-the-last-page", "/api/transactions?page=9"),
         Case("invalid-parameter", "/api/transactions?page=nope", 400),
     ],
     ("GET", "/api/transactions/filters"): [
