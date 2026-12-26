@@ -22,7 +22,8 @@
         "doc",
         "example",
         "financial",
-        "test"
+        "test",
+        "bug"
       ]
     },
     {
@@ -35,7 +36,8 @@
         "code",
         "doc",
         "example",
-        "test"
+        "test",
+        "bug"
       ]
     },
     {
@@ -45,7 +47,8 @@
       "profile": "http://lenormand-julien.fr/",
       "contributions": [
         "code",
-        "doc"
+        "doc",
+        "ideas"
       ]
     },
     {
@@ -54,7 +57,8 @@
       "avatar_url": "https://avatars.githubusercontent.com/u/540976?v=4",
       "profile": "https://github.com/Synss",
       "contributions": [
-        "code"
+        "code",
+        "test"
       ]
     },
     {
@@ -73,7 +77,124 @@
       "profile": "https://github.com/manu-paylead",
       "contributions": [
         "code",
+        "doc",
+        "ideas"
+      ]
+    },
+    {
+      "login": "kocaemre",
+      "name": "Emre K.",
+      "avatar_url": "https://avatars.githubusercontent.com/u/110906681?v=4",
+      "profile": "https://github.com/kocaemre",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "hafizahmedzia",
+      "name": "Hafiz Ahmed Zia",
+      "avatar_url": "https://avatars.githubusercontent.com/u/246515321?v=4",
+      "profile": "https://ahmedzia.cc/",
+      "contributions": [
+        "code",
+        "doc",
+        "test"
+      ]
+    },
+    {
+      "login": "amandeavor",
+      "name": "Aman Awasthi",
+      "avatar_url": "https://avatars.githubusercontent.com/u/225383051?v=4",
+      "profile": "https://amandeavor.pages.dev/",
+      "contributions": [
         "doc"
+      ]
+    },
+    {
+      "login": "awais-ur-rehman",
+      "name": "Awais Ur Rehman",
+      "avatar_url": "https://avatars.githubusercontent.com/u/75811924?v=4",
+      "profile": "https://awais-ur-rehman-personal-website.vercel.app/",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "Shivraj-G",
+      "name": "shivraj",
+      "avatar_url": "https://avatars.githubusercontent.com/u/91483082?v=4",
+      "profile": "https://github.com/Shivraj-G",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "sarankumar1325",
+      "name": "sarankumar",
+      "avatar_url": "https://avatars.githubusercontent.com/u/120080287?v=4",
+      "profile": "https://github.com/sarankumar1325",
+      "contributions": [
+        "test"
+      ]
+    },
+    {
+      "login": "suirindo",
+      "name": "Tomohiro Iida",
+      "avatar_url": "https://avatars.githubusercontent.com/u/45725946?v=4",
+      "profile": "https://netsujo.jp/en",
+      "contributions": [
+        "test"
+      ]
+    },
+    {
+      "login": "VfourTwenty",
+      "name": "VfourTwenty",
+      "avatar_url": "https://avatars.githubusercontent.com/u/132915930?v=4",
+      "profile": "https://github.com/VfourTwenty",
+      "contributions": [
+        "code",
+        "doc",
+        "test"
+      ]
+    },
+    {
+      "login": "maoji-y",
+      "name": "maoji-y",
+      "avatar_url": "https://avatars.githubusercontent.com/u/255648417?v=4",
+      "profile": "https://github.com/maoji-y",
+      "contributions": [
+        "code",
+        "test"
+      ]
+    },
+    {
+      "login": "kta1kri",
+      "name": "kta1kri",
+      "avatar_url": "https://avatars.githubusercontent.com/u/77656895?v=4",
+      "profile": "https://github.com/kta1kri",
+      "contributions": [
+        "security"
+      ]
+    },
+    {
+      "login": "EQSTLab",
+      "name": "EQSTLab",
+      "avatar_url": "https://avatars.githubusercontent.com/u/148991397?v=4",
+      "profile": "https://github.com/EQSTLab",
+      "contributions": [
+        "security"
+      ]
+    },
+    {
+      "login": "webdevsamran",
+      "name": "Samran Asif",
+      "avatar_url": "https://avatars.githubusercontent.com/u/121370806?v=4",
+      "profile": "https://samran.samranthemes.com/",
+      "contributions": [
+        "code",
+        "test"
       ]
     }
   ],
