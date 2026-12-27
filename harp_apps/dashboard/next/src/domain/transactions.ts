@@ -37,6 +37,9 @@ export interface TransactionListAnswer {
 export function useTransactionList(query: string, paused: boolean): TransactionListAnswer {
   const { data, dataUpdatedAt, error, isPlaceholderData, refetch } = useQuery({
     ...transactionListQuery(query),
+    // Not the `keepPreviousData` of the client: given the same function at each render, TanStack Query keeps the rows as
+    // they were, without a favourite accepted since.
+    placeholderData: (previous) => previous,
     refetchInterval: paused ? false : 10_000,
     refetchOnWindowFocus: !paused,
     refetchOnReconnect: !paused,
@@ -103,9 +106,15 @@ export function useFavorite(onFailure: (error: Error, change: FavoriteChange) =>
   const client = useQueryClient();
   const lists = transactionKeys.lists();
 
-  /** The end of the requests on their way: asked for before the change, they may answer without it. */
-  const requestsUnderWay = () =>
-    client.refetchQueries({ queryKey: lists, fetchStatus: "fetching" }, { cancelRefetch: false });
+  /**
+   * Asks again for the lists on their way: asked for before the change was answered, they may come without it. One
+   * without data has to be cancelled first, or its request would be kept.
+   */
+  function restartUnderWay() {
+    const underWay = { queryKey: lists, fetchStatus: "fetching" } as const;
+    void client.cancelQueries(underWay, { revert: false, silent: true });
+    void client.refetchQueries(underWay);
+  }
 
   /** `setQueriesData` would pass for a new answer: it clears the error of the last update, and changes its time. */
   function write(change: FavoriteChange) {
@@ -126,13 +135,14 @@ export function useFavorite(onFailure: (error: Error, change: FavoriteChange) =>
         fetchJson<Apps.Dashboard.TransactionFlagUpdate>(`/api/transactions/${id}/flags/${FAVORITE}`, {
           method: favorite ? "PUT" : "DELETE",
         }),
-      onSuccess: async () => {
-        await requestsUnderWay();
+      onSuccess: () => {
         write(change);
+        restartUnderWay();
       },
       onError: (error: Error) => {
         onFailure(error, change);
-        void requestsUnderWay().then(() => client.invalidateQueries({ queryKey: lists }));
+        restartUnderWay();
+        void client.invalidateQueries({ queryKey: lists }, { cancelRefetch: false });
       },
     });
     mutation.execute(change).catch(() => {}); // told by `onError`
