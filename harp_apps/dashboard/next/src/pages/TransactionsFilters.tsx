@@ -44,6 +44,9 @@ const printable = (text: string) =>
 const byLabel = (a: FilterMeta, b: FilterMeta) =>
   (a.label ?? "").localeCompare(b.label ?? "", undefined, { numeric: true });
 
+/** Longer, a label is cut by the width of the panel: lydia 0.13.0 shows it whole in a tooltip only when told to. */
+const CUT = 16;
+
 /**
  * The options of a filter: those the API offers, and those selected it does not know, `unknown` saying what can be said
  * of them. In a stable order when the API has none: the options do not move under the reader as they are counted.
@@ -54,11 +57,14 @@ function optionsOf(
   { counted, label = printable, unknown, sorted = false }: OptionRules,
 ): FilterMeta[] {
   const names = new Set(offered.map(({ name }) => name));
-  const options = [
+  const options: (FilterMeta & { label: string })[] = [
     ...offered.map(({ name, count }) => ({ name, label: label(name), count: counted ? count : undefined })),
     ...selected.filter((name) => !names.has(name)).map((name) => ({ name, label: label(name), ...unknown?.(name) })),
   ];
-  return sorted ? options.sort(byLabel) : options;
+  const described = options.map((option) =>
+    option.label.length > CUT ? { description: option.label, ...option } : option,
+  );
+  return sorted ? described.sort(byLabel) : described;
 }
 
 interface OptionRules {
@@ -74,7 +80,7 @@ const tagLabel = (pair: string) => printable(pair.replace(":", "="));
 const tagPairs = (tags: Facets["tags"]["values"]) =>
   Object.entries(tags).flatMap(([key, values]) => values.map(({ name, count }) => ({ name: `${key}:${name}`, count })));
 
-function choices({ facets, counted, filters }: Pick<TransactionsFiltersProps, "facets" | "counted" | "filters">) {
+function choiceFilters({ facets, counted, filters }: Pick<TransactionsFiltersProps, "facets" | "counted" | "filters">) {
   // The API filters on the values it offers only: a list is not narrowed by another one.
   const ignored = (name: string) =>
     facets
@@ -114,7 +120,11 @@ function choices({ facets, counted, filters }: Pick<TransactionsFiltersProps, "f
       name: "tag",
       title: "Tags",
       // The most frequent values of each key are offered: nothing is known of the others.
-      options: optionsOf(tagPairs(facets?.tags.values ?? {}), filters.tag, { counted, label: tagLabel, sorted: true }),
+      options: optionsOf(tagPairs(facets?.tags.values ?? {}), filters.tag, {
+        counted,
+        label: tagLabel,
+        sorted: true,
+      }),
     },
   ] as const;
 }
@@ -236,6 +246,22 @@ export function TransactionsFilters({
   ...props
 }: TransactionsFiltersProps) {
   const focus = useFocusInPanel();
+  const choice = ({ name, title, options }: ReturnType<typeof choiceFilters>[number]) =>
+    // Nothing to say of a filter while its values are not known.
+    facets || options.length > 0 ? (
+      <div key={name} data-facet>
+        <MultipleChoiceFacet
+          name={name}
+          title={title}
+          headingLevel={3}
+          countsCaption=""
+          options={options}
+          filters={{ [name]: filters[name] }}
+          onFiltersChange={(_, next) => onChange(name, (next as string[] | undefined) ?? [])}
+        />
+      </div>
+    ) : null;
+  const [endpoint, method, status, flag, tag] = choiceFilters({ facets, counted, filters });
   return (
     <section aria-label="Filters" tabIndex={-1} {...props} {...focus}>
       {/* Not lydia's `TransactionsFiltersSidebar`: in 0.13.0 its counts always "cover all transactions". */}
@@ -258,23 +284,10 @@ export function TransactionsFilters({
       >
         <FacetList>
           <PeriodFacet value={filters.period} onChange={(value) => onChange("period", value)} />
-          {choices({ facets, counted, filters }).map(({ name, title, options }) =>
-            // Nothing to say of a filter while its values are not known.
-            facets || options.length > 0 ? (
-              <div key={name} data-facet>
-                <MultipleChoiceFacet
-                  name={name}
-                  title={title}
-                  headingLevel={3}
-                  countsCaption=""
-                  options={options}
-                  filters={{ [name]: filters[name] }}
-                  onFiltersChange={(_, next) => onChange(name, (next as string[] | undefined) ?? [])}
-                />
-              </div>
-            ) : null,
-          )}
+          {[endpoint, method, status, flag].map(choice)}
           <TpdexFacet value={filters.tpdex} onChange={(value) => onChange("tpdex", value)} />
+          {/* Last, as there may be many. */}
+          {choice(tag)}
         </FacetList>
       </Card>
     </section>

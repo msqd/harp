@@ -40,4 +40,8 @@ export const EmptySearch: Story = { args: { address: "/transactions?search=zzz" 
 
 export const BadRequest: Story = { args: { address: "/transactions?page=nope" } };
 
-export const FiltersInAddress: Story = { args: { address: "/transactions?method=GET&tpdexmin=40" } };
+export const Filtered: Story = {
+  args: { address: "/transactions?endpoint=orders&method=POST&method=PUT&status=2xx&tag=env%3Astaging&tpdexmin=93" },
+};
+
+export const RefusedFilter: Story = { args: { address: "/transactions?tag=env" } };

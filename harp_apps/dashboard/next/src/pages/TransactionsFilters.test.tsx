@@ -452,6 +452,22 @@ test("shows hostile text as text, and sends it back as it came", async () => {
   expect(box("Tags", /^callback=http:\/\/host:80\/a,b\?c=d&e=f/).checked).toBe(true);
 });
 
+test("tells in full, in a tooltip, the values the width of the panel cuts", async () => {
+  server.use(answer("transactions/list", "hostile"), answer("transactions/filters", "hostile"));
+  await open();
+
+  expect(screen.getByTitle("<script>alert(1)</script>").textContent).toBe("<script>alert(1)</script>");
+  expect(screen.getByTitle("callback=http://host:80/a,b?c=d&e=f")).toBeDefined();
+  expect(screen.queryByTitle("empty=")).toBeNull();
+});
+
+test("says why a value does not narrow the list, however long it is", async () => {
+  server.use(answer("transactions/list", "unknown-method"));
+  await open("?method=VERSION-CONTROL");
+
+  expect(screen.getByTitle(/^Not a value of this filter/).textContent).toBe("VERSION-CONTROL (ignored)");
+});
+
 const toggle = () => screen.getByRole("button", { name: /^Filters/ });
 
 test("shows the filters beside the list on a desk, until hidden", async () => {

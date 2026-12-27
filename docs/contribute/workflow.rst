@@ -189,8 +189,8 @@ Rules:
   global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
 * Unit tests run against the recorded answers of the API (below): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
-* The state of a list is in its address: ``src/domain/listUrl.ts`` reads and writes that of the transactions, and
-  names the filters it does not apply. What is known of the list, and since when (rows kept from another query, an error
+* The state of a list is in its address: ``src/domain/listUrl.ts`` reads and writes that of the transactions,
+  ``listFilters.ts`` the filters in it. What is known of the list, and since when (rows kept from another query, an error
   which holds until an answer), comes from ``useTransactionList`` in ``src/domain/transactions.ts``.
 
 Accessibility and phone width
@@ -256,7 +256,8 @@ and are on top of the list, before the ordinary traffic.
 By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
 on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the
 failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``,
-``shed-apart`` (the list of an instance under load) and the states of ``system/info`` (``anonymous``,
+``shed-apart`` (the list of an instance under load), ``hostile`` (a transaction whose endpoint and tags try to break the
+page) and the states of ``system/info`` (``anonymous``,
 ``never-checked``, ``up-to-date``, ``update-disabled``, ``patch-only``, ``release-only``, ``production``,
 ``sentry``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the
 parameters and the body:
@@ -267,6 +268,9 @@ parameters and the body:
 
 ``hold("transactions/list")`` (``src/testing/hold.ts``) keeps the answers of a route back until the function it gives is
 called, to test what a page shows meanwhile.
+
+A test runs on a phone 390 px wide; ``atWidth(1280)`` (``src/testing/atWidth.ts``), before the page is rendered, makes it
+a desk.
 
 A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
 

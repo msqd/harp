@@ -102,9 +102,20 @@ Preview of the next dashboard
 -----------------------------
 
 The dashboard is being rebuilt. The new one is served at ``/next/``, on the same port, beside the current one at ``/``,
-which does not change. It lists the transactions: text search, pages, favourites, and updates every 10 seconds which
-can be paused. The search and the page are in the address, under the names of the current dashboard. It has no filter
-yet, and says so when an address carries one; a row opens the transaction in the current dashboard.
+which does not change. It lists the transactions: text search, filters, pages, favourites, and updates every 10 seconds
+which can be paused. A row opens the transaction in the current dashboard.
+
+The list filters on endpoint, method, status, flag, :ref:`tag <dashboard-api-tags>`, TPDEX score and period. Nothing
+ticked is no filter. The counts are those of the search and the period, whatever else is ticked. A value which no longer
+exists is still applied, and shown to be unticked; a method, status or flag the API does not filter on is marked as
+ignored.
+
+The address holds the search, the filters and the page, under the names of the current dashboard: copied, it opens the
+same list. For the period it holds:
+
+- ``period=1h``, ``24h``, ``7d`` or ``30d``: the last hours or days before the address is opened, not before it was
+  copied;
+- ``from`` and ``to``: dates, in UTC. The page shows them in the time zone of the browser. They win over ``period``.
 
 It is behind the same login and sends the same security headers. No setting turns it off: it is there as long as the
 dashboard is.
@@ -200,6 +211,8 @@ asset, and the client gets the best one its ``Accept-Encoding`` allows, or the p
 - Captured message bodies (``/api/blobs/{id}``) are kept one hour, by the browser only
   (``Cache-Control: private, max-age=3600``).
 
+
+.. _dashboard-api-tags:
 
 Filtering transactions by tag
 -----------------------------
