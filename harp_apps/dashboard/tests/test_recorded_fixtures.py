@@ -119,6 +119,9 @@ SEEDED = {
         Case("search", "/api/transactions?search=nostore"),
         Case("search-empty", "/api/transactions?search=zzz"),
         Case("past-the-last-page", "/api/transactions?page=9"),
+        Case("page-5-search-empty", "/api/transactions?page=5&search=zzz"),
+        # a cursor older than every transaction: they are gone since the address was copied
+        Case("page-2-old-cursor", f"/api/transactions?page=2&cursor={'0' * 27}"),
         Case("invalid-parameter", "/api/transactions?page=nope", 400),
     ],
     ("GET", "/api/transactions/filters"): [
@@ -168,6 +171,9 @@ EMPTY = {
         "/api/transactions/filters",
     )
 }
+
+#: Recorded on an instance under load, which stored one message of each transaction and not the other.
+UNDER_LOAD = {("GET", "/api/transactions"): [Case("shed-apart", "/api/transactions")]}
 
 
 # What depends on the machine or on the build: the version and the revision of HARP are set to these, and the two
@@ -406,6 +412,12 @@ async def _record(boot, monkeypatch) -> dict[str, str]:
     for case, releases in (("patch-only", ("1.2.4",)), ("release-only", ("2.0.0",))):
         await _check_for_updates(update_check, NO_NEWER_RELEASE + releases, monkeypatch)
         fixtures |= await _record_cases(client, _system_info(case), headers=headers)
+
+    system, client = await boot("under-load.db", [])
+    for blob in dataset.BLOBS.values():
+        await system.provider.get("storage.blobs").put(blob)
+    await dataset.seed_shed_apart(system.provider.get("storage"))
+    fixtures |= await _record_cases(client, UNDER_LOAD)
 
     _, client = await boot("empty.db", [])
     fixtures |= await _record_cases(client, EMPTY)
@@ -801,6 +813,31 @@ async def test_the_marked_transactions_have_the_shape_a_real_proxy_gives_them(re
 
         committed = _body(recorded, f"transactions/detail/{case}.ts")
         assert _shape(committed, committed_bodies, cap) == _shape(transaction, bodies, 64), case
+
+
+async def test_a_message_shed_alone_is_recorded_as_a_real_proxy_stores_the_rest(recorded, proxy, monkeypatch):
+    url, system, client = proxy
+    pressure, shed = 0, ()
+
+    def changing(event):
+        """Called on each message, right before the worker looks at the pressure."""
+        nonlocal pressure
+        pressure = 3 if event.message.kind in shed else 0
+
+    monkeypatch.setattr(StorageAsyncWorkerQueue, "_mark_no_store", staticmethod(changing))
+    monkeypatch.setattr(StorageAsyncWorkerQueue, "pressure", property(lambda self: pressure))
+
+    def stored(transaction):
+        return transaction["markers"], [message["kind"] for message in transaction["messages"]]
+
+    rows = {row["id"]: row for row in _body(recorded, "transactions/list/shed-apart.ts")["items"]}
+    assert rows.keys() == dataset.SHED_APART.keys()
+    async with httpx.AsyncClient(base_url=url) as caller:
+        for id, shed in dataset.SHED_APART.items():
+            answer = await caller.get("/")
+            pressure = 0
+
+            assert stored(rows[id]) == stored(await _finished(client, system, answer.headers["x-request-id"])), id
 
 
 async def test_every_marker_a_page_can_receive_is_on_a_recorded_transaction(recorded):
