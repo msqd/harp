@@ -62,6 +62,17 @@ test.each([
   expect(text(await rowOf(id))).not.toMatch(/not stored|under load|recorded|·|n\/a/i);
 });
 
+test("says which message was shed under load when the other one is stored", async () => {
+  server.use(answer("transactions/list", "shed-apart"));
+  renderApp("/transactions");
+
+  const [response, request] = await rows();
+
+  expect(text(response)).toContain("/orders · Response shed under load");
+  expect(text(request)).toContain("Request shed under load");
+  expect(text(request)).toContain("200 OK");
+});
+
 test("reads an abandoned transaction as abandoned", async () => {
   renderApp("/transactions");
 

@@ -93,6 +93,36 @@ test("a live update moves neither the scroll nor the focus", async ({ page }) =>
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 });
 
+test("the rows kept while a page loads stay in place, said to be the previous ones wherever one reads", async ({
+  page,
+}) => {
+  await page.goto("/next/transactions");
+  await expect(rows(page)).toHaveCount(40);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/transactions?page=2**", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  const top = () =>
+    rows(page)
+      .first()
+      .evaluate((row) => row.getBoundingClientRect().top + window.scrollY);
+  const before = await top();
+
+  await page.getByRole("button", { name: "2", exact: true }).last().click();
+
+  const notice = page.getByText("These rows are the previous ones.");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await top()).toBe(before);
+  release();
+  await expect(rows(page)).toHaveCount(page2Cursor.body.items.length);
+  await expect(notice).toHaveCount(0);
+});
+
 test("every control of the list works from the keyboard", async ({ page }) => {
   await page.goto("/next/transactions");
   await expect(rows(page)).toHaveCount(40);

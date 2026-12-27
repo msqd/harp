@@ -3,19 +3,26 @@
  * address reads the same in both.
  */
 export interface ListState {
-  /** From 1. What is no page number is kept as written, for the API to refuse it. */
+  /** From 1. What cannot be a page number is kept as written, for the API to refuse it. */
   page: number | string;
   search: string;
   /** The newest transaction of page 1: the other pages count from it, so that new traffic does not shift them. */
   cursor: string;
 }
 
+/** What no reading makes a page number: it is left to the API to refuse, in its own words. */
+const NO_NUMBER = /[^\p{Nd}\p{Cc}\s_+-]/u;
+
+/** The API reads more than JavaScript as a number, "٣" or "1_0": not sent, so that the rows are those of page 1. */
 function readPage(written: string | null): ListState["page"] {
   if (!written) {
     return 1;
   }
   const page = Number(written);
-  return Number.isSafeInteger(page) ? Math.max(1, page) : written;
+  if (Number.isSafeInteger(page)) {
+    return Math.max(1, page);
+  }
+  return NO_NUMBER.test(written) ? written : 1;
 }
 
 export function readList(params: URLSearchParams): ListState {
@@ -56,6 +63,15 @@ function changed(params: URLSearchParams, values: Record<string, string>) {
 /** The address of another page of the list. */
 export function onPage(params: URLSearchParams, page: number, cursor: string) {
   return changed(params, page > 1 ? { page: String(page), cursor } : { page: "", cursor: "" });
+}
+
+/**
+ * The page to go to instead of one past the last, which has nothing to show: the last one, or page 1 when there is
+ * none, as with a cursor older than every transaction.
+ */
+export function pageInstead({ page }: ListState, { items, pages }: Apps.Dashboard.TransactionList) {
+  const last = Math.max(1, pages);
+  return items.length === 0 && Number(page) > last ? last : null;
 }
 
 /** The address of a search, from its first page. */

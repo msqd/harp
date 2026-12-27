@@ -3,21 +3,29 @@ import type { Transaction } from "@msqd/lydia/Models";
 const summaryOf = ({ messages }: Apps.Dashboard.Transaction, kind: string) =>
   messages.find((message) => message.kind === kind)?.summary;
 
+/** Why a message is not there: a rule asked for it, or the storage dropped it. */
+function missing({ markers }: Apps.Dashboard.Transaction, kind: "request" | "response") {
+  const name = kind === "request" ? "Request" : "Response";
+  if (markers.includes(`skip-${kind}-storage`)) {
+    return `${name} not stored`;
+  }
+  return markers.includes("shed-messages") ? `${name} shed under load` : undefined;
+}
+
 /**
  * What stands for the request: its path, followed by why there is no response status, or by why the path itself is
  * missing. lydia 0.13.0 has no other place in a row for a reason.
  */
 function requestText(transaction: Apps.Dashboard.Transaction) {
-  const { markers } = transaction;
   const request = summaryOf(transaction, "request");
   const response = summaryOf(transaction, "response");
   const error = summaryOf(transaction, "error");
 
-  if (markers.includes("shed-messages") && !request && !response) {
+  if (transaction.markers.includes("shed-messages") && !request && !response) {
     return "Messages shed under load";
   }
-  const path = request?.split(" ")[1] ?? (markers.includes("skip-request-storage") ? "Request not stored" : undefined);
-  const note = error ?? (!response && markers.includes("skip-response-storage") ? "Response not stored" : undefined);
+  const path = request?.split(" ")[1] ?? missing(transaction, "request");
+  const note = error ?? (response ? undefined : missing(transaction, "response"));
 
   return [path, note].filter(Boolean).join(" · ") || "No request recorded";
 }

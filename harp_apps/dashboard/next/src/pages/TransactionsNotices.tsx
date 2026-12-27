@@ -12,6 +12,22 @@ export function InProgressBanner({ count }: { count: number }) {
   );
 }
 
+/**
+ * Over the rows of the previous page or search, while the new ones load: it stays in sight down the list, moves nothing,
+ * lets clicks through, and shows only when the answer takes a while.
+ */
+export function KeptRows({ shown }: { shown: boolean }) {
+  return (
+    <div role="status" className="pointer-events-none sticky top-4 z-10 flex h-0 justify-center">
+      {shown ? (
+        <p className="h-fit rounded-full bg-gray-900 px-4 py-2 text-sm text-white shadow-lg transition-opacity delay-200 starting:opacity-0">
+          Loading… These rows are the previous ones.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /** In place of a list the API did not answer. */
 export function ListFailure({ message }: { message: string }) {
   return (

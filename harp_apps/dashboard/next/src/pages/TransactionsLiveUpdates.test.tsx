@@ -1,4 +1,4 @@
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 import { answer } from "../testing/handlers";
@@ -16,6 +16,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
 });
 
 /** How many times the list was asked for. */
@@ -72,6 +73,31 @@ test("pauses: no update on time nor on coming back to the window, until resumed"
   expect(screen.queryByText("Live updates paused")).toBeNull();
   await pass(10);
   expect(asked()).toBe(3);
+});
+
+/** Leaves and comes back: the tab by its focus, the network by its connection. */
+const back = {
+  tab: () => {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+  },
+  network: () => {
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+  },
+};
+
+test.each(["tab", "network"] as const)("asks at once when the %s is back, unless paused", async (what) => {
+  await open();
+
+  back[what]();
+  await pass(1);
+  expect(asked()).toBe(2);
+
+  click("Pause live updates");
+  back[what]();
+  await pass(1);
+  expect(asked()).toBe(2);
 });
 
 test("refreshes by hand, paused or not", async () => {

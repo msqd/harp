@@ -1,15 +1,22 @@
 import { SearchInput } from "@msqd/lydia/Components/Inputs/SearchInput";
 import { ToastProvider, useErrorToast } from "@msqd/lydia/Components/Toast";
 import { TransactionsList } from "@msqd/lydia/Elements/Transactions";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { listRow } from "../domain/listRow";
-import { apiQuery, forCurrentDashboard, onPage, readList, searching, unappliedFilters } from "../domain/listUrl";
-import { isFavorite, liveUpdates, transactionListQuery, useFavorite } from "../domain/transactions";
+import {
+  apiQuery,
+  forCurrentDashboard,
+  onPage,
+  pageInstead,
+  readList,
+  searching,
+  unappliedFilters,
+} from "../domain/listUrl";
+import { isFavorite, useFavorite, useTransactionList } from "../domain/transactions";
 import { currentDashboardUrl } from "../shell/links";
 import { LiveControls } from "./TransactionsControls";
-import { InProgressBanner, ListFailure, UnappliedFilters, UpdateFailure } from "./TransactionsNotices";
+import { InProgressBanner, KeptRows, ListFailure, UnappliedFilters, UpdateFailure } from "./TransactionsNotices";
 
 /** Its detail is in the current dashboard only, until the page for it is here. */
 const openTransaction = (id: string) => window.open(currentDashboardUrl(`/transactions/${id}`), "_self");
@@ -18,19 +25,17 @@ function Transactions() {
   const [params, setParams] = useSearchParams();
   const state = readList(params);
   const [paused, setPaused] = useState(false);
-  const { data, dataUpdatedAt, error, isPending, isPlaceholderData, refetch } = useQuery({
-    ...transactionListQuery(apiQuery(state)),
-    ...liveUpdates(paused),
-  });
+  const { list, kept, since, failure, refetch } = useTransactionList(apiQuery(state), paused);
   const toast = useErrorToast();
-  const favorite = useFavorite((error, change) =>
+  const setFavorite = useFavorite((error, change) =>
     toast(change.favorite ? "The favourite was not added" : "The favourite was not removed", error.message),
   );
   const filters = unappliedFilters(params);
   const page = typeof state.page === "number" ? state.page : 1;
 
-  // Only the rows of page 1 itself tell where the next pages count from.
-  const cursor = page === 1 && !isPlaceholderData ? (data?.items[0]?.id ?? "") : state.cursor;
+  // Kept rows tell nothing about this list: neither where its next pages count from, nor whether this one exists.
+  const answer = kept ? undefined : list;
+  const cursor = page === 1 ? (answer?.items[0]?.id ?? "") : state.cursor;
 
   const search = (text: string) => {
     const next = searching(params, text);
@@ -39,13 +44,13 @@ function Transactions() {
     }
   };
 
-  // lydia 0.13.0: its paginator reads "Showing 161 to 45" past the last page.
-  const lastPage = !isPlaceholderData && data && data.items.length === 0 && page > data.pages ? data.pages : 0;
+  const instead = answer ? pageInstead(state, answer) : null;
   useEffect(() => {
-    if (lastPage) {
-      setParams((current) => onPage(current, lastPage, current.get("cursor") ?? ""), { replace: true });
+    if (instead) {
+      setParams((current) => onPage(current, instead, current.get("cursor") ?? ""), { replace: true });
     }
-  }, [lastPage, setParams]);
+  }, [instead, setParams]);
+  const shown = instead ? undefined : list;
 
   return (
     <div className="space-y-4">
@@ -63,10 +68,10 @@ function Transactions() {
           onPausedChange={(next) => {
             setPaused(next);
             if (!next) {
-              void refetch();
+              refetch();
             }
           }}
-          onRefresh={() => void refetch()}
+          onRefresh={refetch}
         />
       </div>
       {filters.length > 0 ? (
@@ -75,30 +80,34 @@ function Transactions() {
           currentDashboard={currentDashboardUrl(`/transactions?${forCurrentDashboard(params)}`)}
         />
       ) : null}
-      {error && data ? <UpdateFailure message={error.message} since={dataUpdatedAt} /> : null}
-      {data?.inProgress ? <InProgressBanner count={data.inProgress} /> : null}
-      {error && !data ? (
-        <ListFailure message={error.message} />
-      ) : (
-        <TransactionsList
-          transactions={data?.items.map(listRow) ?? []}
-          search={state.search}
-          isLoading={isPending}
-          onResetFilters={state.search ? () => search("") : undefined}
-          page={page}
-          total={data?.total}
-          pageCount={data?.pages}
-          itemsPerPage={data?.perPage}
-          onPageChange={(next) => setParams(onPage(params, next, cursor))}
-          favorites={new Set(data?.items.filter(isFavorite).map((item) => item.id))}
-          onFavoriteChange={(id, next) => favorite.mutate({ id, favorite: next })}
-          onRowClick={openTransaction}
-          // Under 1024 px each row stacks; the date is what a phone does without.
-          columnsFrom={{ date: 640 }}
-          // The list keeps no selection: a row leaves the page.
-          selectedId={null}
-        />
-      )}
+      {failure && shown ? <UpdateFailure message={failure.message} since={since} /> : null}
+      {shown?.inProgress ? <InProgressBanner count={shown.inProgress} /> : null}
+      <div>
+        <KeptRows shown={kept} />
+        {failure && !shown ? (
+          <ListFailure message={failure.message} />
+        ) : (
+          <TransactionsList
+            aria-busy={kept}
+            transactions={shown?.items.map(listRow) ?? []}
+            search={state.search}
+            isLoading={!shown}
+            onResetFilters={state.search ? () => search("") : undefined}
+            page={page}
+            total={shown?.total}
+            pageCount={shown?.pages}
+            itemsPerPage={shown?.perPage}
+            onPageChange={(next) => setParams(onPage(params, next, cursor))}
+            favorites={new Set(shown?.items.filter(isFavorite).map((item) => item.id))}
+            onFavoriteChange={(id, next) => setFavorite({ id, favorite: next })}
+            onRowClick={openTransaction}
+            // Under 1024 px each row stacks; the date is what a phone does without.
+            columnsFrom={{ date: 640 }}
+            // The list keeps no selection: a row leaves the page.
+            selectedId={null}
+          />
+        )}
+      </div>
     </div>
   );
 }
