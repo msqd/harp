@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import TIMESTAMP, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -25,6 +25,10 @@ class MetricValue(Base):
 
 class MetricValuesRepository(Repository[MetricValue]):
     Type = MetricValue
+
+    def delete_old(self, old_after: timedelta):
+        threshold = datetime.now(UTC) - old_after
+        return self.delete().where(self.Type.created_at < threshold)
 
 
 class MetricsRepository(Repository[Metric]):

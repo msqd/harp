@@ -1,0 +1,1 @@
+The janitor now deletes metric samples older than ``janitor.old_after``, in the same sweep that prunes old transactions, so the ``metric_values`` table no longer grows without bound. Each sweep still records a fresh sample for every metric.

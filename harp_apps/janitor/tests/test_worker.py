@@ -37,6 +37,32 @@ class TestJanitorWorker(StorageTestFixtureMixin):
         async with sql_storage.session_factory() as session:
             assert (await worker.compute_metrics(session))["storage.transactions"] == 1
 
+    async def test_loop_prunes_old_metric_values(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
+        """A sweep drops the samples older than `old_after`, in the same pass as the transactions."""
+        worker = JanitorWorker(sql_storage, blob_storage, JanitorSettings())
+        threshold = datetime.now(UTC) - JanitorSettings().old_after_delta
+
+        await sql_storage.metrics.insert_values({"storage.transactions": 1}, at=threshold - timedelta(days=1))
+        await sql_storage.metrics.insert_values({"storage.transactions": 2}, at=threshold + timedelta(minutes=1))
+
+        async with sql_storage.session_factory() as session:
+            stale = (
+                await session.execute(
+                    select(func.count()).select_from(MetricValue).where(MetricValue.created_at < threshold)
+                )
+            ).scalar_one()
+            assert stale == 1
+
+        await worker.loop()
+
+        async with sql_storage.session_factory() as session:
+            stale = (
+                await session.execute(
+                    select(func.count()).select_from(MetricValue).where(MetricValue.created_at < threshold)
+                )
+            ).scalar_one()
+        assert stale == 0
+
     async def test_retention_leaves_no_child_row_nor_blob(self, sql_storage: SqlStorage, blob_storage: IBlobStorage):
         worker = worker_with_grace(sql_storage, blob_storage, JanitorSettings(), timedelta(0))
         transaction = await self.create_transaction(sql_storage, started_at=datetime.now(UTC) - timedelta(days=90))
