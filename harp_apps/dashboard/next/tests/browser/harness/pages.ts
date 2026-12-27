@@ -9,11 +9,20 @@ export interface Declaration {
   states?: State[];
 }
 
-/** Each route with no children under its full path: an index route has its parent's. */
-function leaves(table: RouteObject[], parent = ""): [string, RouteObject][] {
+/**
+ * Each route which may render at its full path, an index route at its parent's: a route with nothing under it, or with
+ * an element of its own. A route comes before its children, so that an index route takes its address over. A layout
+ * with no path has no address of its own, as for react-router.
+ */
+function addressed(table: RouteObject[], parent = ""): [string, RouteObject][] {
   return table.flatMap((route) => {
     const path = `${parent}/${route.path ?? ""}`.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1");
-    return route.children ? leaves(route.children, path) : [[path, route]];
+    const renders = !route.children?.length || route.element || route.Component || route.lazy;
+    const hasAddress = route.index || route.path !== undefined;
+    return [
+      ...(renders && hasAddress ? [[path, route] as [string, RouteObject]] : []),
+      ...addressed(route.children ?? [], path),
+    ];
   });
 }
 
@@ -21,7 +30,7 @@ const HAS_PARAMETER = /[:*?]/;
 
 /** Every page of the route table with the address it is opened at. Throws on one it does not know how to open. */
 export function pagesOf(table: RouteObject[], declared: Record<string, Declaration>) {
-  const routes = new Map(leaves(table));
+  const routes = new Map(addressed(table));
   const gone = Object.keys(declared).find((route) => !routes.has(route));
   if (gone) {
     throw new Error(

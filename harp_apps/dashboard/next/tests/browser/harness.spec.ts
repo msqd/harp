@@ -3,7 +3,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { checkAccessibility, checkException, type Exception } from "./harness/accessibility";
 import { answerRecorded } from "./harness/api";
 import { pagesOf } from "./harness/pages";
-import { checkNoSidewaysScroll } from "./harness/reflow";
+import { watch } from "./harness/ready";
+import { checkContentInSight, checkNoSidewaysScroll } from "./harness/reflow";
+import { instanceUnreachable } from "./harness/states";
 
 const where = { path: "/seeded", state: "loaded", width: 1280 };
 
@@ -78,6 +80,42 @@ test("every page of the route table is opened, a layout being no page of its own
   ]);
 });
 
+test("a route which renders at its own address is opened, whatever routes it has", () => {
+  const nested = [
+    {
+      path: "/",
+      element: "shell",
+      children: [
+        { index: true, element: "redirection" },
+        { path: "things", element: "list", children: [{ path: ":id", element: "thing" }] },
+        { path: "none", element: "page", children: [] },
+      ],
+    },
+  ];
+
+  expect(pagesOf(nested, { "/things/:id": examples["/things/:id"] }).map(({ route }) => route)).toEqual([
+    "/",
+    "/things",
+    "/things/:id",
+    "/none",
+  ]);
+});
+
+test("a layout with no path of its own takes no address over", () => {
+  const nested = [
+    {
+      path: "/things",
+      element: "list",
+      children: [{ element: "frame", children: [{ path: ":id", element: "thing" }] }],
+    },
+  ];
+
+  expect(pagesOf(nested, { "/things/:id": examples["/things/:id"] }).map(({ route }) => route)).toEqual([
+    "/things",
+    "/things/:id",
+  ]);
+});
+
 for (const [what, declared, message] of [
   ["a parameter has no example", { "/*": examples["/*"] }, 'add "/things/:id": { example: "/things/…" }'],
   ["an example is another page's", { ...examples, "/things/:id": { example: "/x/1" } }, '"/x/1" does not open it'],
@@ -110,4 +148,97 @@ test("a request to the API nothing was recorded for is reported, with what to do
     expect.stringMatching(/\/api\/nothing$/),
     expect.stringMatching(/page=9[\s\S]*make fixtures/),
   ]);
+});
+
+test("the page is ready once what a reader opened has faded in", async ({ page }) => {
+  const ready = await watch(page);
+  // as a dialog does: there at once, transparent, its transition starting some frames later
+  await seed(
+    page,
+    `<button type="button" onclick="later(5, () => (panel.style.opacity = 1))">Open</button>
+    <p id="panel" style="opacity: 0; transition: opacity 1s">panel</p>
+    <script>const later = (frames, run) => (frames ? requestAnimationFrame(() => later(frames - 1, run)) : run());</script>`,
+  );
+  await ready();
+
+  await page.getByRole("button", { name: "Open" }).click();
+  await ready();
+
+  expect(await page.locator("#panel").evaluate((panel) => getComputedStyle(panel).opacity)).toBe("1");
+});
+
+test("the page is ready once the retries of a failing request are over", async ({ page }) => {
+  const ready = await watch(page);
+  await answerRecorded(page, [["system/info", "internal-error"]]);
+  await page.goto("/next/transactions");
+
+  await ready();
+
+  expect(await page.getByRole("alert").isVisible()).toBe(true);
+});
+
+test("a failing request which is not tried again, as a change of the reader, holds nothing up", async ({ page }) => {
+  const ready = await watch(page);
+  await answerRecorded(page, [["transactions/flag.put", "internal-error"]]);
+  await page.goto("/next/transactions");
+  await ready();
+
+  await page.evaluate(() =>
+    fetch("/api/transactions/x/flags/favorite", { method: "PUT", headers: { "Content-Type": "application/json" } }),
+  );
+
+  await ready();
+});
+
+test("the page is ready once what a reader asked for is answered", async ({ page }) => {
+  const ready = await watch(page);
+  await page.route("**/seeded-answer", async (route) => {
+    // a server slower than the page takes to stop changing
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.fulfill({ body: "answered" });
+  });
+  await answerRecorded(page);
+  await page.goto("/next/transactions");
+  await seed(
+    page,
+    `<button type="button" onclick="fetch('/seeded-answer').then((a) => a.text()).then((t) => (answer.textContent = t))">
+      Ask</button><p id="answer">asking</p>`,
+  );
+  await ready();
+
+  await page.getByRole("button", { name: "Ask" }).click();
+  await ready();
+
+  expect(await page.locator("#answer").textContent()).toBe("answered");
+});
+
+test("an alert of the page's own is not taken for the shell's", async ({ page }) => {
+  // the page's is there at once, the shell's only after a while
+  await seed(
+    page,
+    `<p role="alert">Of the page</p><div role="group" aria-label="This instance"></div><script>
+      setTimeout(() => (document.querySelector("[role=group]").innerHTML = '<p role="alert">Of the shell</p>'), 500);
+    </script>`,
+  );
+
+  await instanceUnreachable.open?.(page);
+
+  expect(await page.getByText("Of the shell").isVisible()).toBe(true);
+});
+
+test("a page which starts with a list of options, all in sight, passes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // as the shell holds a page
+  await seed(page, '<div tabindex="-1"><select aria-label="Status"><option>Any</option></select></div>');
+
+  await checkContentInSight(page, { ...where, width: 390 });
+});
+
+test("a page whose content starts below the first screen fails", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, '<div tabindex="-1" style="margin-top: 900px"><select aria-label="Status"></select></div>');
+
+  const failure = await outcome(checkContentInSight(page, { ...where, width: 390 }));
+
+  expect(failure).toContain("/seeded (state: loaded, 390px): not on the first screen");
 });

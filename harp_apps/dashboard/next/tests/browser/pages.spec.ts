@@ -4,7 +4,8 @@ import { checkAccessibility, checkException, placeOf, type Where } from "./harne
 import { answerRecorded } from "./harness/api";
 import { routes } from "./harness/app";
 import { pagesOf } from "./harness/pages";
-import { checkNoSidewaysScroll } from "./harness/reflow";
+import { watch } from "./harness/ready";
+import { checkContentInSight, checkNoSidewaysScroll } from "./harness/reflow";
 import { everyPage, loaded, type State } from "./harness/states";
 import { exceptions, pages } from "./pages";
 
@@ -13,40 +14,17 @@ const PHONE = 390;
 const HEIGHTS: Record<number, number> = { 1280: 800, [PHONE]: 844, 320: 844 };
 const WIDTHS = Object.keys(HEIGHTS).map(Number);
 
-/** Nothing left to load, to lay out or to move: axe would otherwise measure the colours of a transition. */
-async function settle(page: Page) {
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("heading", { level: 1, includeHidden: true })).toBeVisible();
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    const ending = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
-    await Promise.allSettled(ending.map((animation) => animation.finished));
-  });
-}
-
-/** What tells about the instance is above every page: the page itself still starts on the first screen. */
-async function checkContentInSight(page: Page, where: Where) {
-  const below = `${placeOf(where)}: not on the first screen. Make what is above it shorter`;
-  // as much as there is to show: the dataset's instance has a warning and a new version to tell of
-  await expect(page.getByRole("button", { name: /development-only setting/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Release notes" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 }), below).toBeInViewport({ ratio: 1 });
-  // the first thing the page writes or draws, inside the shell's focus target
-  const content = page.locator("main [tabindex='-1'] :not(:has(*))").first();
-  await expect(content, below).toBeInViewport({ ratio: 1 });
-}
-
 /** Opens a page in a state, then runs the check there. */
 async function visit(page: Page, { path, width }: Where, state: State, check: () => Promise<void>) {
   const unanswered = await answerRecorded(page, state.cases);
   await page.setViewportSize({ width, height: HEIGHTS[width] });
-  await state.prepare?.(page);
+  const ready = await watch(page);
   try {
     await page.goto(`/next${path}`);
-    await settle(page);
+    await ready();
     if (state.open) {
       await state.open(page);
-      await settle(page);
+      await ready();
     }
     await check();
   } finally {
@@ -69,6 +47,10 @@ for (const { path, states } of table) {
           // first: what sticks out sideways is also out of sight
           await checkNoSidewaysScroll(page, where);
           if (state === loaded && width === PHONE) {
+            // What tells about the instance is above every page, with as much as there is to show: the dataset's has a
+            // warning and a new version to tell of. The page itself still starts on the first screen.
+            await expect(page.getByRole("button", { name: /development-only setting/ })).toBeVisible();
+            await expect(page.getByRole("link", { name: "Release notes" })).toBeVisible();
             await checkContentInSight(page, where);
           }
           await checkAccessibility(page, where, exceptions);

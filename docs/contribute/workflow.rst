@@ -193,6 +193,12 @@ serious `axe <https://github.com/dequelabs/axe-core>`_ violation of WCAG 2.0, 2.
 which scrolls sideways and, at 390 pixels, on a page whose title or first content is below the first screen. A passing
 run is no proof of accessibility: keyboard use and what the tools cannot measure are still yours to test.
 
+A route is opened when it shows something at its own address: one with nothing under it, or with an element of its own
+and no index route. A layout with no path, or whose address an index route takes, is not.
+
+A check starts once the page is ready (``tests/browser/harness/ready.ts``): its title there, no request on its way, a
+failing one no longer retried, and nothing changing on screen. The page's clock is Playwright's, moved past the retries.
+
 **A new page is covered with nothing to do.** ``tests/browser/pages.ts`` says what the route table cannot: an address
 for a route with a parameter (the run fails until there is one), and the states of a page beyond those of the shell,
 one line each:
@@ -200,6 +206,10 @@ one line each:
 .. code-block:: typescript
 
     "/transactions/:id": { example: "/transactions/…", states: [recordedAs("no body", ["transactions/detail", "skip-bodies"])] },
+
+The id of an example is one the recorded answers know, or its page requests something nothing was recorded for: see the
+``request.url`` of a case, such as ``/api/transactions/txSuccess000000000000000000`` in
+``src/testing/fixtures/transactions/detail/success.ts``.
 
 ``recordedAs`` answers a route with one of its recorded cases (below). A state which takes an action of the reader is a
 ``State`` of ``tests/browser/harness/states.ts``, with an ``open`` function. The browser is answered what the unit tests

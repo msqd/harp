@@ -7,8 +7,6 @@ export interface State {
   cases?: Case[];
   /** The widths it exists at, when not all. */
   widths?: number[];
-  /** What has to be in place before the page loads. */
-  prepare?: (page: Page) => Promise<void>;
   /** What the reader does to get there, and the wait for it to show. */
   open?: (page: Page) => Promise<void>;
 }
@@ -37,13 +35,9 @@ export const developmentSettings: State = {
 export const instanceUnreachable: State = {
   name: "/api/system failing",
   cases: [["system/info", "internal-error"]],
-  // The alert shows once the retries are over, seconds apart: the page's clock is moved past them.
-  prepare: (page) => page.clock.install(),
+  // the shell's alert: a page may have its own
   open: async (page) =>
-    await expect(async () => {
-      await page.clock.runFor(5_000);
-      await expect(page.getByRole("alert")).toBeVisible({ timeout: 200 });
-    }).toPass(),
+    await expect(page.getByRole("group", { name: "This instance" }).getByRole("alert")).toBeVisible(),
 };
 
 /** The page as one recorded case of the API leaves it. */

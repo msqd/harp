@@ -24,7 +24,8 @@ test("the icon of the menu button is under 3:1, as lydia 0.13.0 draws it", async
 
   test.info().annotations.push({ type: "contrast", description: `closed ${closed}, open ${open}` });
   console.log(`menu icon contrast: closed ${closed}:1, open ${open}:1`);
-  // Held: `text-primary-200` on `bg-primary-500`, both lydia's, and `NavBar` takes no class for its button. Once the
-  // ratio changes this fails: ask for 3:1 then (https://github.com/msqd/harp/issues/1787).
-  expect([closed, open]).toEqual([2.89, 2.89]);
+  // Held: `text-primary-200` on `bg-primary-500`, both lydia's, and `NavBar` takes no class for its button
+  // (https://github.com/msqd/lydia/issues/652). Once it reaches 3:1 this fails: ask for 3:1 then.
+  expect(closed).toBeLessThan(3);
+  expect(open).toBeLessThan(3);
 });
