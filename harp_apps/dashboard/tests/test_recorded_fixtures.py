@@ -29,6 +29,7 @@ from harp.config import ConfigurationBuilder
 from harp.controllers import RoutingController
 from harp.utils.network import get_available_network_port, wait_for_port
 from harp.utils.testing.communicators import ASGICommunicator
+from harp_apps.contrib.sentry import __app__ as sentry_application
 from harp_apps.dashboard.controllers import DashboardController, overview
 from harp_apps.dashboard.controllers import system as system_controller
 from harp_apps.dashboard.utils import dates
@@ -186,6 +187,9 @@ FIXED_DATABASE_URL = "sqlite+aiosqlite:///harp.db"
 NEWER_RELEASES = ("1.2.3", "1.2.4", "2.0.0")
 NO_NEWER_RELEASE = ("1.2.3",)
 
+#: The legacy form of a DSN, whose secret part is not answered.
+SENTRY_DSN = "https://publickey:secret@sentry.example.com/1"  # pragma: allowlist secret
+
 #: A server nothing listens to: its url only tells that the storage is not a development one.
 PRODUCTION_STORAGE = {"url": "postgresql+asyncpg://harp@127.0.0.1:1/harp", "migrate": False}
 
@@ -241,13 +245,16 @@ def stable_environment(monkeypatch, tmp_path):
 async def boot():
     systems = []
 
-    async def _boot(database, endpoints, *, auth=None, storage=None, janitor=True):
+    async def _boot(database, endpoints, *, auth=None, storage=None, janitor=True, sentry=None):
         builder = ConfigurationBuilder(use_default_applications=False)
         for app in ("http_client", "proxy", "storage", "janitor", "dashboard", "update_check"):
             if janitor or app != "janitor":
                 builder.applications.add(app)
+        if sentry:
+            builder.applications.add("harp_apps.contrib.sentry")
         builder.add_values(
             {
+                **({"sentry": sentry} if sentry else {}),
                 "storage": storage or {"url": f"sqlite+aiosqlite:///{database}", "migrate": True, "sampling": SAMPLING},
                 **({"janitor": {"period": 600}} if janitor else {}),
                 "dashboard": {"auth": auth or {"type": "none"}, "devserver": {"enabled": False}},
@@ -422,6 +429,12 @@ async def _record(boot, monkeypatch) -> dict[str, str]:
     _, client = await boot("empty.db", [])
     fixtures |= await _record_cases(client, EMPTY)
     fixtures |= await _record_cases(client, _system_info("anonymous"))
+
+    with monkeypatch.context() as patch:
+        # HARP's own errors are not for Sentry here.
+        patch.setattr(sentry_application, "init_sentry", lambda *args, **kwargs: None)
+        _, client = await boot("empty.db", [], sentry={"dsn": SENTRY_DSN})
+    fixtures |= await _record_cases(client, _system_info("sentry"))
 
     with monkeypatch.context() as patch:
         # No server there to connect to, and the answer recorded reads the settings alone. Without the janitor, which
@@ -600,6 +613,11 @@ async def test_the_system_is_recorded_without_an_update_check_and_with_each_kind
     # a patch of the running line is also the latest release there is
     assert patch["latest"] == patch["latest_patch"] == "1.2.4"
     assert release["latest"] == "2.0.0" and release["latest_patch"] is None
+
+
+async def test_the_system_is_recorded_with_a_sentry_dsn_without_its_secret(recorded):
+    assert _body(recorded, "system/info/sentry.ts")["sentry_dsn"] == "https://publickey@sentry.example.com/1"
+    assert "sentry_dsn" not in _body(recorded, "system/info/success.ts")
 
 
 async def test_a_transaction_has_long_values_and_the_storage_is_sampled(recorded):

@@ -11,8 +11,10 @@ from harp import get_logger
 from harp.controllers import RoutingController
 from harp.errors import ConfigurationError
 from harp.http import AlreadyHandledHttpResponse, HttpRequest, HttpResponse
+from harp.typedefs import GlobalSettings
 from harp.views.json import json, serialize
 from harp_apps import dashboard
+from harp_apps.contrib.sentry.browser import browser_dsn
 from harp_apps.proxy.controllers import HttpProxyController
 from harp_apps.proxy.settings.remote import Remote
 from harp_apps.storage.types import IStorage
@@ -44,20 +46,26 @@ BASE_SECURITY_HEADERS = {
 
 #: What the built dashboard needs, nothing more. Emotion injects <style> elements, hence 'unsafe-inline' for styles
 #: only; message bodies render images through blob: URLs.
-DASHBOARD_CONTENT_SECURITY_POLICY = "; ".join(
-    (
-        "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
-        "font-src 'self' data:",
-        "connect-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-    )
-)
+DASHBOARD_CONTENT_SECURITY_POLICY = {
+    "default-src": "'self'",
+    "script-src": "'self'",
+    "style-src": "'self' 'unsafe-inline'",
+    "img-src": "'self' data: blob:",
+    "font-src": "'self' data:",
+    "connect-src": "'self'",
+    "object-src": "'none'",
+    "base-uri": "'self'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+}
+
+
+def _content_security_policy(config: GlobalSettings) -> str:
+    """The policy of the built dashboard, whose pages may also connect to Sentry when they report their errors there."""
+    policy = dict(DASHBOARD_CONTENT_SECURITY_POLICY)
+    if sentry := browser_dsn(config):
+        policy["connect-src"] += f" {sentry.origin}"
+    return "; ".join(f"{directive} {sources}" for directive, sources in policy.items())
 
 
 def _send_with_headers(asgi_send: ASGISendCallable, headers: dict) -> ASGISendCallable:
@@ -105,6 +113,7 @@ class DashboardController(RoutingController):
         overview: OverviewController,
         system: SystemController,
         transactions: TransactionsController,
+        global_settings: GlobalSettings = None,
     ):
         super().__init__(router=router, handle_errors=False)
         for controller in (blobs, overview, system, transactions):
@@ -114,6 +123,9 @@ class DashboardController(RoutingController):
         self.http_client = http_client
         self.storage = storage
         self.settings = settings
+        self._content_security_policy = _content_security_policy(global_settings or GlobalSettings())
+        # without a login, an answer has nothing to report
+        self._anonymous_content_security_policy = _content_security_policy(GlobalSettings())
 
         # the authentication actually enforced, which is not necessarily what is configured (see the security module)
         self._auth = resolve_authentication(self.settings.auth, f"{self.settings.host}:{self.settings.port}")
@@ -200,15 +212,18 @@ class DashboardController(RoutingController):
             logger.exception("Unhandled error in the dashboard API.")
             response = api_error(500, "Internal server error.")
         if isinstance(response, HttpResponse):
+            if response.status == 401:
+                headers = self._security_headers(anonymous=True)
             for name, value in headers.items():
                 response.headers.setdefault(name, value)
         return response
 
-    def _security_headers(self) -> dict:
+    def _security_headers(self, *, anonymous: bool = False) -> dict:
         # the vite devserver relies on inline scripts, so only the built dashboard gets the content security policy
         if self._ui_devserver_proxy_controller:
             return BASE_SECURITY_HEADERS
-        return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": DASHBOARD_CONTENT_SECURITY_POLICY}
+        policy = self._anonymous_content_security_policy if anonymous else self._content_security_policy
+        return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": policy}
 
     def _refuse_forged_request(self, request: HttpRequest) -> HttpResponse | None:
         """State-changing requests must come from the dashboard itself: JSON (which a cross-site form cannot send

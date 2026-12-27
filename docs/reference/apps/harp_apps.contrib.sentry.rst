@@ -19,4 +19,5 @@ Submodules
 .. toctree::
     :maxdepth: 1
 
+    .browser <harp_apps.contrib.sentry.browser>
     .settings <harp_apps.contrib.sentry.settings>
