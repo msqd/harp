@@ -3,6 +3,7 @@ import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as queries from "./api/createQueryClient";
 import { jsonQueryFn } from "./api/fetchJson";
+import * as errorPage from "./errors/ErrorPage";
 import type { Send } from "./errors/reporter";
 import { mount } from "./mount";
 import { inShell } from "./routes";
@@ -98,6 +99,39 @@ test("a failure outside the routes shows the error page", async () => {
 
   expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
   await vi.waitFor(() => expect(sent).toEqual([failure]));
+});
+
+test("a failure no error page is shown for is not sent", async () => {
+  server.use(answer("system/info", "sentry"));
+  const ofTheErrorPage = new Error("the error page");
+  vi.spyOn(errorPage, "ErrorPage").mockImplementation(() => {
+    throw ofTheErrorPage;
+  });
+  // Outside `act`, which throws what nothing catches before React is done with it.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  const uncaught: unknown[] = [];
+  const hold = (event: ErrorEvent) => {
+    event.preventDefault();
+    uncaught.push(event.error);
+  };
+  window.addEventListener("error", hold);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = mount(container, {
+    routes: [{ path: "page", element: <Page />, errorElement: <Page /> }],
+    loadSentry,
+  });
+  unmount = () => {
+    root.unmount();
+    container.remove();
+  };
+
+  await vi.waitFor(() => expect(createSender).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  window.removeEventListener("error", hold);
+  vi.unstubAllGlobals();
+
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(sent).not.toContain(ofTheErrorPage);
 });
 
 test("a failure before anything is drawn shows the error page", async () => {

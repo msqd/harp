@@ -66,6 +66,18 @@ test("sends the same error once, thrown before or after it was ready", async () 
   expect(sent).toHaveLength(1);
 });
 
+test("sends two errors which say the same, thrown from two places", async () => {
+  const { sent, connect, report } = reporter();
+  const [here, there] = [sameError(), sameError()];
+  there.stack = "Error: again\n    at Other (http://localhost/next/assets/index.js:2:2)";
+
+  connect(system);
+  report(here);
+  report(there);
+
+  await vi.waitFor(() => expect(sent).toEqual([here, there]));
+});
+
 test("sends ten errors at most, however different", async () => {
   const { sent, connect, report } = reporter();
 

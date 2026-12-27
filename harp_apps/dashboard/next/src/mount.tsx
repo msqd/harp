@@ -22,7 +22,7 @@ export function mount(container: Element, { routes, loadSentry }: Application) {
     reporter.report(error);
   };
   // Every error an error page is shown for, the ones the router catches included, and no other one.
-  const root = createRoot(container, { onCaughtError: failed, onUncaughtError: failed });
+  const root = createRoot(container, { onCaughtError: failed });
 
   try {
     const client = createQueryClient();
