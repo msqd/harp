@@ -28,16 +28,31 @@ export function KeptRows({ shown }: { shown: boolean }) {
   );
 }
 
-/** In place of a list the API did not answer. */
-export function ListFailure({ message }: { message: string }) {
+export interface ListFailureProps {
+  message: string;
+  /** The same list from its first page, when it was another one. */
+  firstPage?: string;
+  /** The whole list, when it was narrowed. */
+  wholeList?: string;
+}
+
+/** In place of a list the API did not answer, with the ways out of what it may have refused. */
+export function ListFailure({ message, firstPage, wholeList }: ListFailureProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <p role="alert" className="text-danger-700">
+      <p role="alert" className="text-danger-700 wrap-anywhere">
         {message}
       </p>
-      <Link to="/transactions" className={linkClassName}>
-        Back to the first page
-      </Link>
+      {firstPage === undefined ? null : (
+        <Link to={firstPage} className={linkClassName}>
+          Back to the first page
+        </Link>
+      )}
+      {wholeList === undefined ? null : (
+        <Link to={wholeList} className={linkClassName}>
+          Reset the search and the filters
+        </Link>
+      )}
     </div>
   );
 }
@@ -50,15 +65,17 @@ export function UpdateFailure({ message, since }: { message: string; since: numb
   );
 }
 
-/** The filters of an address from the current dashboard, which this list does not apply. */
-export function UnappliedFilters({ names, currentDashboard }: { names: string[]; currentDashboard: string }) {
+/** What an address asks for and neither the API nor this page can read. */
+export function IgnoredFilters({ written, onRemove }: { written: string[]; onRemove: () => void }) {
   return (
-    <div role="note" className="rounded border border-warning-300 bg-warning-50 px-3 py-2 text-sm text-gray-900">
-      Filters are not applied here yet: {names.join(", ")}.{" "}
-      <a href={currentDashboard} className={linkClassName}>
-        See the filtered list in the current dashboard
-      </a>
-      .
+    <div
+      role="note"
+      className="rounded border border-warning-300 bg-warning-50 px-3 py-2 text-sm text-gray-900 wrap-anywhere"
+    >
+      Ignored, as nothing can be read of it: {written.join(", ")}.{" "}
+      <button type="button" onClick={onRemove} className={`${linkClassName} cursor-pointer`}>
+        Remove from the address
+      </button>
     </div>
   );
 }

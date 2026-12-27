@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MemoryRouter } from "react-router";
-import { InProgressBanner, KeptRows, ListFailure, UnappliedFilters, UpdateFailure } from "./TransactionsNotices";
+import { IgnoredFilters, InProgressBanner, KeptRows, ListFailure, UpdateFailure } from "./TransactionsNotices";
 
 const meta = {
   title: "pages/TransactionsNotices",
@@ -37,6 +37,16 @@ export const FailedUpdate: Story = {
   render: () => <UpdateFailure message="The API could not be reached." since={Date.UTC(2026, 9, 1, 12, 30)} />,
 };
 
-export const Unapplied: Story = {
-  render: () => <UnappliedFilters names={["endpoint", "method", "TPDEX", "period"]} currentDashboard="#" />,
+export const RefusedFilter: Story = {
+  render: () => (
+    <ListFailure
+      message="Invalid 'tag' filter: expected key:value, got 'env'"
+      firstPage="/transactions?tag=env"
+      wholeList="/transactions"
+    />
+  ),
+};
+
+export const Ignored: Story = {
+  render: () => <IgnoredFilters written={["tpdexmin=abc", "period=2w"]} onRemove={() => {}} />,
 };

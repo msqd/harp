@@ -113,18 +113,28 @@ test("says a search finds nothing", async () => {
   expect(screen.getByText("No transactions match these filters.", { selector: "p" })).toBeDefined();
 });
 
+const link = (name: string) => screen.queryByRole("link", { name })?.getAttribute("href");
+
 test.each([
-  ["/transactions?page=nope", "invalid-parameter", "Invalid 'page': expected an integer"],
-  ["/transactions", "internal-error", "Internal server error."],
-])("shows at %s the message of the API, and no empty list", async (path, name, message) => {
-  if (name === "internal-error") {
-    server.use(answer("transactions/list", name));
-  }
+  ["/transactions", "internal-error", "Internal server error.", undefined, undefined],
+  ["/transactions?page=nope", "invalid-parameter", "expected an integer", "/transactions", undefined],
+  ["/transactions?tag=env", "invalid-tag", "expected key:value, got 'env'", undefined, "/transactions"],
+  ["/transactions?from=nope", "invalid-period", "expected ISO 8601, got 'nope'", undefined, "/transactions"],
+  [
+    "/transactions?page=9&cursor=a&search=b&method=GET",
+    "internal-error",
+    "Internal server error.",
+    "/transactions?search=b&method=GET",
+    "/transactions",
+  ],
+])("shows at %s the message of the API, no empty list, and the ways out", async (path, name, message, first, whole) => {
+  server.use(answer("transactions/list", name));
   renderApp(path);
 
   expect((await screen.findByRole("alert")).textContent).toContain(message);
   expect(screen.queryByRole("grid")).toBeNull();
-  expect(screen.getByRole("link", { name: "Back to the first page" }).getAttribute("href")).toBe("/transactions");
+  expect(link("Back to the first page")).toBe(first);
+  expect(link("Reset the search and the filters")).toBe(whole);
 });
 
 const newest = list.body.items[0].id;
@@ -222,32 +232,11 @@ test("starts over from a search which finds nothing", async () => {
 
 const current = (query: string) => `${window.location.origin}/transactions${query}`;
 
-test("says which filters of the address it does not apply, sends none and keeps them", async () => {
-  const { router } = renderApp("/transactions?method=GET&method=PUT&tpdexmin=40");
-  // The answer without any filter: the handlers refuse a request which would send one.
-  await counted(40);
-
-  const notice = screen.getByRole("note");
-  expect(text(notice)).toContain("Filters are not applied here yet: method, TPDEX.");
-  expect(within(notice).getByRole("link").getAttribute("href")).toBe(current("?method=GET&method=PUT&tpdexmin=40"));
-
-  toPage("2");
-  await waitFor(() =>
-    expect(router.state.location.search).toBe(`?method=GET&method=PUT&tpdexmin=40&page=2&cursor=${newest}`),
-  );
-});
-
-test("says nothing about filters without one", async () => {
-  renderApp("/transactions");
-  await table();
-
-  expect(screen.queryByRole("note")).toBeNull();
-});
-
 test.each([
   ["?search=nostore&method=GET&status=5xx&tag=env%3Aprod&selected=abc", "?search=nostore&method=GET&status=5xx"],
   ["", ""],
 ])("links, from %j, to the current dashboard with %j", async (query, kept) => {
+  server.use(answer("transactions/list", "success"));
   renderApp(`/transactions${query}`);
   await table();
 

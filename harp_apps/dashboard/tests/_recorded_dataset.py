@@ -594,6 +594,35 @@ async def seed_shed_apart(storage):
             await storage.messages.create(message)
 
 
+#: Tags whose name or value would break a page showing them, or an address holding them.
+HOSTILE_TAGS = {
+    "bidi": "invoice\u202efdp.exe",
+    "callback": "http://host:80/a,b?c=d&e=f",
+    "control": "a\x07b\nc",
+    "empty": "",
+    "long": "x" * 255,
+    "<b>markup</b>": "<img src=x onerror=alert(1)>",
+}
+
+
+async def seed_hostile(storage):
+    """On an instance of its own, as :func:`seed_shed_apart`."""
+    started_at = NOW - timedelta(minutes=5)
+    await storage.transactions.create(
+        Transaction(
+            id=_id("Hostile"),
+            type="http",
+            endpoint="<script>alert(1)</script>",
+            started_at=started_at,
+            finished_at=started_at + timedelta(milliseconds=125),
+            elapsed=125.0,
+            tpdex=98,
+            extras={"method": "GET", "status_class": "2xx"},
+        )
+    )
+    await storage.transactions.set_tags(await storage.transactions.find_one_by_id(_id("Hostile")), HOSTILE_TAGS)
+
+
 async def seed_storage_figures(storage):
     """Items dropped under pressure (a partial bucket of the overview), and the last sample of the janitor."""
     await storage.record_dropped({NOW - timedelta(hours=2): {"transactions": 3, "messages": 6}})
