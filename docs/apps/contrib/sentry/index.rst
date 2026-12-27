@@ -115,7 +115,8 @@ Sentry **directly, not through HARP**: the browser of each user must reach the h
 sends nothing. An event holds only:
 
 - the type of the error, such as ``TypeError``, or ``NotAnError`` for another kind of value;
-- its stack: function names, and the path, line and column in the dashboard's own scripts;
+- its stack: function names, and the path, line and column in the dashboard's own scripts. No frame is sent when the
+  stack cannot be told from the message, as in Chrome for a message changed after the error was built;
 - the start of its message when that is always the same text (``Minified React error #31``, ``Cannot read properties of
   undefined``). Any other message is left out, as it can quote what HARP recorded;
 - the version of HARP (``harp-proxy@<version>``), and what every event has: an identifier, a date, the ``error`` level,
@@ -130,8 +131,13 @@ different ones at most, until the page is loaded again.
 
 To send them, the browser gets the DSN from ``GET /api/system``, behind the dashboard login, without the secret part
 older DSNs have (``https://<key>:<secret>@...``), and the :ref:`content security policy <dashboard-security-headers>`
-allows its origin. A policy cannot name an IPv6 address nor a host with an underscore: with such a DSN, or one whose key
-has anything but letters, digits and underscores, HARP reports its own errors but the dashboard sends none.
+allows its origin.
+
+With some DSNs, HARP reports its own errors but the dashboard sends none:
+
+- the host is an IPv6 address, has an underscore, other than ASCII characters or a final dot;
+- the key has anything but letters, digits and underscores;
+- the DSN starts with ``http://`` and the dashboard is served over HTTPS: the browser blocks the request.
 
 What is left out
 ----------------

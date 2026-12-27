@@ -19,6 +19,7 @@ beforeEach(() => receive(() => HttpResponse.json({})));
 
 afterEach(() => {
   requests.length = 0;
+  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
 
@@ -138,6 +139,32 @@ test("reads the stack of a browser which does not repeat the message in it", asy
   ]);
 });
 
+/** What Chromium writes: the error as it was built, then one line per frame. */
+const chromiumStack = (built: string) => `${built}\n    at Page (${origin}/next/assets/index-abc.js:10:20)`;
+
+/** A line of a message which reads as a frame. */
+const likeAFrame = `\n    at customer (${origin}/next/assets/a.js:1:1)`;
+
+test.each([
+  ["changed since it was built", new Error("other"), `Error: x${likeAFrame}`],
+  ["that of an error with no name", Object.assign(new Error(`x${likeAFrame}`), { name: "" }), `x${likeAFrame}`],
+  ["emptied since it was built", new Error(""), `Error: x${likeAFrame}`],
+  ["cut down to a part of it", new Error("x"), `Error: x y${likeAFrame}`],
+])("sends no frame of a stack whose message cannot be told apart: %s", async (_, error, built) => {
+  expect((await exception(thrown(error, chromiumStack(built)))).stacktrace.frames).toEqual([]);
+  expect(requests[0].body).not.toContain("customer");
+});
+
+test.each([
+  ["renamed since it was built", Object.assign(new Error("a"), { name: "RequestError" }), "Error: a"],
+  ["with no message", new TypeError(), "TypeError"],
+  ["whose message ends a line", new Error("a\n"), "Error: a\n"],
+])("keeps the frames of an error %s", async (_, error, built) => {
+  expect((await exception(thrown(error, chromiumStack(built)))).stacktrace.frames).toEqual([
+    { filename: "/next/assets/index-abc.js", function: "Page", lineno: 10, colno: 20, in_app: true },
+  ]);
+});
+
 test.each(["customer", null, undefined, { customer: 1 }, Object.create(null)])(
   "says something else than an error was thrown, not what",
   async (value) => {
@@ -152,6 +179,19 @@ test("a Sentry which cannot be reached is not asked again, and does not fail the
 
   send(new Error("any"));
   await vi.waitFor(() => expect(requests).not.toHaveLength(0));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(requests).toHaveLength(1);
+});
+
+test("tells Sentry nothing of what it could not send, when the page is left", async () => {
+  receive(() => HttpResponse.error());
+  createSender("https://key@sentry.example.com/1", "1.2.3")(new Error("any"));
+  await vi.waitFor(() => expect(requests).not.toHaveLength(0));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  document.dispatchEvent(new Event("visibilitychange"));
   await new Promise((resolve) => setTimeout(resolve, 50));
 
   expect(requests).toHaveLength(1);

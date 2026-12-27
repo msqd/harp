@@ -3,7 +3,7 @@
  *
  * The SDK is used as a transport: a client of its own, without `Sentry.init` nor any integration, watches nothing on the
  * page. The event is written here, field by field, so that nothing is sent because the SDK, or its next version,
- * collects it. "What the dashboard sends" in `docs/apps/contrib/sentry/index.rst` lists it: change both together.
+ * collects it. "Errors of the dashboard" in `docs/apps/contrib/sentry/index.rst` lists it: change both together.
  */
 import {
   BrowserClient,
@@ -38,11 +38,22 @@ function scriptPath(address = "") {
   return url?.origin === window.location.origin && /\.[jt]sx?$/.test(url.pathname) ? url.pathname : undefined;
 }
 
-function framesOf({ message, stack = "" }: Error) {
-  // Chromium repeats the message first, whose own lines could be read as frames.
-  const repeated = message ? stack.indexOf(`: ${message}`) : -1;
-  const own = repeated === -1 ? stack : stack.slice(repeated + message.length + 2);
-  return defaultStackParser(own).flatMap(({ filename, function: name, lineno, colno }) => {
+/** The lines of a stack which are its frames; none when they cannot be told from the message. */
+function frameLines({ message, stack = "" }: Error) {
+  // Firefox and Safari write frames only.
+  if (!/^ {4}at /m.test(stack)) {
+    return stack;
+  }
+  // Chromium writes "Name: message" first, whose own lines could be read as frames.
+  if (!message) {
+    return /^\w+\n {4}at /.test(stack) ? stack : "";
+  }
+  const repeated = stack.indexOf(`: ${message}\n    at `);
+  return repeated === -1 ? "" : stack.slice(repeated + message.length + 2);
+}
+
+function framesOf(error: Error) {
+  return defaultStackParser(frameLines(error)).flatMap(({ filename, function: name, lineno, colno }) => {
     const path = scriptPath(filename);
     return path ? [{ filename: path, function: name, lineno, colno, in_app: true }] : [];
   });
