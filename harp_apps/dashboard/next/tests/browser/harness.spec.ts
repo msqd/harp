@@ -142,11 +142,11 @@ test("a request to the API nothing was recorded for is reported, with what to do
   const unanswered = await answerRecorded(page);
   await page.goto("/next/transactions");
 
-  await page.evaluate(() => Promise.allSettled([fetch("/api/transactions?page=9"), fetch("/api/nothing")]));
+  await page.evaluate(() => Promise.allSettled([fetch("/api/transactions?page=99"), fetch("/api/nothing")]));
 
   expect(unanswered.sort()).toEqual([
     expect.stringMatching(/\/api\/nothing$/),
-    expect.stringMatching(/page=9[\s\S]*make fixtures/),
+    expect.stringMatching(/page=99[\s\S]*make fixtures/),
   ]);
 });
 
