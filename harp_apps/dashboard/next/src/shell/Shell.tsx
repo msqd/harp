@@ -1,7 +1,15 @@
 import { DefaultLayout } from "@msqd/lydia/Components/Layouts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { generatePath, Outlet, useLocation, useMatches, useNavigationType, useParams } from "react-router";
+import {
+  generatePath,
+  Outlet,
+  useLocation,
+  useMatches,
+  useNavigationType,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { systemInfoQuery } from "../domain/system";
 import { AppLink } from "./AppLink";
 import { InstanceStatus } from "./InstanceStatus";
@@ -12,6 +20,8 @@ export interface PageHandle {
   title: string;
   /** The path of the same view in the current dashboard, with the parameters of the route. */
   currentDashboard?: string;
+  /** What of the address that view reads too, under the same names. Without it, the link carries no query string. */
+  currentDashboardQuery?: (params: URLSearchParams) => URLSearchParams;
   /** The page of an address nothing answers to: no entry of the menu is current there, whatever its path starts with. */
   unknownAddress?: boolean;
 }
@@ -51,9 +61,11 @@ export function Shell() {
   const handle = useMatches()
     .filter((match) => match.handle)
     .at(-1)?.handle;
-  const { title, currentDashboard, unknownAddress } = (handle ?? {}) as Partial<PageHandle>;
+  const { title, currentDashboard, currentDashboardQuery, unknownAddress } = (handle ?? {}) as Partial<PageHandle>;
   const { pathname } = useLocation();
   const params = useParams();
+  const [search] = useSearchParams();
+  const query = currentDashboardQuery?.(search).toString();
   const content = useFocusKept();
   const system = useQuery(systemInfoQuery);
 
@@ -72,7 +84,9 @@ export function Shell() {
         <InstanceStatus
           system={system.data}
           error={system.error}
-          currentDashboardPath={currentDashboard && generatePath(currentDashboard, params)}
+          currentDashboardPath={
+            currentDashboard && `${generatePath(currentDashboard, params)}${query ? `?${query}` : ""}`
+          }
         />
       }
     >

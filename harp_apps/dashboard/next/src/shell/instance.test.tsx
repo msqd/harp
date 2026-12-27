@@ -155,6 +155,6 @@ test.each([
   await signedIn();
 
   expect(instance().getByText("v1.2.3")).toBeDefined();
-  expect(screen.getByRole("navigation")).toBeDefined();
+  expect(screen.getAllByRole("navigation")[0]).toBeDefined();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Transactions");
 });

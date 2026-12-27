@@ -11,7 +11,13 @@ import type { Declaration } from "./harness/pages";
 import { recordedAs } from "./harness/states";
 
 export const pages: Record<string, Declaration> = {
-  "/transactions": { states: [recordedAs("not signed in", ["system/info", "anonymous"])] },
+  "/transactions": {
+    states: [
+      recordedAs("not signed in", ["system/info", "anonymous"]),
+      recordedAs("failed list", ["transactions/list", "internal-error"]),
+      recordedAs("no transactions", ["transactions/list", "empty"]),
+    ],
+  },
   "/*": { example: "/nowhere" },
 };
 

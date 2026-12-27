@@ -27,6 +27,7 @@ export const ON_DEMAND = [
   "production",
   "release-only",
   "sentry",
+  "shed-apart",
   "up-to-date",
   "update-disabled",
 ];

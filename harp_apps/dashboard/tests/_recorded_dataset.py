@@ -567,6 +567,33 @@ async def seed_transactions(storage):
         )
 
 
+#: What an instance under load stores of a transaction when the pressure changes in the middle of it.
+SHED_RESPONSE, SHED_REQUEST = _id("ShedResponse"), _id("ShedRequest")
+SHED_APART = {SHED_RESPONSE: ("response",), SHED_REQUEST: ("request", "forwarded-request")}
+
+
+async def seed_shed_apart(storage):
+    """On an instance of their own: the pages of the other one stay as they are."""
+    for number, (id, omit) in enumerate(SHED_APART.items()):
+        started_at = NOW - timedelta(minutes=5 + number)
+        await storage.transactions.create(
+            Transaction(
+                id=id,
+                type="http",
+                endpoint="orders",
+                started_at=started_at,
+                finished_at=started_at + timedelta(milliseconds=125),
+                elapsed=125.0,
+                ttfb=90.0,
+                tpdex=98,
+                markers={"shed-messages"},
+                extras={"method": "GET", "status_class": "2xx", "remote": "http://orders-a.invalid/"},
+            )
+        )
+        for message in _exchange(id, started_at, "GET /orders", "200 OK", omit=omit):
+            await storage.messages.create(message)
+
+
 async def seed_storage_figures(storage):
     """Items dropped under pressure (a partial bucket of the overview), and the last sample of the janitor."""
     await storage.record_dropped({NOW - timedelta(hours=2): {"transactions": 3, "messages": 6}})

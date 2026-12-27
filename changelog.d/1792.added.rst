@@ -1,0 +1,1 @@
+The dashboard being rebuilt, at ``/next/``, lists the transactions, with text search, pages, favourites and live updates you can pause.

@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 /** The current entry of the menu, and what a reload would forget. */
-const current = (page: Page) => page.getByRole("navigation").locator("[aria-current=page]");
+const current = (page: Page) => page.getByRole("navigation").first().locator("[aria-current=page]");
 
 for (const width of [1280, 390]) {
   test(`the shell is styled by lydia and fits ${width}px`, async ({ page }) => {
@@ -19,7 +19,7 @@ for (const width of [1280, 390]) {
     await expect(heading(page, "Transactions")).toBeVisible();
     await expect(page.getByRole("link", { name: "Release notes" })).toBeVisible();
     // The theme and its font reached the page: without them the bar is transparent and the text in a system font.
-    await expect(page.getByRole("navigation")).toHaveCSS("background-color", "rgb(28, 47, 101)");
+    await expect(page.getByRole("navigation").first()).toHaveCSS("background-color", "rgb(28, 47, 101)");
     await expect(page.locator("body")).toHaveCSS("font-family", /^Lato/);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.fonts.check("16px Lato"))).toBe(true);
@@ -75,7 +75,7 @@ for (const path of ["/next/", "/next/index.html"]) {
 test("the menu is followed by the keyboard, the focus staying on the entry", async ({ page }) => {
   await page.goto("/next/nowhere");
   await expect(heading(page, "Page not found")).toBeVisible();
-  const entry = page.getByRole("navigation").getByRole("link", { name: "Transactions" });
+  const entry = page.getByRole("navigation").first().getByRole("link", { name: "Transactions" });
 
   for (const _ of ["brand", "Overview", "Transactions"]) {
     await page.keyboard.press("Tab");
@@ -95,7 +95,7 @@ test("the menu of a phone is opened and followed by the keyboard", async ({ page
 
   await opener.focus();
   await page.keyboard.press("Enter");
-  const entry = page.getByRole("navigation").getByRole("link", { name: "Transactions" });
+  const entry = page.getByRole("navigation").first().getByRole("link", { name: "Transactions" });
   await expect(entry).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
@@ -111,7 +111,7 @@ test("Overview leaves the new dashboard for the current one", async ({ page }) =
   await page.goto("/next/transactions");
 
   const request = page.waitForRequest((request) => request.isNavigationRequest());
-  await page.getByRole("navigation").getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("navigation").first().getByRole("link", { name: "Overview" }).click();
 
   expect(new URL((await request).url()).pathname).toBe("/");
 });

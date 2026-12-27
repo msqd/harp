@@ -157,7 +157,8 @@ Where code goes:
 A new page is one entry of the route table and, for a view of the menu, its entry in ``src/shell/Shell.tsx``. In the
 route, ``handle`` gives the shell the ``title`` and, for a view the current dashboard has too, its path there,
 ``currentDashboard`` (with the parameters of the route, such as ``/transactions/:id``), which the shell links to. A child
-route with no ``handle`` keeps its parent's. For the System page, the route:
+route with no ``handle`` keeps its parent's. The link carries the query string only through ``currentDashboardQuery``,
+which keeps what that view reads under the same names. For the System page, the route:
 
 .. code-block:: typescript
 
@@ -188,6 +189,9 @@ Rules:
   global namespaces (``Apps.Dashboard.*``, ``Apps.Proxy.*``...), used with no import.
 * Unit tests run against the recorded answers of the API (below): a request nothing mocks fails the test.
 * Only environment variables prefixed with ``VITE_`` reach the build.
+* The state of a list is in its address: ``src/domain/listUrl.ts`` reads and writes that of the transactions, and
+  names the filters it does not apply. What is known of the list, and since when (rows kept from another query, an error
+  which holds until an answer), comes from ``useTransactionList`` in ``src/domain/transactions.ts``.
 
 Accessibility and phone width
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -251,15 +255,23 @@ and are on top of the list, before the ordinary traffic.
 
 By default the msw handlers (``src/testing/handlers.ts``) answer the requests recorded on the dataset, and fail the test
 on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the
-failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``, and
-the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``, ``update-disabled``, ``patch-only``,
-``release-only``, ``production``, ``sentry``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
+failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``,
+``shed-apart`` (the list of an instance under load) and the states of ``system/info`` (``anonymous``,
+``never-checked``, ``up-to-date``, ``update-disabled``, ``patch-only``, ``release-only``, ``production``,
+``sentry``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the
+parameters and the body:
 
 .. code-block:: typescript
 
     server.use(answer("transactions/list", "empty")); // or "internal-error", "page-2"...
 
+``hold("transactions/list")`` (``src/testing/hold.ts``) keeps the answers of a route back until the function it gives is
+called, to test what a page shows meanwhile.
+
 A new route needs its entry and its cases in ``harp_apps/dashboard/tests/test_recorded_fixtures.py``.
+
+Stories have no msw: a page which asks the API is given ``beforeEach: recordedFetch``
+(``src/testing/recordedFetch.ts``), which answers the recorded cases it lists.
 
 Visual references
 ^^^^^^^^^^^^^^^^^
