@@ -15,7 +15,7 @@ import os
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -97,6 +97,9 @@ def _proxy_update(action, endpoint="orders"):
 _FLAG = f"/api/transactions/{dataset.BINARY}/flags"
 _FLAGGED = f"/api/transactions/{dataset.SUCCESS}/flags"
 _UNKNOWN = "txUnknown".ljust(27, "0")
+_EVERY_METHOD = "&".join(f"method={method}" for method in ("GET", "POST", "PUT", "DELETE", "PATCH"))
+#: The last 24 hours, at the time of the dataset.
+_LAST_24_HOURS = urlencode({"from": (dataset.NOW - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")})
 
 #: Recorded on the seeded dataset, in this order: the state-changing ones come last, nothing reads the data after them.
 SEEDED = {
@@ -124,12 +127,36 @@ SEEDED = {
         # a cursor older than every transaction: they are gone since the address was copied
         Case("page-2-old-cursor", f"/api/transactions?page=2&cursor={'0' * 27}"),
         Case("invalid-parameter", "/api/transactions?page=nope", 400),
+        # one filter, several of them, then what finds nothing
+        Case("method-post", "/api/transactions?method=POST"),
+        Case(
+            "filtered",
+            "/api/transactions?endpoint=orders&method=POST&method=PUT&status=2xx&tag=env%3Astaging&tpdexmin=93",
+        ),
+        Case("status-3xx", "/api/transactions?status=3xx"),
+        Case("last-24-hours", f"/api/transactions?{_LAST_24_HOURS}"),
+        # filters with two pages
+        Case("no-flag", "/api/transactions?flag=NULL"),
+        Case("no-flag-page-2", "/api/transactions?flag=NULL&page=2"),
+        Case("every-method", f"/api/transactions?{_EVERY_METHOD}"),
+        Case("every-method-page-2", f"/api/transactions?{_EVERY_METHOD}&page=2&cursor={dataset.SUCCESS}"),
+        Case("no-flag-past-the-last-page", "/api/transactions?flag=NULL&page=9"),
+        # values nothing has: the API narrows the list to the endpoint, and ignores the method
+        Case("unknown-endpoint", "/api/transactions?endpoint=gone"),
+        Case("unknown-method", "/api/transactions?method=HEAD"),
+        Case("invalid-tag", "/api/transactions?tag=env", 400),
+        Case("invalid-period", "/api/transactions?from=nope", 400),
     ],
     ("GET", "/api/transactions/filters"): [
         Case("success", "/api/transactions/filters"),
         # the sidebar with a selection
         Case("selected", "/api/transactions/filters?endpoint=orders&status=5xx&tag=env%3Astaging&tpdexmin=50"),
+        # the counts of what the list searches, and of its period
+        Case("search", "/api/transactions/filters?search=nostore"),
+        Case("search-empty", "/api/transactions/filters?search=zzz"),
+        Case("last-24-hours", f"/api/transactions/filters?{_LAST_24_HOURS}"),
         Case("invalid-parameter", "/api/transactions/filters?tag=env", 400),
+        Case("invalid-period", "/api/transactions/filters?from=nope", 400),
     ],
     ("GET", "/api/transactions/{id}"): [
         *(Case(name, f"/api/transactions/{id}") for name, id in dataset.TRANSACTIONS.items()),
@@ -175,6 +202,9 @@ EMPTY = {
 
 #: Recorded on an instance under load, which stored one message of each transaction and not the other.
 UNDER_LOAD = {("GET", "/api/transactions"): [Case("shed-apart", "/api/transactions")]}
+
+#: Recorded on an instance whose callers send tags to break a page with.
+HOSTILE = {("GET", path): [Case("hostile", path)] for path in ("/api/transactions", "/api/transactions/filters")}
 
 
 # What depends on the machine or on the build: the version and the revision of HARP are set to these, and the two
@@ -296,7 +326,10 @@ def _render(method: str, route: Route, case: Case, response: dict) -> str:
             recorded["body"] = answer
             type_ = "Recorded<Apps.Dashboard.ApiError>"
 
-    return f"{HEADER}export default {json.dumps(recorded, indent=2, ensure_ascii=False)} satisfies {type_};\n"
+    text = json.dumps(recorded, indent=2, ensure_ascii=False)
+    # written as escapes: they would change how the file itself reads
+    text = re.sub("[\u202a-\u202e\u2066-\u2069]", lambda match: f"\\u{ord(match[0]):04x}", text)
+    return f"{HEADER}export default {text} satisfies {type_};\n"
 
 
 async def _record_cases(client, cases: dict, *, headers=()) -> dict[str, str]:
@@ -425,6 +458,10 @@ async def _record(boot, monkeypatch) -> dict[str, str]:
         await system.provider.get("storage.blobs").put(blob)
     await dataset.seed_shed_apart(system.provider.get("storage"))
     fixtures |= await _record_cases(client, UNDER_LOAD)
+
+    system, client = await boot("hostile.db", [])
+    await dataset.seed_hostile(system.provider.get("storage"))
+    fixtures |= await _record_cases(client, HOSTILE)
 
     _, client = await boot("empty.db", [])
     fixtures |= await _record_cases(client, EMPTY)

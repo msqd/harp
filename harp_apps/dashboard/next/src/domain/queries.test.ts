@@ -120,7 +120,7 @@ test("cancelling a blob query aborts its request", async () => {
 
 test.each([
   [overviewKeys.all, [overviewKeys.summary(), overviewKeys.history({})]],
-  [transactionKeys.all, [transactionKeys.list(""), transactionKeys.filters(), transactionKeys.detail("a")]],
+  [transactionKeys.all, [transactionKeys.list(""), transactionKeys.filters(""), transactionKeys.detail("a")]],
   [transactionKeys.lists(), [transactionKeys.list("page=2")]],
   [blobKeys.all, [blobKeys.detail("a")]],
   [

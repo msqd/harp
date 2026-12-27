@@ -1,3 +1,5 @@
+import { apiFilters, type ListFilters, NO_FILTERS, readFilters, withoutFilters } from "./listFilters";
+
 /**
  * The state of the transactions list, as its address holds it. The names are the current dashboard's, so that an
  * address reads the same in both.
@@ -8,6 +10,7 @@ export interface ListState {
   search: string;
   /** The newest transaction of page 1: the other pages count from it, so that new traffic does not shift them. */
   cursor: string;
+  filters: ListFilters;
 }
 
 /** What no reading makes a page number: it is left to the API to refuse, in its own words. */
@@ -30,11 +33,12 @@ export function readList(params: URLSearchParams): ListState {
     page: readPage(params.get("page")),
     search: params.get("search") ?? "",
     cursor: params.get("cursor") ?? "",
+    filters: readFilters(params),
   };
 }
 
-/** The query string of `GET /api/transactions` for a list. */
-export function apiQuery({ page, search, cursor }: ListState) {
+/** The query string of `GET /api/transactions` for a list, its `period` still to be made a date by `atNow`. */
+export function apiQuery({ page, search, cursor, filters }: ListState) {
   const query = new URLSearchParams();
   if (page !== 1) {
     query.set("page", String(page));
@@ -45,7 +49,15 @@ export function apiQuery({ page, search, cursor }: ListState) {
   if (search) {
     query.set("search", search);
   }
+  for (const [name, value] of apiFilters(filters)) {
+    query.append(name, value);
+  }
   return query.toString();
+}
+
+/** The query string of `GET /api/transactions/filters`: what its counts follow, the filters not being of it. */
+export function facetsQuery({ search, filters }: ListState) {
+  return apiQuery({ page: 1, cursor: "", search, filters: { ...NO_FILTERS, period: filters.period } });
 }
 
 function changed(params: URLSearchParams, values: Record<string, string>) {
@@ -79,25 +91,8 @@ export function searching(params: URLSearchParams, search: string) {
   return changed(params, { search, page: "", cursor: "" });
 }
 
-/** The filters an address may hold, by the name a reader knows each under. */
-const FILTERS = {
-  endpoint: "endpoint",
-  method: "method",
-  status: "status",
-  flag: "flag",
-  tpdexmin: "TPDEX",
-  tpdexmax: "TPDEX",
-  tag: "tag",
-  from: "period",
-  to: "period",
-};
-
-export function unappliedFilters(params: URLSearchParams) {
-  const names = Object.entries(FILTERS)
-    .filter(([parameter]) => params.get(parameter))
-    .map(([, name]) => name);
-  return [...new Set(names)];
-}
+/** The address of the whole list. */
+export const startingOver = (params: URLSearchParams) => searching(withoutFilters(params), "");
 
 const CURRENT_DASHBOARD_READS = [
   "search",

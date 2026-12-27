@@ -20,6 +20,7 @@ const files = import.meta.glob<Fixture>("./fixtures/*/*/*.ts", { eager: true, im
  */
 export const ON_DEMAND = [
   "empty",
+  "hostile",
   "internal-error",
   "anonymous",
   "never-checked",

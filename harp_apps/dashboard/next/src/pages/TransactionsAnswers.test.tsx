@@ -150,9 +150,9 @@ test("never counts the next pages from kept rows", async () => {
 const oldest = "0".repeat(27);
 
 test.each([
-  ["past the last page of a search which finds nothing", "?page=5&search=zzz&method=GET", "?search=zzz&method=GET"],
-  ["with a cursor older than every row", `?page=2&cursor=${oldest}&method=GET`, "?method=GET"],
-  ["past the last page", "?page=9&method=GET", "?page=2&method=GET"],
+  ["past the last page of a search which finds nothing", "?page=5&search=zzz", "?search=zzz"],
+  ["with a cursor older than every row", `?page=2&cursor=${oldest}&selected=a`, "?selected=a"],
+  ["past the last page", "?flag=NULL&page=9", "?flag=NULL&page=2"],
 ])("goes %s to a page which exists, keeping the search and the filters, and Back leaves it", async (_, from, to) => {
   const { router } = renderApp("/transactions?search=nostore");
   await screen.findByRole("grid");

@@ -1,22 +1,56 @@
 import { queryOptions, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { fetchJson, jsonQueryFn } from "../api/fetchJson";
+import { fetchJson } from "../api/fetchJson";
+import { atNow } from "./listFilters";
 
 export const transactionKeys = {
   all: ["transactions"] as const,
   lists: () => [...transactionKeys.all, "list"] as const,
   list: (query: string) => [...transactionKeys.lists(), query] as const,
-  filters: () => [...transactionKeys.all, "filters"] as const,
+  filters: (query: string) => [...transactionKeys.all, "filters", query] as const,
   favorite: () => [...transactionKeys.all, "favorite"] as const,
   detail: (id: string) => [...transactionKeys.all, "detail", id] as const,
 };
+
+/** The answer to a query string, whose relative period is the one of the moment it is asked at. */
+function fetchAtNow<T>(path: string, query: string) {
+  return ({ signal }: { signal: AbortSignal }) => fetchJson<T>(query ? `${path}?${atNow(query)}` : path, { signal });
+}
 
 /** One page of the list, for the query string of `GET /api/transactions`. */
 export const transactionListQuery = (query: string) =>
   queryOptions({
     queryKey: transactionKeys.list(query),
-    queryFn: jsonQueryFn<Apps.Dashboard.TransactionList>(`/api/transactions${query ? `?${query}` : ""}`),
+    queryFn: fetchAtNow<Apps.Dashboard.TransactionList>("/api/transactions", query),
   });
+
+/** The values the filters offer, counted over a search and a period. */
+export const transactionFacetsQuery = (query: string) =>
+  queryOptions({
+    queryKey: transactionKeys.filters(query),
+    queryFn: fetchAtNow<Apps.Dashboard.TransactionFilters>("/api/transactions/filters", query),
+  });
+
+/** Both follow the traffic as in the current dashboard: every 10 s while the tab is shown, unless paused. */
+const followingTraffic = (paused: boolean) => ({
+  refetchInterval: paused ? (false as const) : 10_000,
+  refetchOnWindowFocus: !paused,
+  refetchOnReconnect: !paused,
+});
+
+/**
+ * Why the last request of a query got no answer, until one comes. TanStack Query forgets the error of a query without
+ * data as soon as it asks again.
+ */
+function useFailure(query: string, error: Error | null, answered: boolean) {
+  const [failed, setFailed] = useState<{ query: string; error: Error } | null>(null);
+  if (error && error !== failed?.error) {
+    setFailed({ query, error });
+  } else if (!error && answered && failed?.query === query) {
+    setFailed(null);
+  }
+  return error ?? (!answered && failed?.query === query ? failed.error : null);
+}
 
 export interface TransactionListAnswer {
   /** What there is to show. Nothing until a first answer, and nothing once the API has refused or failed it. */
@@ -30,34 +64,21 @@ export interface TransactionListAnswer {
   refetch: () => void;
 }
 
-/**
- * What is known of a list, and since when. It follows the traffic as in the current dashboard: every 10 s while the tab
- * is shown, unless paused.
- */
+/** What is known of a list, and since when. */
 export function useTransactionList(query: string, paused: boolean): TransactionListAnswer {
   const { data, dataUpdatedAt, error, isPlaceholderData, refetch } = useQuery({
     ...transactionListQuery(query),
     // Not the `keepPreviousData` of the client: given the same function at each render, TanStack Query keeps the rows as
     // they were, without a favourite accepted since.
     placeholderData: (previous) => previous,
-    refetchInterval: paused ? false : 10_000,
-    refetchOnWindowFocus: !paused,
-    refetchOnReconnect: !paused,
+    ...followingTraffic(paused),
   });
   const changes = useMutationState({
     filters: { mutationKey: transactionKeys.favorite(), status: "pending" },
     select: (mutation) => mutation.state.variables as FavoriteChange,
   });
-  // TanStack Query forgets the error of a query without data as soon as it asks again.
-  const [failed, setFailed] = useState<{ query: string; error: Error } | null>(null);
   const answered = data !== undefined && !isPlaceholderData;
-  if (error && error !== failed?.error) {
-    setFailed({ query, error });
-  } else if (!error && answered && failed?.query === query) {
-    setFailed(null);
-  }
-
-  const failure = error ?? (!answered && failed?.query === query ? failed.error : null);
+  const failure = useFailure(query, error, answered);
   // Without rows, it would say that this query finds nothing.
   const kept = isPlaceholderData && !failure && data.items.length > 0;
 
@@ -66,6 +87,34 @@ export function useTransactionList(query: string, paused: boolean): TransactionL
     kept,
     since: dataUpdatedAt,
     failure,
+    refetch: () => void refetch(),
+  };
+}
+
+export interface TransactionFacetsAnswer {
+  /** The last values known, those of another search or period included: a filter keeps its place while it is counted. */
+  facets: Apps.Dashboard.TransactionFilters | undefined;
+  /** The counts are those of this search and this period. */
+  counted: boolean;
+  failure: Error | null;
+  refetch: () => void;
+}
+
+/** What the filters offer. Nothing is asked for while they are not `shown`: the API counts every transaction. */
+export function useTransactionFacets(query: string, paused: boolean, shown: boolean): TransactionFacetsAnswer {
+  const { data, error, refetch } = useQuery({
+    ...transactionFacetsQuery(query),
+    ...followingTraffic(paused),
+    enabled: shown,
+  });
+  const [last, setLast] = useState(data);
+  if (data && data !== last) {
+    setLast(data);
+  }
+  return {
+    facets: data ?? last,
+    counted: data !== undefined,
+    failure: useFailure(query, error, data !== undefined),
     refetch: () => void refetch(),
   };
 }

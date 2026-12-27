@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { apiQuery, forCurrentDashboard, onPage, readList, searching, unappliedFilters } from "./listUrl";
+import { atNow } from "./listFilters";
+import { apiQuery, facetsQuery, forCurrentDashboard, onPage, readList, searching, startingOver } from "./listUrl";
 
 const read = (address: string) => readList(new URLSearchParams(address));
 
@@ -23,8 +24,8 @@ test.each([
   // Not a page number: the API says so, in the words the reader gets.
   ["page=nope", "page=nope"],
   ["page=2.5", "page=2.5"],
-  // The filters of the current dashboard are not sent yet.
-  ["method=GET&status=5xx&tpdexmin=40&selected=abc", ""],
+  ["status=5xx&method=GET,PUT&tpdexmin=40&selected=abc", "method=GET&method=PUT&status=5xx&tpdexmin=40"],
+  ["tag=a%3Ab&page=2&search=x&period=1h", "page=2&search=x&tag=a%3Ab&period=1h"],
 ])("asks the API, for %j, for %j", (address, query) => {
   expect(apiQuery(read(address))).toBe(query);
 });
@@ -53,14 +54,36 @@ test.each([
   expect(written(address, (params) => searching(params, text))).toBe(next);
 });
 
+// The filters do not narrow the counts, and a page has none.
 test.each([
-  ["search=a&page=2&cursor=b", []],
-  ["method=GET&method=PUT&status=5xx", ["method", "status"]],
-  ["tpdexmax=90&tpdexmin=40&flag=favorite&endpoint=orders", ["endpoint", "flag", "TPDEX"]],
-  ["tag=env%3Aprod&from=2026-01-01&to=2026-02-01", ["tag", "period"]],
-  ["method=&selected=abc&utm_source=x", []],
-])("names the filters of %j it does not apply", (address, names) => {
-  expect(unappliedFilters(new URLSearchParams(address))).toEqual(names);
+  ["", ""],
+  ["method=GET&tag=a%3Ab&tpdexmin=0&page=2&cursor=x", ""],
+  ["search=logo&method=GET&period=24h", "search=logo&period=24h"],
+  ["from=2026-10-01&to=nope", "from=2026-10-01&to=nope"],
+])("asks for the counts of %j with %j", (address, query) => {
+  expect(facetsQuery(read(address))).toBe(query);
+});
+
+test("starts over without search, filter nor page", () => {
+  expect(written("search=a&method=GET&page=2&cursor=c&selected=z", startingOver)).toBe("selected=z");
+});
+
+const NOW = new Date("2026-10-01T12:30:00Z");
+
+test.each([
+  ["1h", "2026-10-01T11:30:00Z"],
+  ["24h", "2026-09-30T12:30:00Z"],
+  ["7d", "2026-09-24T12:30:00Z"],
+  ["30d", "2026-09-01T12:30:00Z"],
+])("sends the last %s as the date they start at when asked", (period, from) => {
+  expect([...new URLSearchParams(atNow(`search=a&period=${period}`, NOW))]).toEqual([
+    ["search", "a"],
+    ["from", from],
+  ]);
+});
+
+test("sends a query without a preset as it is", () => {
+  expect(atNow("from=2026-10-01&tag=a%3Ab", NOW)).toBe("from=2026-10-01&tag=a%3Ab");
 });
 
 test("gives the current dashboard what it reads under the same names, and nothing else", () => {
