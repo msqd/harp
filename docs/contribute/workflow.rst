@@ -147,6 +147,7 @@ Where code goes:
 
 * ``src/routes.tsx``: the route table, every page shown in the shell;
 * ``src/shell/``: what surrounds the pages (menu, user, version, help, warnings);
+* ``src/errors/``: the error page, and the reporting of what it is shown for to Sentry;
 * ``src/pages/``: one component per page, its stories (``*.stories.tsx``) and tests next to it;
 * ``src/domain/``: per API domain, its query key factory and query options;
 * ``src/api/``: ``fetchJson``, which every request goes through, and the ``QueryClient`` defaults;
@@ -170,6 +171,10 @@ and its menu entry, which leads to the current dashboard until then:
     { name: "System", href: currentDashboardUrl("/system") },
     // after
     { name: "System", href: "/system", current: /^\/system(\/|$)/.test(pathname) },
+
+A page which throws while it is drawn is replaced by the error page, the shell staying. A request which fails is not such
+an error: the page shows it itself, from the ``error`` of its query. The route table is made by ``inShell``, which a test
+or a story calls with pages of its own.
 
 A link to a path (``/system``) is followed by the router, one to an absolute address
 (``currentDashboardUrl("/system")``) by the browser.
@@ -248,7 +253,7 @@ By default the msw handlers (``src/testing/handlers.ts``) answer the requests re
 on any other one: another id, query parameter (``page=1`` and ``timeRange=24h`` count as absent) or body, and the
 failure says which requests were recorded. A few cases are never answered by default: ``empty``, ``internal-error``, and
 the states of ``system/info`` (``anonymous``, ``never-checked``, ``up-to-date``, ``update-disabled``, ``patch-only``,
-``release-only``, ``production``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
+``release-only``, ``production``, ``sentry``), whose ``success`` has a newer version to offer. To have a route answer one of its cases, whatever the parameters and the body:
 
 .. code-block:: typescript
 

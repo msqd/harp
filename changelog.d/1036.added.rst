@@ -1,0 +1,1 @@
+The dashboard being rebuilt, at ``/next/``, shows an error page when a page fails, and sends the error to Sentry when the Sentry application has a DSN: the browser then connects to the host of the DSN, with the type of the error, its stack and HARP's version. See :ref:`sentry-dashboard`.

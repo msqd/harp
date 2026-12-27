@@ -26,6 +26,7 @@ export const ON_DEMAND = [
   "patch-only",
   "production",
   "release-only",
+  "sentry",
   "up-to-date",
   "update-disabled",
 ];

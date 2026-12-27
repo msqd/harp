@@ -3,7 +3,7 @@ from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, RootModel
 
-from .base import Number, _Response
+from .base import Number, _Response, absent_when_none
 
 
 class SystemPutProxyInput(BaseModel):
@@ -33,6 +33,8 @@ class System(_Response):
     user: str | None
     development_only_settings: list[DevelopmentOnlySetting]
     update: SystemUpdate
+    #: Where the pages report their own errors, without the secret part a DSN may have. Left out without one.
+    sentry_dsn: str | None = absent_when_none()
 
 
 class SystemDependencies(_Response):

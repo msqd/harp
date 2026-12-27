@@ -74,6 +74,8 @@ No parameter.
 - ``development_only_settings``: list of ``{name, message}``, settings unfit for production.
 - ``update``: ``{enabled, current, latest, latest_patch, checked_at}``; ``enabled`` is a boolean, ``current`` a string,
   the others a string or null. See :doc:`/operate/update-check`.
+- ``sentry_dsn``: where the pages :ref:`report their errors <sentry-dashboard>`, without the secret part of the DSN.
+  Absent without the Sentry application or a DSN browsers can use.
 
 ``GET /api/system/proxy``
 .........................

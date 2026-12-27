@@ -417,3 +417,42 @@ class TestSystemControllerPutProxyCredentialedRemote(
         assert response["status"] == 200
         assert remote_status(response) == expected
         assert b"hunter2" not in response["body"]
+
+
+def _with_sentry(dsn, **settings):
+    return {
+        "applications": ["proxy", "http_client", "storage", "dashboard", "harp_apps.contrib.sentry"],
+        "sentry": {"dsn": dsn, **settings},
+    }
+
+
+class TestSystemControllerSentryDsn(
+    SystemControllerTestFixtureMixin,
+    StorageTestFixtureMixin,
+    ControllerThroughASGIFixtureMixin,
+):
+    @pytest.fixture(autouse=True)
+    def no_sentry_sdk(self, monkeypatch):
+        monkeypatch.setattr("harp_apps.contrib.sentry.__app__.init_sentry", lambda *args, **kwargs: None)
+
+    @parametrize_with_settings(_with_sentry("https://fakekey:fakesecret@sentry.example.com/1"))
+    @parametrize_with_database_urls("sqlite")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_the_dsn_is_answered_without_its_secret(self, client: ASGICommunicator, blob_storage, caplog):
+        caplog.set_level(logging.DEBUG)
+        bodies = {}
+        for path in ("/api/system/", "/api/system/settings"):
+            bodies[path] = (await client.http_get(path))["body"]
+
+        assert json.loads(bodies["/api/system/"])["sentry_dsn"] == "https://fakekey@sentry.example.com/1"
+        assert b"fake" not in bodies["/api/system/settings"]
+        assert "fakesecret" not in repr(bodies) + caplog.text
+
+    @parametrize_with_settings({}, _with_sentry(None), _with_sentry(""), _with_sentry("https://fakekey@[::1]/1"))
+    @parametrize_with_database_urls("sqlite")
+    @parametrize_with_blob_storages_urls("sql")
+    async def test_without_a_usable_dsn_the_field_is_absent(self, client: ASGICommunicator, blob_storage):
+        response = await client.http_get("/api/system/")
+
+        assert response["status"] == 200
+        assert "sentry_dsn" not in json.loads(response["body"])
