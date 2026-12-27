@@ -4,7 +4,8 @@ Sentry
 .. tags:: applications
 
 When a ``dsn`` is configured, the ``harp_apps.contrib.sentry`` application reports to `Sentry <https://sentry.io>`_
-the requests HARP fails to proxy and the errors it logs. It also traces requests if you ask for it.
+the requests HARP fails to proxy and the errors it logs, and the dashboard being rebuilt reports the failures of its
+own pages. It also traces requests if you ask for it.
 
 Install the ``sentry`` extra, the Docker images already include it:
 
@@ -104,10 +105,38 @@ Request counts
 Without any error or trace, HARP still sends how many requests it received and how many had an error, with the
 environment and the release.
 
+.. _sentry-dashboard:
+
+Errors of the dashboard
+-----------------------
+
+When a page of the dashboard :ref:`being rebuilt <dashboard-next>` (``/next/``) fails, the browser sends the error to
+Sentry **directly, not through HARP**: the browser of each user must reach the host of the DSN. The current dashboard
+sends nothing. An event holds only:
+
+- the type of the error, such as ``TypeError``, or ``NotAnError`` for another kind of value;
+- its stack: function names, and the path, line and column in the dashboard's own scripts;
+- the start of its message when that is always the same text (``Minified React error #31``, ``Cannot read properties of
+  undefined``). Any other message is left out, as it can quote what HARP recorded;
+- the version of HARP (``harp-proxy@<version>``), and what every event has: an identifier, a date, the ``error`` level,
+  the ``javascript`` platform, the ``production`` environment (always that name), the name and version of Sentry's SDK.
+
+Neither the user, the address of the page, API answers, clicks nor requests are in it, and there is no tracing nor
+session replay. As for any request, Sentry's server sees the IP address and the ``User-Agent`` of the browser, and the
+origin of the dashboard (``https://harp.example.com:4080``); the event asks it not to keep the IP address.
+
+A request the API refuses or fails, which the page shows in its place, is not sent. The same error is sent once, and ten
+different ones at most, until the page is loaded again.
+
+To send them, the browser gets the DSN from ``GET /api/system``, behind the dashboard login, without the secret part
+older DSNs have (``https://<key>:<secret>@...``), and the :ref:`content security policy <dashboard-security-headers>`
+allows its origin. A policy cannot name an IPv6 address nor a host with an underscore: with such a DSN, or one whose key
+has anything but letters, digits and underscores, HARP reports its own errors but the dashboard sends none.
+
 What is left out
 ----------------
 
-HARP keeps two things the SDK sends by default out of events, because settings such as ``storage.url`` can hold a
+HARP keeps two things the SDK sends by default out of its own events, because settings such as ``storage.url`` can hold a
 password: the command line (``sys.argv``), and the local variables of the frames in a traceback.
 
 In the event of a request HARP failed to proxy, the description of the request has no body, and the values of the

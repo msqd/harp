@@ -96,6 +96,8 @@ To explicitly serve the dashboard without authentication, set the type to ``none
     An unauthenticated dashboard exposes everything that goes through the proxy to anyone who can reach its port. HARP
     logs a warning at every start. Only use it behind a network boundary you trust.
 
+.. _dashboard-next:
+
 Preview of the next dashboard
 -----------------------------
 
@@ -104,6 +106,10 @@ which does not change. For now it is a placeholder page: there is nothing to use
 
 It is behind the same login and sends the same security headers. No setting turns it off: it is there as long as the
 dashboard is.
+
+A page which fails is replaced by an error page, to load it again or go back to the home page. With the :doc:`Sentry
+application </apps/contrib/sentry/index>` and its DSN, the error is also sent to Sentry: see :ref:`what is sent
+<sentry-dashboard>`.
 
 Metrics port
 ------------
@@ -159,12 +165,15 @@ Authentication is checked first, then ``403`` and ``415``, then the path and met
 The routes, their parameters and their answers are in :doc:`api`.
 
 
+.. _dashboard-security-headers:
+
 Security headers
 ----------------
 
 Every dashboard response carries ``X-Content-Type-Options: nosniff`` and ``X-Frame-Options: DENY`` and ``Referrer-Policy: same-origin``; the built
 dashboard also sends a ``Content-Security-Policy`` that allows only its own scripts, styles and API, and forbids
-framing (``frame-ancestors 'none'``). The dashboard cannot be embedded in another page.
+framing (``frame-ancestors 'none'``). The dashboard cannot be embedded in another page. With a Sentry DSN, the policy
+also lets the pages connect to the origin of that DSN, for their :ref:`error reports <sentry-dashboard>`.
 
 Requests that change state (every method but ``GET``, ``HEAD`` and ``OPTIONS``) are refused unless they are
 ``application/json`` and come from the dashboard itself: a cross-site ``Origin`` or ``Sec-Fetch-Site`` is answered
