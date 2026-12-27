@@ -188,6 +188,53 @@ Rules:
   names the filters it does not apply. What is known of the list, and since when (rows kept from another query, an error
   which holds until an answer), comes from ``useTransactionList`` in ``src/domain/transactions.ts``.
 
+Accessibility and phone width
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``pnpm test:browser`` opens every route of ``src/routes.tsx`` at 1280, 390 and 320 pixels wide, loaded, with the menu
+open on a phone, with the development settings dialog open and with ``/api/system`` failing. It fails on a critical or
+serious `axe <https://github.com/dequelabs/axe-core>`_ violation of WCAG 2.0, 2.1 or 2.2, levels A and AA, on a page
+which scrolls sideways and, at 390 pixels, on a page whose title or first content is below the first screen. A passing
+run is no proof of accessibility: keyboard use and what the tools cannot measure are still yours to test.
+
+A route is opened when it shows something at its own address: one with nothing under it, or with an element of its own
+and no index route. A layout with no path, or whose address an index route takes, is not.
+
+A check starts once the page is ready (``tests/browser/harness/ready.ts``): its title there, no request on its way, a
+failing one no longer retried, and nothing changing on screen. The page's clock is Playwright's, moved past the retries.
+
+**A new page is covered with nothing to do.** ``tests/browser/pages.ts`` says what the route table cannot: an address
+for a route with a parameter (the run fails until there is one), and the states of a page beyond those of the shell,
+one line each:
+
+.. code-block:: typescript
+
+    "/transactions/:id": { example: "/transactions/…", states: [recordedAs("no body", ["transactions/detail", "skip-bodies"])] },
+
+The id of an example is one the recorded answers know, or its page requests something nothing was recorded for: see the
+``request.url`` of a case, such as ``/api/transactions/txSuccess000000000000000000`` in
+``src/testing/fixtures/transactions/detail/success.ts``.
+
+``recordedAs`` answers a route with one of its recorded cases (below). A state which takes an action of the reader is a
+``State`` of ``tests/browser/harness/states.ts``, with an ``open`` function. The browser is answered what the unit tests
+are, and a request nothing was recorded for fails the test.
+
+A failure names the page, its state and the width, then the rule, the element, what to do and where to read about it:
+
+.. code-block:: text
+
+    /transactions (state: menu open, 390px): 1 accessibility violation(s)
+      button-name (critical): Buttons must have discernible text
+        element: .close  <button type="button" class="close">
+        do: Fix any of the following: ...
+        see: https://dequeuniversity.com/rules/axe/4.14/button-name?application=playwright
+
+To see it, ``pnpm test:browser -g "/transactions \(state: menu open, 390px"``; add ``--headed`` to watch.
+
+Fix a violation rather than except it. An exception, in ``tests/browser/pages.ts``, holds one rule on the elements
+matching one CSS selector, with its reason, its issue and the page, state and width where it is checked to be there
+still: once it is gone, the run fails until the exception is removed.
+
 Recorded API answers
 ^^^^^^^^^^^^^^^^^^^^
 
