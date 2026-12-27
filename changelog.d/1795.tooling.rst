@@ -1,0 +1,1 @@
+The dashboard being rebuilt on lydia fails its browser tests on a serious accessibility violation (WCAG 2.2 AA) or a sideways scroll on a phone, on every page of its route table.
