@@ -145,6 +145,7 @@ declare namespace Apps.Dashboard {
     user: string | null;
     development_only_settings: DevelopmentOnlySetting[];
     update: SystemUpdate;
+    sentry_dsn?: string | null;
   }
   export interface SystemUpdate {
     enabled: boolean;

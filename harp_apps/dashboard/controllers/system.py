@@ -10,6 +10,7 @@ from harp.config.development_only import development_only_settings
 from harp.controllers import GetHandler, ProxyControllerResolver, PutHandler, RouterPrefix, RoutingController
 from harp.http import HttpRequest
 from harp.typedefs.global_settings import GlobalSettings
+from harp_apps.contrib.sentry.browser import browser_dsn
 from harp_apps.storage.constants import DROPPED_METRIC_PREFIX
 from harp_apps.storage.models import Metric, MetricValue
 from harp_apps.storage.services.sql import SqlStorage
@@ -52,6 +53,7 @@ class SystemController(RoutingController):
     @GetHandler("/")
     async def get(self, request: HttpRequest):
         user = request.extensions.get("user")
+        sentry = browser_dsn(self.settings)
 
         return System(
             version=__version__,
@@ -59,6 +61,7 @@ class SystemController(RoutingController):
             user=user,
             development_only_settings=development_only_settings(self.settings),
             update=self.update_check.as_dict() if self.update_check else UpdateCheck.disabled_dict(),
+            sentry_dsn=sentry.dsn if sentry else None,
         )
 
     @GetHandler("/proxy")
