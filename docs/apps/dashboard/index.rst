@@ -173,7 +173,8 @@ Security headers
 Every dashboard response carries ``X-Content-Type-Options: nosniff`` and ``X-Frame-Options: DENY`` and ``Referrer-Policy: same-origin``; the built
 dashboard also sends a ``Content-Security-Policy`` that allows only its own scripts, styles and API, and forbids
 framing (``frame-ancestors 'none'``). The dashboard cannot be embedded in another page. With a Sentry DSN, the policy
-also lets the pages connect to the origin of that DSN, for their :ref:`error reports <sentry-dashboard>`.
+also lets the pages connect to the origin of that DSN, for their :ref:`error reports <sentry-dashboard>`. The answer to
+a request without a valid login (``401``) does not name it.
 
 Requests that change state (every method but ``GET``, ``HEAD`` and ``OPTIONS``) are refused unless they are
 ``application/json`` and come from the dashboard itself: a cross-site ``Origin`` or ``Sec-Fetch-Site`` is answered

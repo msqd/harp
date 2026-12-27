@@ -124,6 +124,8 @@ class DashboardController(RoutingController):
         self.storage = storage
         self.settings = settings
         self._content_security_policy = _content_security_policy(global_settings or GlobalSettings())
+        # without a login, an answer has nothing to report
+        self._anonymous_content_security_policy = _content_security_policy(GlobalSettings())
 
         # the authentication actually enforced, which is not necessarily what is configured (see the security module)
         self._auth = resolve_authentication(self.settings.auth, f"{self.settings.host}:{self.settings.port}")
@@ -210,15 +212,18 @@ class DashboardController(RoutingController):
             logger.exception("Unhandled error in the dashboard API.")
             response = api_error(500, "Internal server error.")
         if isinstance(response, HttpResponse):
+            if response.status == 401:
+                headers = self._security_headers(anonymous=True)
             for name, value in headers.items():
                 response.headers.setdefault(name, value)
         return response
 
-    def _security_headers(self) -> dict:
+    def _security_headers(self, *, anonymous: bool = False) -> dict:
         # the vite devserver relies on inline scripts, so only the built dashboard gets the content security policy
         if self._ui_devserver_proxy_controller:
             return BASE_SECURITY_HEADERS
-        return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": self._content_security_policy}
+        policy = self._anonymous_content_security_policy if anonymous else self._content_security_policy
+        return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": policy}
 
     def _refuse_forged_request(self, request: HttpRequest) -> HttpResponse | None:
         """State-changing requests must come from the dashboard itself: JSON (which a cross-site form cannot send
