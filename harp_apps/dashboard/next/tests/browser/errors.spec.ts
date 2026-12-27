@@ -14,7 +14,8 @@ async function open(page: Page, body: object) {
 }
 
 const failure = (page: Page) => page.getByRole("alert").filter({ hasText: "Something went wrong" });
-const toSentry = (requests: Request[]) => requests.filter((request) => request.url().includes("sentry.example.com"));
+const toSentry = (requests: Request[]) =>
+  requests.filter((request) => new URL(request.url()).hostname === "sentry.example.com");
 const sdk = (requests: Request[]) => requests.filter((request) => /\/assets\/sentry-/.test(request.url()));
 
 for (const width of [1280, 390]) {
