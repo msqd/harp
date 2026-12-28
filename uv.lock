@@ -1026,7 +1026,7 @@ requires-dist = [
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2.18,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.45,<3" },
     { name = "structlog", specifier = ">=25,<27" },
-    { name = "svix-ksuid", specifier = ">=0.6,<0.7" },
+    { name = "svix-ksuid", specifier = ">=0.6,<0.8" },
     { name = "uvloop", marker = "sys_platform != 'cygwin' and sys_platform != 'win32'", specifier = ">=0.23,<0.24" },
     { name = "whistle", specifier = ">=2.0.1,<3" },
     { name = "yarl", specifier = ">=1.25.1,<2" },
@@ -2726,12 +2726,15 @@ wheels = [
 
 [[package]]
 name = "svix-ksuid"
-version = "0.6.2"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "python-baseconv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a1/7a/0c98b77ca01d64f13143607b88273a13110d659780b93cb1333abebf8039/svix-ksuid-0.6.2.tar.gz", hash = "sha256:beb95bd6284bdbd526834e233846653d2bd26eb162b3233513d8f2c853c78964", size = 6957, upload-time = "2023-07-07T09:18:24.717Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/f0/b534cc208ee8ea010254208345324d2e3d3c5d13a210d2249f9f11840f2f/svix_ksuid-0.7.0.tar.gz", hash = "sha256:e6b824437b5bb76d75163b928cbf9ae6c871d3e713e5de75cde89bae6a19bfe8", size = 5810, upload-time = "2026-03-14T02:44:51.944Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/74/51/922e6ad4da6b3f4863ea059db2391259c9247b9fe4f0c08da50eff4e1312/svix_ksuid-0.7.0-py3-none-any.whl", hash = "sha256:6bceae49f85e026c77a13e6de81bf4536c15039ecb160415e954403618c2a06f", size = 5607, upload-time = "2026-03-14T02:44:50.822Z" },
+]
 
 [[package]]
 name = "syrupy"
