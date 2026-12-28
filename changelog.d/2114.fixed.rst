@@ -1,0 +1,1 @@
+A dashboard API request that changes state and carries a malformed ``Origin`` header is refused with a 403, like any cross-site request: it was answered with a 500 and a traceback in the log.

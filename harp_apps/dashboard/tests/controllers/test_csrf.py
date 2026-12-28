@@ -86,6 +86,7 @@ async def test_json_content_type_with_parameters_is_accepted(controller, routed,
     [
         {"origin": "http://evil.test"},
         {"origin": "null"},
+        {"origin": "http://["},
         {"sec-fetch-site": "cross-site"},
         {"sec-fetch-site": "same-site"},
     ],
