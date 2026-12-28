@@ -225,6 +225,13 @@ class DashboardController(RoutingController):
         policy = self._anonymous_content_security_policy if anonymous else self._content_security_policy
         return {**BASE_SECURITY_HEADERS, "Content-Security-Policy": policy}
 
+    @staticmethod
+    def _is_same_origin(origin: str, host: str | None) -> bool:
+        try:
+            return urlsplit(origin).netloc == host
+        except ValueError:  # not a valid URL, e.g. "http://["
+            return False
+
     def _refuse_forged_request(self, request: HttpRequest) -> HttpResponse | None:
         """State-changing requests must come from the dashboard itself: JSON (which a cross-site form cannot send
         without a preflight) and never flagged cross-site by the browser."""
@@ -233,7 +240,7 @@ class DashboardController(RoutingController):
         if request.headers.get("Sec-Fetch-Site", "same-origin") not in SAME_ORIGIN_FETCH_SITES:
             return api_error(403, "Cross-site request refused")
         origin = request.headers.get("Origin")
-        if origin is not None and urlsplit(origin).netloc != request.headers.get("Host"):
+        if origin is not None and not self._is_same_origin(origin, request.headers.get("Host")):
             return api_error(403, "Cross-site request refused")
         if request.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
             return api_error(415, "Content-Type must be application/json")
