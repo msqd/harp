@@ -1067,7 +1067,7 @@ dev = [
     { name = "sphinx-tags", specifier = ">=0.4,<0.5" },
     { name = "sphinxcontrib-jquery", specifier = "~=4.1" },
     { name = "syrupy", specifier = ">=5.0,<5.1" },
-    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.7,<4.14" },
+    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.7,<4.17" },
     { name = "towncrier", specifier = ">=26.9.0" },
     { name = "watchfiles", specifier = ">=1.2,<1.3" },
 ]
@@ -2747,7 +2747,7 @@ wheels = [
 
 [[package]]
 name = "testcontainers"
-version = "4.13.3"
+version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docker" },
@@ -2756,9 +2756,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "wrapt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/b3/c272537f3ea2f312555efeb86398cc382cd07b740d5f3c730918c36e64e1/testcontainers-4.13.3.tar.gz", hash = "sha256:9d82a7052c9a53c58b69e1dc31da8e7a715e8b3ec1c4df5027561b47e2efe646", size = 79064, upload-time = "2025-11-14T05:08:47.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/e4/05d173ff005f3300b23e137219ac212c9ad5c876847fbc86b4e031af1807/testcontainers-4.16.0.tar.gz", hash = "sha256:9de5b02fd5267732fcfd07b3ef7aaef88f269cfededf018469979032135c3918", size = 99544, upload-time = "2026-12-23T19:22:01.116Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/27/c2f24b19dafa197c514abe70eda69bc031c5152c6b1f1e5b20099e2ceedd/testcontainers-4.13.3-py3-none-any.whl", hash = "sha256:063278c4805ffa6dd85e56648a9da3036939e6c0ac1001e851c9276b19b05970", size = 124784, upload-time = "2025-11-14T05:08:46.053Z" },
+    { url = "https://files.pythonhosted.org/packages/06/4d/74c04dac8aa3358d922d109159b59368db391e2b74d6f95d13fc130f4662/testcontainers-4.16.0-py3-none-any.whl", hash = "sha256:c94137e015d578c87d987286cd1a0d7a77c66f5f172796390fa04fab92cb23c5", size = 165852, upload-time = "2026-12-23T19:21:59.626Z" },
 ]
 
 [[package]]
