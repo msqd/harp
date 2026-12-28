@@ -55,8 +55,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_constraint(None, "users", type_="unique")
-    op.drop_constraint(None, "transactions", type_="unique")
+    # upgrade() left the name of the constraints on ``id`` to PostgreSQL, which calls them ``<table>_id_key``.
+    op.drop_constraint("users_id_key", "users", type_="unique")
+    op.drop_constraint("transactions_id_key", "transactions", type_="unique")
     op.alter_column(
         "transactions",
         "started_at",
@@ -64,12 +65,12 @@ def downgrade() -> None:
         nullable=True,
     )
     op.alter_column("transactions", "type", existing_type=sa.VARCHAR(length=10), nullable=True)
-    op.drop_constraint(None, "trans_user_flags", type_="unique")
-    op.drop_constraint(None, "tags", type_="unique")
-    op.drop_constraint(None, "tag_values", type_="unique")
+    op.drop_constraint("trans_user_flags_id_key", "trans_user_flags", type_="unique")
+    op.drop_constraint("tags_id_key", "tags", type_="unique")
+    op.drop_constraint("tag_values_id_key", "tag_values", type_="unique")
     op.drop_constraint("__values_uc", "tag_values", type_="unique")
-    op.drop_constraint(None, "metrics", type_="unique")
-    op.drop_constraint(None, "messages", type_="unique")
+    op.drop_constraint("metrics_id_key", "metrics", type_="unique")
+    op.drop_constraint("messages_id_key", "messages", type_="unique")
     op.drop_index("ix_transaction_id", table_name="messages")
     op.alter_column("messages", "transaction_id", existing_type=sa.VARCHAR(length=27), nullable=True)
     op.alter_column(
@@ -81,4 +82,4 @@ def downgrade() -> None:
     op.alter_column("messages", "headers", existing_type=sa.VARCHAR(length=40), nullable=True)
     op.alter_column("messages", "summary", existing_type=sa.VARCHAR(length=255), nullable=True)
     op.alter_column("messages", "kind", existing_type=sa.VARCHAR(length=10), nullable=True)
-    op.drop_constraint(None, "blobs", type_="unique")
+    op.drop_constraint("blobs_id_key", "blobs", type_="unique")

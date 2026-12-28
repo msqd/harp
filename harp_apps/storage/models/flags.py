@@ -16,7 +16,7 @@ FLAGS_BY_NAME = {v: k for k, v in FLAGS_BY_TYPE.items()}
 class UserFlag(Base):
     __tablename__ = "trans_user_flags"
 
-    id = mapped_column(Integer(), primary_key=True, unique=True, autoincrement=True)
+    id = mapped_column(Integer(), primary_key=True, autoincrement=True)
     type = mapped_column(Integer(), nullable=False)
 
     user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

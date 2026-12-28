@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 class User(Base):
     __tablename__ = "users"
 
-    id = mapped_column(Integer(), primary_key=True, unique=True, autoincrement=True)
+    id = mapped_column(Integer(), primary_key=True, autoincrement=True)
     username = mapped_column(String(32), unique=True)
 
     flags: Mapped[List["UserFlag"]] = relationship(

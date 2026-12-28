@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class Message(Base):
     __tablename__ = "messages"
 
-    id: Mapped[int] = mapped_column(Integer(), primary_key=True, unique=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer(), primary_key=True, autoincrement=True)
     kind: Mapped[str] = mapped_column(String(20))
     summary: Mapped[str] = mapped_column(Text)
     headers: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)

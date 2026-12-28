@@ -44,7 +44,7 @@ transaction_tag_values_association_table = Table(
 class Transaction(Base):
     __tablename__ = "transactions"
 
-    id: Mapped[int] = mapped_column(String(27), primary_key=True, unique=True)
+    id: Mapped[int] = mapped_column(String(27), primary_key=True)
     type: Mapped[str] = mapped_column(String(10), index=True)
     endpoint: Mapped[str] = mapped_column(String(32), nullable=True, index=True)
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), index=True)

@@ -1,0 +1,1 @@
+``harp-proxy db:migrate down base`` works on PostgreSQL, where it failed on constraints without a name. A migration drops the redundant unique constraints: one on each of the 8 ``id`` primary keys, and a second copy of the one on tag values.
