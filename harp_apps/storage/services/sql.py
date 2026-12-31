@@ -6,6 +6,7 @@ from operator import itemgetter
 from typing import Iterable, Optional, override
 
 from sqlalchemy import String, and_, case, cast, delete, false, func, literal, or_, select, text, union_all
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError, NoResultFound
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.sql.functions import count
@@ -710,8 +711,17 @@ class SqlStorage(IStorage):
             )
             if not value:
                 await session.execute(delete(SqlUserFlag).where(*criteria))
-            elif not (await session.execute(select(SqlUserFlag.id).where(*criteria))).first():
-                session.add(SqlUserFlag(transaction_id=transaction.id, user_id=user.id, type=flag))
+            else:
+                # One statement, so that a simultaneous call cannot insert the same flag in between. Only the unique
+                # constraint of the flag is let through: any other constraint error is raised.
+                insert = postgresql.insert if self.engine.dialect.name == "postgresql" else sqlite.insert
+                await session.execute(
+                    insert(SqlUserFlag)
+                    .values(transaction_id=transaction.id, user_id=user.id, type=flag)
+                    .on_conflict_do_nothing(
+                        index_elements=[SqlUserFlag.user_id, SqlUserFlag.transaction_id, SqlUserFlag.type]
+                    )
+                )
 
     async def ready(self):
         await self._is_ready.wait()
