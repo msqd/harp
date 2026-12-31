@@ -1,0 +1,1 @@
+Two simultaneous ``PUT /api/transactions/{id}/flags/{flag}`` of the same flag both answer 200: one of them answered 500, for example after a double click on the star of a transaction.

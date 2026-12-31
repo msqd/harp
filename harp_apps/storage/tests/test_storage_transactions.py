@@ -1,6 +1,9 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 
 from harp.models import Transaction
 from harp.utils.guids import generate_transaction_id_ksuid
@@ -134,6 +137,41 @@ class TestStorageTransactions(StorageTestFixtureMixin):
             username="anonymous", with_messages=True, text_search="ba"
         )
         assert len(transactions_ba) == 3
+
+
+class TestStorageSetUserFlag(StorageTestFixtureMixin):
+    async def count_flags(self, sql_storage: SqlStorage, transaction_id: str) -> int:
+        async with sql_storage.begin() as session:
+            query = select(func.count()).where(flags.UserFlag.transaction_id == transaction_id)
+            return (await session.execute(query)).scalar_one()
+
+    @parametrize_with_database_urls()
+    async def test_simultaneous_calls_store_one_flag(self, sql_storage: SqlStorage):
+        await sql_storage.create_users(["alice"])
+        transaction = await self.create_transaction(sql_storage)
+
+        async with sql_storage.begin() as session:
+            # The first call has written its flag, the second one starts before the first commits.
+            user = await sql_storage.users.find_one_by_username("alice")
+            session.add(flags.UserFlag(transaction_id=transaction.id, user_id=user.id, type=1))
+            await session.flush()
+            second = asyncio.create_task(
+                sql_storage.set_user_flag(transaction_id=transaction.id, username="alice", flag=1)
+            )
+            await asyncio.sleep(0.2)
+        await second
+
+        assert await self.count_flags(sql_storage, transaction.id) == 1
+
+    @parametrize_with_database_urls()
+    async def test_another_constraint_error_surfaces(self, sql_storage: SqlStorage):
+        await sql_storage.create_users(["alice"])
+        transaction = await self.create_transaction(sql_storage)
+
+        with pytest.raises(IntegrityError):
+            await sql_storage.set_user_flag(transaction_id=transaction.id, username="alice", flag=None)
+
+        assert await self.count_flags(sql_storage, transaction.id) == 0
 
 
 class TestStorageTransactionsFlagFilter(StorageTestFixtureMixin):
