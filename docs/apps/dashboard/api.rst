@@ -105,7 +105,8 @@ Sets the status of one remote URL. JSON body, all three keys required, others ig
 - ``action``: ``up``, ``down`` or ``checking``.
 - ``index``: position of the URL in ``remote.endpoints``, from ``0``.
 
-Answers as ``GET /api/system/proxy``. ``400`` for a body that does not fit, ``404`` for an unknown endpoint or index.
+Answers as ``GET /api/system/proxy``. ``400`` for a body that does not fit, ``404`` for an unknown endpoint or
+index, or an endpoint without ``remote``.
 
 ``GET /api/system/settings``
 ............................

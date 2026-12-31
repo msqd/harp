@@ -1,3 +1,4 @@
+import json
 from unittest.mock import ANY
 
 
@@ -125,4 +126,27 @@ class TestSystemControllerProxy(SystemControllerTestFixtureMixin):
                     "settings": ANY,
                 }
             ]
+        }
+
+    @parametrize_with_settings(
+        {
+            "applications": ["proxy", "http_client"],
+            "proxy": {
+                "endpoints": [
+                    {"name": "custom", "port": 4000, "controller": "harp.controllers.RoutingController"},
+                ],
+            },
+        }
+    )
+    @parametrize_with_database_urls("sqlite")
+    async def test_put_proxy_on_an_endpoint_without_remote(self, controller: SystemController):
+        response = await controller.put_proxy(
+            HttpRequest(body=serialize({"endpoint": "custom", "action": "down", "index": 0}))
+        )
+
+        assert response.status == 404
+        assert json.loads(response.body) == {
+            "status": 404,
+            "code": "not_found",
+            "message": "Endpoint has no remote: custom",
         }

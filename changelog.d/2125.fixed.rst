@@ -1,0 +1,1 @@
+``PUT /api/system/proxy`` answers 404 for an endpoint without remote, one with a custom controller: it answered 500.
