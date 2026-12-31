@@ -86,6 +86,8 @@ class SystemController(RoutingController):
                 break
         if not endpoint:
             return api_error(404, f"Endpoint not found: {input_data.endpoint}")
+        if endpoint.remote is None:
+            return api_error(404, f"Endpoint has no remote: {input_data.endpoint}")
 
         # The remote is identified by position: its url is masked on the way out, so it cannot be sent back.
         try:
